@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TulStudio &amp; tul-ctl — Visual Workbench &amp; CLI Reference</title>
+  <link rel="stylesheet" href="assets/docs.css" />
+  <script src="assets/docs.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span>tul-rust</span>
+        <span class="badge">tul-studio &amp; tul-ctl</span>
+      </a>
+      <nav class="topnav">
+        <a href="index.html">Overview</a>
+        <a href="tul-core.html">tul-core</a>
+        <a href="tul-gpui.html">tul-gpui</a>
+        <a href="libdevtuls.html">libdevtuls</a>
+        <a class="active" href="tul-studio.html">TulStudio &amp; CLI</a>
+        <a href="repl-guide.html">JS REPL</a>
+        <a href="apps.html">Apps</a>
+      </nav>
+      <div class="topbar-actions">
+        <input id="docs-search" class="search-box" type="search" placeholder="Filter sections..." />
+        <button id="theme-toggle-btn" class="theme-btn" onclick="toggleDocsTheme()">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-label">TulStudio &amp; CLI</div>
+      <ul class="toc">
+        <li><a href="#gui-panels">1. TulStudio 7-Panel Workbench</a></li>
+        <li><a href="#cli-sessions">2. Session &amp; Attach Commands</a></li>
+        <li><a href="#cli-inspect">3. Inspect, Audit &amp; Diff Commands</a></li>
+        <li><a href="#cli-input">4. Input &amp; REPL Commands</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <header class="hero">
+        <h1>TulStudio &amp; <code>tul-ctl</code> — DevTools GUI &amp; CLI</h1>
+        <p>
+          <code>tul-studio</code> is a 7-panel GPUI visual debugger, while <code>tul-ctl</code> exposes the
+          same inspection, JS REPL, screenshot cropping, audit, and visual diff capabilities from the terminal and CI.
+        </p>
+      </header>
+
+      <section id="gui-panels">
+        <h2>1. TulStudio 7-Panel Workbench</h2>
+        <table>
+          <thead>
+            <tr><th>Panel</th><th>Capabilities</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Launcher</strong></td><td>Select preset (<code>DemoApp</code>, <code>TulDemo</code>, <code>TulPaint</code>, <code>Custom</code>), viewport preset, args/cwd, and Launch / Stop / Restart.</td></tr>
+            <tr><td><strong>Live Preview</strong></td><td>Retina screenshot stream, interactive click-through (maps clicks via <code>ObjectFit::Contain</code>), <strong>Pick Locator</strong>, <strong>Record</strong>, and <strong>Paint Flash</strong> overlay toggle.</td></tr>
+            <tr><td><strong>Inspector</strong></td><td>Native virtualized collapsible <strong>Render Tree</strong> (<code>View</code> / <code>Cmp</code> / <code>El</code> / <code>Txt</code> / <code>Src</code>) via <code>gpui_kit::component::tree</code> with <strong>Flat</strong> toggle, Expand/Collapse All, filter input, <code>$0</code>–<code>$4</code> selection badges synced to REPL, parent box-model insets, <strong>Focus &amp; App State</strong> drawer, and step builder buttons.</td></tr>
+            <tr><td><strong>Script Editor</strong></td><td>TypeScript &amp; JSON test editing, suite folder discovery, and single-script or full-suite execution.</td></tr>
+            <tr><td><strong>Trace Viewer</strong></td><td>Step-by-step pass/fail timings, matched element bounds, and failure screenshot inspection.</td></tr>
+            <tr><td><strong>Perf Profiler</strong></td><td>Live polling &amp; 12× burst benchmark with p50/p95 latency, FPS, RSS, and Markdown/JSON export.</td></tr>
+            <tr><td><strong>Console</strong></td><td>Persistent V8 JS REPL with <kbd>↑</kbd>/<kbd>↓</kbd> history, <kbd>Tab</kbd> autocomplete, live log search, <strong>Events</strong> monitor toggle, and soft-wrap toggle.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="cli-sessions">
+        <h2>2. Session &amp; Attach Commands</h2>
+        <table>
+          <thead>
+            <tr><th>Command</th><th>Description</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>tul-ctl start &lt;bin&gt; [--name N] [--viewport WxH]</code></td><td>Launch target binary under a persistent background broker session.</td></tr>
+            <tr><td><code>tul-ctl targets</code></td><td>List live <code>TUL_DEVTOOLS=1</code> apps discovered in <code>~/.cache/tul-studio/targets/</code>.</td></tr>
+            <tr><td><code>tul-ctl attach [--pid P | --app A] [--name N]</code></td><td>Attach a broker session to an already-running app (detaching leaves the app running).</td></tr>
+            <tr><td><code>tul-ctl list</code></td><td>List active <code>tul-ctl</code> broker sessions.</td></tr>
+            <tr><td><code>tul-ctl stop [--name N]</code></td><td>Stop the broker session (quits launched targets; cleanly disconnects attached targets).</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="cli-inspect">
+        <h2>3. Inspect, Audit, State &amp; Diff Commands</h2>
+        <table>
+          <thead>
+            <tr><th>Command</th><th>Description</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>tul-ctl layout [--tree | --render-tree] [--filter S] [--out F]</code></td><td>Dump live <code>UiSnapshot</code> JSON, nested <code>LayoutTreeNode</code>, or full GPUI <code>RenderTreeNode</code> hierarchy (<code>View</code>/<code>Component</code>/<code>Element</code>/<code>Text</code>/<code>Source</code>).</td></tr>
+            <tr><td><code>tul-ctl audit [--viewports WxH,...] [--contrast]</code></td><td>Run box-model, accessible-label, multi-viewport responsive, and WCAG AA contrast audits.</td></tr>
+            <tr><td><code>tul-ctl state [&lt;name&gt;]</code></td><td>List registered state slices or read a slice as JSON (e.g., <code>tools</code>, <code>document</code>).</td></tr>
+            <tr><td><code>tul-ctl focus</code></td><td>Inspect focused element, GPUI <code>KeyContext</code> stack, and available actions.</td></tr>
+            <tr><td><code>tul-ctl paint-flash &lt;on|off&gt;</code></td><td>Toggle the green repaint frame border &amp; <code>PAINT #N</code> counter overlay.</td></tr>
+            <tr><td><code>tul-ctl shot [--id ID | --text T] [--pad px] [--annotate] --out F</code></td><td>Capture a full-window or HiDPI-cropped node screenshot with optional audit annotations.</td></tr>
+            <tr><td><code>tul-ctl diff &lt;base.png&gt; &lt;curr.png&gt; [--out diff.png]</code></td><td>Compute pixel diff metrics and generate a crimson-highlighted diff PNG.</td></tr>
+            <tr><td><code>tul-ctl layout-diff &lt;base.json&gt; &lt;curr.json&gt;</code></td><td>Compare two <code>UiSnapshot</code> dumps for added, removed, moved, or text-changed elements.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="cli-input">
+        <h2>4. Input &amp; REPL Commands</h2>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>tul-ctl click     [--id ID | --text T | --point x,y] [--double] [--right]
+tul-ctl hover     [--id ID | --text T | --point x,y]
+tul-ctl fill      (--id ID | --text T) &lt;value&gt;
+tul-ctl press     &lt;key&gt;
+tul-ctl scroll    (--id ID | --text T | --point x,y) [--dx n] [--dy n]
+tul-ctl resize    &lt;width&gt; &lt;height&gt;
+tul-ctl highlight [--id ID | --text T] [--label S] [--ms 1200]
+tul-ctl eval      [--json] [--reset] "&lt;js&gt;"
+tul-ctl repl      [--name default]</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
+

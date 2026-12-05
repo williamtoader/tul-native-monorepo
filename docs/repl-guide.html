@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>JS DevTools REPL Guide — tul-rust</title>
+  <link rel="stylesheet" href="assets/docs.css" />
+  <script src="assets/docs.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span>tul-rust</span>
+        <span class="badge">JS REPL</span>
+      </a>
+      <nav class="topnav">
+        <a href="index.html">Overview</a>
+        <a href="tul-core.html">tul-core</a>
+        <a href="tul-gpui.html">tul-gpui</a>
+        <a href="libdevtuls.html">libdevtuls</a>
+        <a href="tul-studio.html">TulStudio &amp; CLI</a>
+        <a class="active" href="repl-guide.html">JS REPL</a>
+        <a href="apps.html">Apps</a>
+      </nav>
+      <div class="topbar-actions">
+        <input id="docs-search" class="search-box" type="search" placeholder="Filter sections..." />
+        <button id="theme-toggle-btn" class="theme-btn" onclick="toggleDocsTheme()">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-label">REPL Guide</div>
+      <ul class="toc">
+        <li><a href="#quickstart">1. Quick Start (CLI &amp; GUI)</a></li>
+        <li><a href="#globals">2. DevTools Globals &amp; Commands</a></li>
+        <li><a href="#inspect-paint">3. Inspecting TulPaint Elements</a></li>
+        <li><a href="#box-model">4. Measuring Boxes, Padding &amp; Gaps</a></li>
+        <li><a href="#interact">5. Driving UI Events Live</a></li>
+        <li><a href="#audit-shots">6. Layout Audits &amp; Node Crops</a></li>
+        <li><a href="#history">7. History, Shortcuts &amp; Soft-Wrap</a></li>
+        <li><a href="#devtools-pro">8. Attach Mode, State, Focus &amp; Diffs</a></li>
+        <li><a href="#paint-ids">9. TulPaint Element ID Cheat Sheet</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <header class="hero">
+        <h1>Inspecting GPUI Apps with the DevTools JS REPL</h1>
+        <p>
+          Powered by <strong>libdevtuls</strong>, both the <code>tul-ctl</code> CLI and the
+          <strong>TulStudio</strong> Console panel expose a persistent V8 JavaScript REPL with
+          top-level <code>await</code>, DOM/widget queries, visual highlights, layout audits, and
+          Playwright-style interactions—just like browser DevTools.
+        </p>
+      </header>
+
+      <section id="quickstart">
+        <h2>1. Quick Start (CLI &amp; GUI)</h2>
+        <p>First, build <code>tul-paint</code>, <code>tul-studio</code>, and <code>tul-ctl</code> from the <code>tul-rust</code> workspace:</p>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>cargo build -p tul-paint -p tul-studio --bin tul-paint --bin tul-studio --bin tul-ctl</pre>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h4>Option A — Terminal CLI (<code>tul-ctl</code>)</h4>
+            <p>Start a persistent sandbox broker session for <code>tul-paint</code> and attach an interactive REPL:</p>
+            <div class="code-wrap">
+              <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+              <pre>./target/debug/tul-ctl start ./target/debug/tul-paint --name paint --viewport 1440x920
+./target/debug/tul-ctl repl --name paint</pre>
+            </div>
+            <p>Or run single persistent expressions without entering interactive mode:</p>
+            <div class="code-wrap">
+              <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+              <pre>./target/debug/tul-ctl eval --name paint 'await inspect("paint-artboard")'
+./target/debug/tul-ctl stop --name paint</pre>
+            </div>
+          </div>
+
+          <div class="card">
+            <h4>Option B — TulStudio Desktop GUI</h4>
+            <ol>
+              <li>Launch <code>./target/debug/tul-studio</code>.</li>
+              <li>In the <strong>Sandbox</strong> sidebar, set the executable to <code>./target/debug/tul-paint</code> and click <strong>Launch</strong>.</li>
+              <li>Open the bottom <strong>Console</strong> tab and type expressions into the <code>&gt;</code> prompt bar at the bottom.</li>
+              <li>Press <kbd>Enter</kbd> (or click <strong>Eval</strong>). Toggle <strong>Wrap</strong> to soft-wrap long JSON outputs.</li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <section id="globals">
+        <h2>2. DevTools Globals &amp; Commands</h2>
+        <p>Every REPL session runs inside a persistent V8 isolate. Top-level <code>const</code>, <code>let</code>, <code>var</code>, and <code>globalThis.*</code> bindings persist across turns, and <code>$_</code> always holds the previous evaluation result.</p>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Helper / Global</th>
+              <th>Description</th>
+              <th>Example</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>$(query)</code></td>
+              <td>Shorthand for <code>page.locator(query)</code>. Accepts an element ID string (<code>"paint-artboard"</code>, <code>"#paint-artboard"</code>), <code>"text=Layers"</code>, or a query object.</td>
+              <td><code>await $("paint-artboard").bounds()</code></td>
+            </tr>
+            <tr>
+              <td><code>await $$(query)</code></td>
+              <td>Returns an array of all matching <code>ElementInfo</code> objects (bounds, id, role, label, text, value, state).</td>
+              <td><code>(await $$("text=Layer")).length</code></td>
+            </tr>
+            <tr>
+              <td><code>await inspect(query, ms?)</code></td>
+              <td>Finds the first match, draws a highlight overlay inside the live GPUI window (default <code>1500ms</code>), and returns its <code>ElementInfo</code>.</td>
+              <td><code>await inspect("paint-opacity-slider-wrap", 2500)</code></td>
+            </tr>
+            <tr>
+              <td><code>await audit()</code></td>
+              <td>Runs the automated box-model auditor on the current window and returns <code>LayoutAuditReport</code> (overlaps, overflows, tiny targets, out-of-window bounds).</td>
+              <td><code>const r = await audit(); r.issues</code></td>
+            </tr>
+            <tr>
+              <td><code>await tree()</code></td>
+              <td>Reconstructs the nested parent/child widget tree with <code>insets_from_parent</code> and <code>overflows_parent</code>.</td>
+              <td><code>await tree()</code></td>
+            </tr>
+            <tr>
+              <td><code>await page.snapshot()</code></td>
+              <td>Returns the raw <code>UiSnapshot</code> (<code>window</code>, <code>elements</code>, <code>texts</code>, <code>timestamp_ms</code>).</td>
+              <td><code>(await page.snapshot()).elements.length</code></td>
+            </tr>
+            <tr>
+              <td><code>$_</code></td>
+              <td>Holds the value returned by the previous REPL evaluation.</td>
+              <td><code>$_.width * $_.height</code></td>
+            </tr>
+            <tr>
+              <td><code>help()</code></td>
+              <td>Prints a quick DevTools REPL reference string.</td>
+              <td><code>help()</code></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>CLI Dot-Commands (<code>tul-ctl repl</code>)</h3>
+        <ul>
+          <li><code>.help</code> — Display DevTools helper summary</li>
+          <li><code>.history</code> — Print numbered command history</li>
+          <li><code>.audit</code> — Run <code>await audit()</code> immediately</li>
+          <li><code>.reset</code> — Destroy and recreate a fresh V8 isolate (clears variables &amp; <code>$_</code>)</li>
+          <li><code>.exit</code> / <code>.quit</code> / <kbd>Ctrl</kbd>+<kbd>D</kbd> — Exit the CLI REPL (keeps the app session running until <code>tul-ctl stop</code>)</li>
+        </ul>
+      </section>
+
+      <section id="inspect-paint">
+        <h2>3. Hands-On: Inspecting Elements in TulPaint</h2>
+        <p>Start a live session with <code>tul-ctl repl --name paint</code> (or use the TulStudio Console bar) and run these queries interactively:</p>
+
+        <h3>Discover all instrumented IDs and search by prefix</h3>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>tul&gt; const snap = await page.snapshot();
+tul&gt; snap.elements.filter(e =&gt; e.id.startsWith("paint-")).map(e =&gt; ({ id: e.id, bounds: e.bounds }))
+<span class="tok-out">← [
+  { "id": "paint-options-bar", "bounds": { "x": 71, "y": 53, "width": 1058, "height": 39 } },
+  { "id": "paint-active-tool", "bounds": { "x": 81, "y": 58, "width": 73, "height": 29 } },
+  ...
+]</span></pre>
+        </div>
+
+        <h3>Highlight a target visually inside the TulPaint window</h3>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>tul&gt; await inspect("paint-opacity-slider-wrap", 2500)
+<span class="tok-out">← {
+  "path": [ "...", "paint-options-bar", "paint-opacity-slider-wrap" ],
+  "id": "paint-opacity-slider-wrap",
+  "bounds": { "x": 420, "y": 62, "width": 104, "height": 20 },
+  "visible": true
+}</span></pre>
+        </div>
+
+        <h3>Query by role, label, text, or scope (<code>within</code>)</h3>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>tul&gt; await page.getByRole("Button").within("tul-paint-toolstrip").all()
+tul&gt; await page.getByText("Layers", true).first().bounds()
+tul&gt; await page.getById("colors-hex-input").textContent()</pre>
+        </div>
+      </section>
+
+      <section id="box-model">
+        <h2>4. Measuring Bounding Boxes, Padding &amp; Gaps</h2>
+        <p>Because every persistent variable stays alive, you can compute exact box-model relationships directly in the REPL—great for diagnosing overlapping controls, clipping, or misaligned grids:</p>
+
+        <h3>Check slider-to-value separation (no thumb overlap)</h3>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>tul&gt; const wrap = await $("paint-opacity-slider-wrap").bounds();
+tul&gt; const readout = await $("paint-tool-opacity").bounds();
+tul&gt; ({ wrapWidth: wrap.width, gapPx: readout.x - (wrap.x + wrap.width) })
+<span class="tok-out">← { "wrapWidth": 104, "gapPx": 6 }</span></pre>
+        </div>
+
+        <h3>Verify container padding insets</h3>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>tul&gt; const colors = await $("tul-paint-colors-scroll").bounds();
+tul&gt; const s0 = await $("paint-swatch-0").bounds();
+tul&gt; const s3 = await $("paint-swatch-3").bounds();
+tul&gt; ({
+  padLeft: s0.x - colors.x,
+  padRight: (colors.x + colors.width) - (s3.x + s3.width)
+})
+<span class="tok-out">← { "padLeft": 10, "padRight": 10 }</span></pre>
+        </div>
+
+        <h3>Inspect the 4×4 quick-swatch grid spacing</h3>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>tul&gt; const a = await $("paint-swatch-0").bounds();
+tul&gt; const b = await $("paint-swatch-1").bounds();
+tul&gt; const below = await $("paint-swatch-4").bounds();
+tul&gt; ({ hGap: b.x - (a.x + a.width), vGap: below.y - (a.y + a.height) })
+<span class="tok-out">← { "hGap": 5, "vGap": 5 }</span></pre>
+        </div>
+      </section>
+
+      <section id="interact">
+        <h2>5. Driving UI Events Live</h2>
+        <p>Use Playwright-style methods on any <code>$(...)</code> locator or <code>page</code> to mutate application state and immediately re-inspect the resulting layout:</p>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>// Switch tool and verify contextual options appear
+await $("strip-tool-Rectangle").click();
+await expect($("paint-active-tool")).toContainText("Rectangle");
+await expect($("paint-opt-filled")).toBeVisible();
+
+// Draw a rectangle directly on the canvas artboard
+const art = await $("paint-artboard").bounds();
+await page.dragPoints(art.x + 80, art.y + 80, art.x + 260, art.y + 200, 12);
+
+// Add a layer, rename it, and verify status bar readout
+await $("layer-add").click();
+await $("paint-layer-row-2").doubleClick();
+await $("layer-rename-input").fill("Highlights");
+await page.press("enter");
+await expect($("paint-active-layer")).toContainText("Highlights");
+
+// Test responsive layout at a smaller viewport
+await page.resize(1120, 720);
+await $("paint-zoom-fit").click();
+await audit();</pre>
+        </div>
+      </section>
+
+      <section id="audit-shots">
+        <h2>6. Combining REPL Audits with Node-Level Screenshots</h2>
+        <p>When <code>await audit()</code> reports an issue (or you want pixel-level visual verification of a container), pair your REPL checks with <code>tul-ctl shot</code>:</p>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre># 1. Audit in REPL or CLI
+./target/debug/tul-ctl eval --name paint 'const a = await audit(); a.issues'
+
+# 2. Capture an annotated Retina crop around the Options Bar with 8px context padding
+./target/debug/tul-ctl shot --name paint --id paint-options-bar --pad 8 --annotate --out options_bar.png
+
+# 3. Capture the Colors panel swatches &amp; paper dots
+./target/debug/tul-ctl shot --name paint --id tul-paint-colors-scroll --pad 4 --out colors_panel.png</pre>
+        </div>
+        <div class="callout tip">
+          <strong>Tip:</strong> <code>--annotate</code> draws a cyan border on the target node and red borders on any detected overlap or overflow bounds reported by <code>audit_snapshot</code> inside that region.
+        </div>
+      </section>
+
+      <section id="history">
+        <h2>7. History, Keyboard Shortcuts &amp; Soft-Wrap</h2>
+        <ul>
+          <li><strong>Shared Persistent History:</strong> Both <code>tul-studio</code> and <code>tul-ctl</code> store up to 500 deduplicated commands in <code>~/.cache/tul-studio/repl_history.txt</code>. Commands run via <code>tul-ctl eval</code> or <code>tul-ctl repl</code> appear immediately in the <code>tul-studio</code> Console history and vice versa.</li>
+          <li><strong>Up / Down Arrow Navigation:</strong> Press <kbd>↑</kbd> / <kbd>↓</kbd> in either the <code>tul-studio</code> Console prompt or interactive <code>tul-ctl repl</code> to step through history. Your in-progress draft is preserved when stepping up and restored when stepping back down past the newest entry.</li>
+          <li><strong>TTY Line Editing (<code>tul-ctl repl</code>):</strong> Supports <kbd>Tab</kbd> autocomplete (REPL globals, <code>page.*</code> methods, and live <code>#id</code> locators), <kbd>←</kbd> / <kbd>→</kbd>, <kbd>Ctrl</kbd>+<kbd>A</kbd> (home), <kbd>Ctrl</kbd>+<kbd>E</kbd> (end), <kbd>Ctrl</kbd>+<kbd>U</kbd> (clear line), <kbd>Ctrl</kbd>+<kbd>C</kbd> (cancel), and <kbd>Ctrl</kbd>+<kbd>D</kbd> (exit).</li>
+          <li><strong>Selection History &amp; Console Controls:</strong> Elements selected in Inspector or Pick Locator bind to <code>$0</code>–<code>$4</code> in the REPL. Use the Console search box to filter live logs and <strong>Events</strong> to stream keystroke/mousedown events.</li>
+          <li><strong>Console Soft-Wrap:</strong> In <code>tul-studio</code>'s Console toolbar, <strong>Wrap</strong> is enabled by default so long JSON objects wrap cleanly within the panel width; toggle it off to switch to horizontal scrolling.</li>
+        </ul>
+      </section>
+
+      <section id="devtools-pro">
+        <h2>8. Attach Mode, State, Focus, Paint Flashing &amp; Visual Diffs</h2>
+        <p>Inspect already-running GPUI processes, read opt-in app state slices, inspect the GPUI focus/action chain, flash repaints, and run responsive matrix or pixel diff regressions:</p>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre># Attach to an already-running app (writes ~/.cache/tul-studio/targets/&lt;pid&gt;.json)
+TUL_DEVTOOLS=1 ./target/debug/tul-paint &amp;
+./target/debug/tul-ctl targets
+./target/debug/tul-ctl attach --app tul-paint --name live
+
+# Inspect registered read-only state slices &amp; GPUI focus/KeyContext stack
+./target/debug/tul-ctl state --name live
+./target/debug/tul-ctl state --name live tools
+./target/debug/tul-ctl state --name live document
+./target/debug/tul-ctl focus --name live
+
+# Toggle green repaint overlay &amp; run responsive multi-viewport + WCAG contrast audit
+./target/debug/tul-ctl paint-flash --name live on
+./target/debug/tul-ctl audit --name live --viewports 1280x800,800x600 --contrast
+
+# Pixel &amp; structural layout regression diffs
+./target/debug/tul-ctl diff before.png after.png --out diff.png
+./target/debug/tul-ctl layout-diff before.json after.json</pre>
+        </div>
+
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>await tree();                        // nested element layout tree with insets
+await renderTree();                  // full GPUI render tree (View/Component/Element/Text/Source)
+await states();                      // ["document", "tools"]
+await state("tools");                // active tool, colors, brush_size, opacity
+await focus();                       // focused element, KeyContext stack, available actions
+await paintFlashing(true);           // highlight every repainted frame
+await monitorEvents(true);           // stream keystroke &amp; mousedown events
+await inspect("#paint-options-bar"); // box-model overlay with parent insets
+$0;                                  // most recently selected Inspector element</pre>
+        </div>
+      </section>
+
+      <section id="paint-ids">
+        <h2>9. TulPaint Element ID Cheat Sheet</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Region</th>
+              <th>Key IDs</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Left Toolstrip</td>
+              <td><code>tul-paint-toolstrip</code>, <code>strip-tool-Brush</code>, <code>strip-tool-Pencil</code>, <code>strip-tool-Eraser</code>, <code>strip-tool-Line</code>, <code>strip-tool-Rectangle</code>, <code>strip-tool-Ellipse</code>, <code>strip-tool-Fill Layer</code>, <code>strip-tool-Eyedropper</code>, <code>strip-bg-swatch</code>, <code>strip-swap-colors</code>, <code>strip-reset-colors</code></td>
+            </tr>
+            <tr>
+              <td>Options Bar</td>
+              <td><code>paint-options-bar</code>, <code>paint-active-tool</code>, <code>paint-size-slider-wrap</code>, <code>paint-tool-size</code>, <code>paint-opacity-slider-wrap</code>, <code>paint-tool-opacity</code>, <code>paint-opt-filled</code>, <code>paint-opt-auto-ret</code>, <code>paint-opt-grid</code>, <code>paint-opt-undo</code>, <code>paint-opt-redo</code></td>
+            </tr>
+            <tr>
+              <td>Canvas &amp; Status Bar</td>
+              <td><code>paint-canvas-viewport</code>, <code>paint-artboard</code>, <code>paint-status-bar</code>, <code>paint-canvas-size</code>, <code>paint-active-layer</code>, <code>paint-layer-hidden-tag</code>, <code>paint-unsaved-tag</code>, <code>paint-zoom-out</code>, <code>paint-zoom-readout</code>, <code>paint-zoom-reset</code>, <code>paint-zoom-in</code>, <code>paint-zoom-fit</code></td>
+            </tr>
+            <tr>
+              <td>Colors Panel</td>
+              <td><code>tul-paint-colors-scroll</code>, <code>colors-hex-input</code>, <code>colors-bg-swatch</code>, <code>colors-swap-btn</code>, <code>colors-reset-btn</code>, <code>paint-swatch-0</code> .. <code>paint-swatch-15</code>, <code>paper-dot-0</code> .. <code>paper-dot-3</code></td>
+            </tr>
+            <tr>
+              <td>Layers &amp; History</td>
+              <td><code>tul-paint-layers-scroll</code>, <code>layers-count</code>, <code>paint-layer-row-1</code> .. <code>N</code>, <code>layer-add</code>, <code>layer-dup</code>, <code>layer-up</code>, <code>layer-down</code>, <code>layer-delete</code>, <code>layer-vis-N</code>, <code>layer-rename-input</code>, <code>layer-opacity-slider-wrap</code>, <code>layer-opacity-value</code>, <code>tul-paint-history-scroll</code>, <code>history-count</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+  </div>
+</body>
+</html>

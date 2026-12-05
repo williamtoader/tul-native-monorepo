@@ -1,0 +1,936 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+use gpui_kit::base::TestTextExt as _;
+use gpui_kit::{
+    canvas, div, px, rgb, svg, AnyElement, App, CursorStyle, Entity, FontWeight, Hsla,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, SvgTextFont, TestSupportExt as _, Window,
+};
+use tul_core::{NodeId, TabPosition};
+
+use crate::drag::{drag_ghost, TulDragPayload};
+use crate::model::WorkspaceModel;
+use crate::theme::Theme;
+use crate::views::container::{
+    apply_resolved_sizing, effective_header_is_vertical, resolve_node_sizing,
+};
+use crate::views::splitter::bounds_to_rect;
+
+pub fn render_stack(
+    stack_id: &NodeId,
+    is_popout_window: bool,
+    parent_is_row: bool,
+    theme: &Theme,
+    workspace: &Entity<WorkspaceModel>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let (stack_node, stack_data, is_active_stack, settings, has_overflow, bounds_cache, tab_scroll_handle) = {
+        let ws = workspace.read(cx);
+        let Some(node) = ws.engine.node(stack_id).cloned() else {
+            return div().into_any_element();
+        };
+        let Some(sdata) = node.as_stack().cloned() else {
+            return div().into_any_element();
+        };
+        let is_active = ws.engine.active_stack() == Some(stack_id);
+        let scroll_handle = ws.tab_scroll_handle(stack_id);
+
+        // Compute tab overflow from ScrollHandle max_offset OR previous frame's measured bounds
+        let max_off = scroll_handle.max_offset();
+        let is_vert = effective_header_is_vertical(
+            sdata.tab_position,
+            sdata.is_minimized && !is_popout_window,
+            parent_is_row,
+        );
+        let overflow_by_scroll = if is_vert {
+            max_off.y > px(1.0)
+        } else {
+            max_off.x > px(1.0)
+        };
+        let overflow_by_bounds = {
+            let cache = ws.bounds_cache.borrow();
+            if let Some(tabs_rect) = cache.tabs_container_bounds.get(stack_id)
+                && let Some(tabs_map) = cache.tab_bounds.get(stack_id)
+                && !node.children.is_empty()
+            {
+                let total_tabs_extent: f32 = node
+                    .children
+                    .iter()
+                    .filter_map(|cid| tabs_map.get(cid))
+                    .map(|r| if is_vert { r.height } else { r.width })
+                    .sum();
+                let available = if is_vert {
+                    tabs_rect.height
+                } else {
+                    tabs_rect.width
+                };
+                total_tabs_extent > available + 2.0
+            } else {
+                false
+            }
+        };
+
+        (
+            node,
+            sdata,
+            is_active,
+            ws.engine.settings.clone(),
+            overflow_by_scroll || overflow_by_bounds,
+            ws.bounds_cache.clone(),
+            scroll_handle,
+        )
+    };
+
+    let tab_pos = stack_data.tab_position;
+    let is_minimized = stack_data.is_minimized && !is_popout_window;
+    let is_maximized = stack_data.is_maximized && !is_popout_window;
+    let header_is_vertical = effective_header_is_vertical(tab_pos, is_minimized, parent_is_row);
+    let effective_tab_pos = if is_minimized && header_is_vertical != tab_pos.is_vertical() {
+        if header_is_vertical {
+            TabPosition::Left
+        } else {
+            TabPosition::Top
+        }
+    } else {
+        tab_pos
+    };
+
+    let mut stack_el = div()
+        .id(SharedString::from(format!("stack-{}", stack_id)))
+        .test_support()
+        .relative()
+        .overflow_hidden()
+        .bg(theme.bg_panel)
+        .rounded(px(if is_popout_window {
+            0.0
+        } else {
+            theme.radius_panel
+        }))
+        .flex();
+
+    stack_el = match effective_tab_pos {
+        TabPosition::Top | TabPosition::Headless => stack_el.flex_col(),
+        TabPosition::Bottom => stack_el.flex_col_reverse(),
+        TabPosition::Left => stack_el.flex_row(),
+        TabPosition::Right => stack_el.flex_row_reverse(),
+    };
+
+    if is_popout_window || is_maximized {
+        stack_el = stack_el.size_full().min_w_0().min_h_0();
+    } else {
+        let is_root = stack_node.parent.is_none();
+        let sizing = resolve_node_sizing(
+            if is_root { None } else { stack_node.size },
+            stack_node.min_width,
+            stack_node.min_height,
+            is_minimized,
+            theme.tab_height + 2.0,
+            parent_is_row,
+            is_root,
+        );
+        stack_el = apply_resolved_sizing(stack_el, sizing);
+    }
+
+    if !is_popout_window {
+        if theme.is_retro {
+            stack_el = stack_el.border_2().border_color(if is_active_stack {
+                theme.accent
+            } else {
+                theme.border
+            });
+        } else {
+            stack_el = stack_el.border_1().border_color(if is_active_stack {
+                theme.border_active_stack
+            } else {
+                theme.border
+            });
+        }
+    }
+
+    // Focus stack on mousedown
+    let ws_focus = workspace.clone();
+    let sid_focus = stack_id.clone();
+    stack_el = stack_el.on_mouse_down(MouseButton::Left, move |_ev, _w, cx| {
+        ws_focus.update(cx, |ws, cx| {
+            ws.set_active_stack(Some(sid_focus.clone()), cx);
+        });
+    });
+
+    // Header (unless headless)
+    if tab_pos != TabPosition::Headless {
+        let header_bg = if theme.is_retro && is_active_stack {
+            theme.bg_header_active
+        } else {
+            theme.bg_header
+        };
+
+        let mut header = div()
+            .id(SharedString::from(format!("header-{}", stack_id)))
+            .relative()
+            .flex_none()
+            .flex()
+            .bg(header_bg);
+
+        if header_is_vertical {
+            header = header
+                .flex_col()
+                .w(px(theme.tab_height))
+                .h_full()
+                .items_center();
+            if effective_tab_pos == TabPosition::Left {
+                header = header.border_r_1().border_color(theme.border);
+            } else {
+                header = header.border_l_1().border_color(theme.border);
+            }
+        } else {
+            header = header
+                .flex_row()
+                .h(px(theme.tab_height))
+                .w_full()
+                .items_center();
+            if effective_tab_pos == TabPosition::Bottom {
+                header = header.border_t_1().border_color(theme.border);
+            } else {
+                header = header.border_b_1().border_color(theme.border);
+            }
+        }
+
+        // Tabs scrollable strip wrapped inside a measured non-scrolling flex-1 container
+        // so `tabs_el` children are strictly the tab elements [0..N] for `ScrollHandle::scroll_to_item`.
+        let mut tabs_el = div()
+            .id(SharedString::from(format!("tabs-{}", stack_id)))
+            .size_full()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .overflow_hidden()
+            .track_scroll(&tab_scroll_handle);
+
+        if header_is_vertical {
+            tabs_el = tabs_el
+                .flex_col()
+                .overflow_y_scroll()
+                .py(px(6.0))
+                .px(px(4.0))
+                .gap(px(4.0));
+        } else {
+            tabs_el = tabs_el
+                .flex_row()
+                .overflow_x_scroll()
+                .px(px(8.0))
+                .pt(px(if effective_tab_pos == TabPosition::Bottom {
+                    0.0
+                } else {
+                    4.0
+                }))
+                .pb(px(if effective_tab_pos == TabPosition::Bottom {
+                    4.0
+                } else {
+                    0.0
+                }))
+                .gap(px(if theme.is_orbit { 6.0 } else { 2.0 }))
+                .items_center();
+        }
+
+        // Build tab elements
+        for (idx, comp_id) in stack_node.children.iter().enumerate() {
+            let comp_info = {
+                let ws = workspace.read(cx);
+                ws.engine
+                    .get_component_by_id(comp_id)
+                    .and_then(|n| n.as_component())
+                    .map(|c| (c.title.clone(), c.is_closeable))
+            };
+            let Some((title, is_closeable)) = comp_info else {
+                continue;
+            };
+            let is_tab_active = idx == stack_data.active_child_index;
+            let tab_el = render_tab(
+                stack_id,
+                comp_id,
+                idx,
+                title,
+                is_tab_active,
+                is_closeable,
+                effective_tab_pos,
+                theme,
+                workspace,
+                bounds_cache.clone(),
+                cx,
+            );
+            tabs_el = tabs_el.child(tab_el);
+        }
+
+        // Outer tabs wrapper records tabs_container_bounds without interfering with scroll children
+        let cache_tabs = bounds_cache.clone();
+        let sid_tabs = stack_id.clone();
+        let mut tabs_wrapper = div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .overflow_hidden();
+        if header_is_vertical {
+            tabs_wrapper = tabs_wrapper.w_full();
+        } else {
+            tabs_wrapper = tabs_wrapper.h_full();
+        }
+        tabs_wrapper = tabs_wrapper.child(tabs_el).child(
+            canvas(
+                move |bounds, _w, _cx| {
+                    let mut c = cache_tabs.borrow_mut();
+                    c.tabs_container_bounds
+                        .insert(sid_tabs.clone(), bounds_to_rect(bounds));
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0(),
+        );
+
+        header = header.child(tabs_wrapper);
+
+        // Overflow button `‹›`
+        if has_overflow {
+            let ws_ov = workspace.clone();
+            let sid_ov = stack_id.clone();
+            let cache_ov = bounds_cache.clone();
+            let sid_ov_bounds = stack_id.clone();
+            let hover_ov = theme.bg_tab_active;
+            let accent_ov = theme.accent;
+
+            let ov_btn = div()
+                .id(SharedString::from(format!("overflow-{}", stack_id)))
+                .test_support()
+                .flex_none()
+                .w(px(24.0))
+                .h(px(24.0))
+                .mx(px(4.0))
+                .rounded(px(4.0))
+                .bg(theme.bg_tab)
+                .text_color(theme.text_primary)
+                .text_size(px(14.0))
+                .font_weight(FontWeight::BOLD)
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor(CursorStyle::PointingHand)
+                .hover(move |s| s.bg(hover_ov).text_color(accent_ov))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(move |_ev, _w, cx| {
+                    let anchor = cache_ov
+                        .borrow()
+                        .header_bounds
+                        .get(&sid_ov_bounds)
+                        .copied()
+                        .unwrap_or(tul_core::Rect::new(0.0, 0.0, 200.0, 40.0));
+                    ws_ov.update(cx, |ws, cx| {
+                        ws.toggle_overflow_menu(sid_ov.clone(), anchor, cx);
+                    });
+                })
+                .child("‹›");
+
+            header = header.child(ov_btn);
+        }
+
+        // Controls (Popout, Minimize, Maximize, Close)
+        let show_min =
+            stack_data.display_minimize_button && settings.enable_minimize && !is_popout_window;
+        let show_max = stack_data.display_maximize_button && !is_popout_window;
+        let show_close = stack_data.display_close_button && !is_popout_window;
+        let show_popout =
+            stack_data.display_popout_button && settings.enable_popout && !is_popout_window;
+
+        if show_min || show_max || show_close || show_popout {
+            let mut controls = div().flex_none().flex().items_center().gap(px(4.0));
+            if header_is_vertical {
+                controls = controls
+                    .flex_row()
+                    .flex_wrap()
+                    .justify_center()
+                    .py(px(6.0))
+                    .px(px(2.0))
+                    .border_t_1()
+                    .border_color(theme.border);
+            } else {
+                controls = controls
+                    .flex_row()
+                    .px(px(8.0))
+                    .border_l_1()
+                    .border_color(theme.border);
+            }
+
+            let control_fg = if theme.is_retro && is_active_stack {
+                theme.text_header_active
+            } else {
+                theme.text_secondary
+            };
+
+            if show_popout {
+                let ws_pop = workspace.clone();
+                let sid_pop = stack_id.clone();
+                controls = controls.child(render_control_btn(
+                    format!("popout-{}", stack_id),
+                    "↗",
+                    control_fg,
+                    theme.accent,
+                    theme.bg_base,
+                    move |cx| {
+                        WorkspaceModel::open_popout(&ws_pop, &sid_pop, cx);
+                    },
+                ));
+            }
+
+            if show_min {
+                let ws_min = workspace.clone();
+                let sid_min = stack_id.clone();
+                controls = controls.child(render_control_btn(
+                    format!("min-{}", stack_id),
+                    "—",
+                    control_fg,
+                    theme.bg_tab_active,
+                    theme.text_primary,
+                    move |cx| {
+                        ws_min.update(cx, |ws, cx| ws.toggle_minimize(&sid_min, cx));
+                    },
+                ));
+            }
+
+            if show_max {
+                let ws_max = workspace.clone();
+                let sid_max = stack_id.clone();
+                let icon = if is_maximized { "❐" } else { "□" };
+                controls = controls.child(render_control_btn(
+                    format!("max-{}", stack_id),
+                    icon,
+                    control_fg,
+                    theme.bg_tab_active,
+                    theme.text_primary,
+                    move |cx| {
+                        ws_max.update(cx, |ws, cx| ws.toggle_maximize(&sid_max, cx));
+                    },
+                ));
+            }
+
+            if show_close {
+                let ws_cls = workspace.clone();
+                let sid_cls = stack_id.clone();
+                controls = controls.child(render_control_btn(
+                    format!("close-{}", stack_id),
+                    "×",
+                    control_fg,
+                    theme.close_hover,
+                    rgb(0xffffff).into(),
+                    move |cx| {
+                        ws_cls.update(cx, |ws, cx| ws.close_stack(&sid_cls, cx));
+                    },
+                ));
+            }
+
+            header = header.child(controls);
+        }
+
+        // Record header bounds
+        let cache_hdr = bounds_cache.clone();
+        let sid_hdr = stack_id.clone();
+        header = header.child(
+            canvas(
+                move |bounds, _w, _cx| {
+                    cache_hdr
+                        .borrow_mut()
+                        .header_bounds
+                        .insert(sid_hdr, bounds_to_rect(bounds));
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0(),
+        );
+
+        stack_el = stack_el.child(header);
+    }
+
+    // Content area (hidden when minimized)
+    if !is_minimized {
+        let active_comp_id = stack_node.children.get(stack_data.active_child_index).cloned();
+        let mut content_area = div()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .size_full()
+            .bg(theme.bg_panel)
+            .overflow_hidden()
+            .relative();
+
+        if let Some(comp_id) = active_comp_id {
+            let mounted = WorkspaceModel::get_or_mount_component(workspace, &comp_id, window, cx);
+            if let Some(view) = mounted {
+                let cache_comp = bounds_cache.clone();
+                let cid_capture = comp_id.clone();
+                content_area = content_area.child(
+                    div()
+                        .size_full()
+                        .relative()
+                        .child(view)
+                        .child(
+                            canvas(
+                                move |bounds, _w, _cx| {
+                                    cache_comp
+                                        .borrow_mut()
+                                        .node_bounds
+                                        .insert(cid_capture, bounds_to_rect(bounds));
+                                },
+                                |_, _, _, _| {},
+                            )
+                            .absolute()
+                            .inset_0(),
+                        ),
+                );
+            }
+        }
+
+        stack_el = stack_el.child(content_area);
+    }
+
+    // Record stack bounds
+    let cache_stk = bounds_cache;
+    let sid_stk = stack_id.clone();
+    stack_el
+        .child(
+            canvas(
+                move |bounds, _w, _cx| {
+                    let mut c = cache_stk.borrow_mut();
+                    c.node_bounds
+                        .insert(sid_stk.clone(), bounds_to_rect(bounds));
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0(),
+        )
+        .into_any_element()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_tab(
+    stack_id: &NodeId,
+    comp_id: &NodeId,
+    idx: usize,
+    title: String,
+    is_active: bool,
+    is_closeable: bool,
+    tab_pos: TabPosition,
+    theme: &Theme,
+    workspace: &Entity<WorkspaceModel>,
+    bounds_cache: std::rc::Rc<std::cell::RefCell<crate::model::BoundsCache>>,
+    cx: &App,
+) -> AnyElement {
+    let is_vertical = tab_pos.is_vertical();
+    let tab_id: SharedString = format!("tab-{}-{}", stack_id, comp_id).into();
+
+    let bg = if is_active {
+        theme.bg_tab_active
+    } else {
+        theme.bg_tab
+    };
+    let fg = if is_active {
+        if theme.id == crate::theme::ThemeId::Cyber {
+            theme.accent
+        } else {
+            theme.text_primary
+        }
+    } else {
+        theme.text_secondary
+    };
+    let hover_bg = theme.bg_tab_active;
+    let hover_fg = theme.text_primary;
+
+    let mut tab = div()
+        .id(tab_id.clone())
+        .test_support()
+        .group(tab_id.clone())
+        .relative()
+        .flex_none()
+        .bg(bg)
+        .text_color(fg)
+        .text_size(px(12.5))
+        .font_weight(if is_active {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::MEDIUM
+        })
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor(CursorStyle::PointingHand)
+        .hover(move |s| s.bg(hover_bg).text_color(hover_fg));
+
+    if is_vertical {
+        // Vertical stack pill matching TulWEB's vertical tab header strip
+        tab = tab
+            .w_full()
+            .min_h(px(40.0))
+            .py(px(10.0))
+            .px(px(2.0))
+            .flex_col()
+            .gap(px(6.0))
+            .rounded(px(theme.radius_inner));
+    } else {
+        tab = tab
+            .h(px((theme.tab_height - 10.0).max(26.0)))
+            .px(px(12.0))
+            .flex_row()
+            .gap(px(8.0));
+
+        if theme.is_orbit {
+            tab = tab.rounded(px(theme.radius_inner));
+        } else if tab_pos == TabPosition::Bottom {
+            tab = tab
+                .rounded_bl(px(theme.radius_inner))
+                .rounded_br(px(theme.radius_inner));
+        } else {
+            tab = tab
+                .rounded_tl(px(theme.radius_inner))
+                .rounded_tr(px(theme.radius_inner));
+        }
+    }
+
+    if is_active {
+        tab = tab.border_1().border_color(theme.border);
+    }
+
+    // Active accent indicator bar (2px)
+    if is_active && !theme.is_orbit && !theme.is_retro {
+        let bar = match tab_pos {
+            TabPosition::Bottom => div()
+                .absolute()
+                .bottom_0()
+                .left_0()
+                .right_0()
+                .h(px(2.0))
+                .bg(theme.accent),
+            TabPosition::Left => div()
+                .absolute()
+                .left_0()
+                .top_0()
+                .bottom_0()
+                .w(px(3.0))
+                .bg(theme.accent),
+            TabPosition::Right => div()
+                .absolute()
+                .right_0()
+                .top_0()
+                .bottom_0()
+                .w(px(3.0))
+                .bg(theme.accent),
+            TabPosition::Top | TabPosition::Headless => div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .h(px(2.0))
+                .bg(theme.accent),
+        };
+        tab = tab.child(bar);
+    }
+
+    // Label
+    if is_vertical {
+        let (label_h, svg_bytes) = get_or_build_vertical_tab_svg(
+            &title,
+            theme.font_family.as_ref(),
+            if is_active { "600" } else { "500" },
+            cx,
+        );
+        tab = tab.child(
+            svg()
+                .data(&svg_bytes)
+                .w(px(VERTICAL_TAB_TEXT_WIDTH))
+                .h(px(label_h))
+                .flex_none()
+                .text_color(fg)
+                .group_hover(tab_id, move |s| s.text_color(hover_fg)),
+        );
+    } else {
+        tab = tab.child(
+            div()
+                .test_text(title.clone())
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .child(title.clone()),
+        );
+    }
+
+    // Close button `×`
+    if is_closeable {
+        let ws_close = workspace.clone();
+        let cid_close = comp_id.clone();
+        let close_hover = theme.close_hover;
+        tab = tab.child(
+            div()
+                .id(SharedString::from(format!("tab-close-{}", comp_id)))
+                .test_support()
+                .w(px(16.0))
+                .h(px(16.0))
+                .rounded(px(8.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(12.0))
+                .text_color(theme.text_secondary)
+                .hover(move |s| s.bg(close_hover).text_color(rgb(0xffffff)))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(move |_ev, _w, cx| {
+                    ws_close.update(cx, |ws, cx| {
+                        ws.close_component(&cid_close, cx);
+                    });
+                })
+                .child("×"),
+        );
+    }
+
+    // Left click: activate tab (and double-click: toggle maximize)
+    let ws_click = workspace.clone();
+    let sid_click = stack_id.clone();
+    tab = tab.on_mouse_down(MouseButton::Left, move |ev, _w, cx| {
+        if ev.click_count >= 2 {
+            ws_click.update(cx, |ws, cx| {
+                ws.toggle_maximize(&sid_click, cx);
+            });
+        } else {
+            ws_click.update(cx, |ws, cx| {
+                ws.set_active_stack(Some(sid_click.clone()), cx);
+                ws.set_active_tab(&sid_click, idx, cx);
+            });
+        }
+        cx.stop_propagation();
+    });
+
+    // Right click: context menu
+    let ws_ctx = workspace.clone();
+    let sid_ctx = stack_id.clone();
+    let cid_ctx = comp_id.clone();
+    tab = tab.on_mouse_down(MouseButton::Right, move |ev, window, cx| {
+        let win_id = Some(window.window_handle().window_id());
+        ws_ctx.update(cx, |ws, cx| {
+            ws.set_active_stack(Some(sid_ctx.clone()), cx);
+            ws.set_active_tab(&sid_ctx, idx, cx);
+            ws.open_context_menu(sid_ctx.clone(), cid_ctx.clone(), ev.position, win_id, cx);
+        });
+        cx.stop_propagation();
+    });
+
+    // Drag source
+    let drag_theme = theme.clone();
+    let payload = TulDragPayload::ExistingTab {
+        component_id: comp_id.clone(),
+        source_stack_id: stack_id.clone(),
+        title: title.into(),
+    };
+    tab = tab.on_drag(payload, move |data, _offset, _window, cx| {
+        drag_ghost(data, drag_theme.clone(), cx)
+    });
+
+    // Measure tab bounds into cache
+    let sid_measure = stack_id.clone();
+    let cid_measure = comp_id.clone();
+    tab = tab.child(
+        canvas(
+            move |bounds, _w, _cx| {
+                let rect = bounds_to_rect(bounds);
+                let mut cache = bounds_cache.borrow_mut();
+                let entry = cache.tab_bounds.entry(sid_measure).or_default();
+                entry.insert(cid_measure, rect);
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0(),
+    );
+
+    tab.into_any_element()
+}
+
+fn render_control_btn(
+    id: impl Into<SharedString>,
+    label: &'static str,
+    fg: Hsla,
+    hover_bg: Hsla,
+    hover_fg: Hsla,
+    on_click: impl Fn(&mut App) + 'static,
+) -> impl IntoElement {
+    div()
+        .id(id.into())
+        .test_support()
+        .w(px(24.0))
+        .h(px(24.0))
+        .rounded(px(4.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_size(px(13.0))
+        .text_color(fg)
+        .cursor(CursorStyle::PointingHand)
+        .hover(move |s| s.bg(hover_bg).text_color(hover_fg))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(move |_ev, _w, cx| {
+            on_click(cx);
+        })
+        .child(label)
+}
+
+const VERTICAL_TAB_TEXT_WIDTH: f32 = 18.0;
+const VERTICAL_TAB_FONT_SIZE: f32 = 12.5;
+const VERTICAL_TAB_MAX_TEXT_LEN: f32 = 160.0;
+const VERTICAL_TAB_CACHE_LIMIT: usize = 256;
+
+type VerticalLabelKey = (String, String, &'static str);
+type VerticalLabelCache = HashMap<VerticalLabelKey, (f32, Vec<u8>)>;
+
+thread_local! {
+    static VERTICAL_LABEL_CACHE: RefCell<VerticalLabelCache> =
+        RefCell::new(HashMap::new());
+}
+
+fn get_or_build_vertical_tab_svg(
+    title: &str,
+    font_family: &str,
+    weight: &'static str,
+    cx: &App,
+) -> (f32, Vec<u8>) {
+    let key = (title.to_string(), font_family.to_string(), weight);
+    if let Some(cached) = VERTICAL_LABEL_CACHE.with(|cache| cache.borrow().get(&key).cloned()) {
+        return cached;
+    }
+
+    let built = build_vertical_tab_svg(title, font_family, weight, cx);
+    VERTICAL_LABEL_CACHE.with(|cache| {
+        let mut map = cache.borrow_mut();
+        if map.len() >= VERTICAL_TAB_CACHE_LIMIT {
+            map.clear();
+        }
+        map.insert(key, built.clone());
+    });
+    built
+}
+
+fn svg_font_family_stack(theme_family: &str) -> String {
+    if matches!(theme_family, ".SystemUIFont" | ".AppleSystemUIFont") {
+        return "'System Font', '.SF NS', 'Helvetica Neue', 'Helvetica', 'Segoe UI', 'Ubuntu', 'Noto Sans', 'DejaVu Sans', 'Arial', sans-serif".to_string();
+    }
+    let safe_family = theme_family.replace('\'', "");
+    format!(
+        "'{safe_family}', 'Helvetica', 'Segoe UI', 'Ubuntu', 'Adwaita Sans', 'Cantarell', 'Noto Sans', 'DejaVu Sans', 'Arial', sans-serif"
+    )
+}
+
+fn build_vertical_tab_svg(
+    title: &str,
+    font_family: &str,
+    weight: &'static str,
+    cx: &App,
+) -> (f32, Vec<u8>) {
+    let renderer = cx.svg_renderer();
+    let font_stack = svg_font_family_stack(font_family);
+    let svg_font = SvgTextFont {
+        family: &font_stack,
+        size: VERTICAL_TAB_FONT_SIZE,
+        weight,
+        style: "normal",
+    };
+
+    let measure = |text: &str| -> f32 {
+        renderer
+            .measure_text_width(text, &svg_font)
+            .unwrap_or_else(|_| (text.chars().count() as f32) * 7.2)
+    };
+
+    let mut display = title.to_string();
+    let mut measured = measure(&display);
+    if measured > VERTICAL_TAB_MAX_TEXT_LEN {
+        let mut chars: Vec<char> = title.chars().collect();
+        while chars.len() > 1 {
+            chars.pop();
+            let candidate: String = chars.iter().collect::<String>() + "…";
+            let w = measure(&candidate);
+            display = candidate;
+            measured = w;
+            if w <= VERTICAL_TAB_MAX_TEXT_LEN {
+                break;
+            }
+        }
+    }
+
+    let svg_height = (measured + 8.0).max(20.0).ceil();
+    let bytes = format_vertical_tab_svg(&display, &font_stack, weight, svg_height).into_bytes();
+    (svg_height, bytes)
+}
+
+fn format_vertical_tab_svg(text: &str, font_family: &str, weight: &str, svg_height: f32) -> String {
+    let w = VERTICAL_TAB_TEXT_WIDTH;
+    let cx = w * 0.5;
+    let cy = svg_height * 0.5;
+    let escaped_family = xml_escape(font_family);
+    let escaped_text = xml_escape(text);
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{svg_height}" viewBox="0 0 {w} {svg_height}"><text x="{cx}" y="{cy}" fill="#ffffff" font-family="{escaped_family}" font-weight="{weight}" font-size="{font_size}" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 {cx} {cy})">{escaped_text}</text></svg>"##,
+        font_size = VERTICAL_TAB_FONT_SIZE,
+    )
+}
+
+fn xml_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+
+    #[test]
+    fn xml_escape_escapes_special_characters() {
+        assert_eq!(
+            xml_escape(r#"A & B <C> "D" 'E'"#),
+            "A &amp; B &lt;C&gt; &quot;D&quot; &apos;E&apos;"
+        );
+    }
+
+    #[test]
+    fn svg_font_family_stack_matches_gpui_fallbacks() {
+        let inter_stack = svg_font_family_stack("Inter");
+        assert!(inter_stack.starts_with("'Inter', 'Helvetica', 'Segoe UI'"));
+        assert!(inter_stack.ends_with(", sans-serif"));
+
+        let sys_stack = svg_font_family_stack(".SystemUIFont");
+        assert!(sys_stack.starts_with("'System Font', '.SF NS', 'Helvetica Neue'"));
+    }
+
+    #[test]
+    fn format_vertical_tab_svg_embeds_rotated_text_and_parses() {
+        let stack = svg_font_family_stack("Inter");
+        let svg = format_vertical_tab_svg("Tools & Panels", &stack, "600", 104.0);
+        assert!(svg.contains(r#"width="18" height="104" viewBox="0 0 18 104""#));
+        assert!(svg.contains(r#"transform="rotate(-90 9 52)""#));
+        assert!(svg.contains(r#"dominant-baseline="central""#));
+        assert!(svg.contains(r#"text-anchor="middle""#));
+        assert!(svg.contains("Tools &amp; Panels"));
+
+        let renderer = gpui_kit::SvgRenderer::new(Arc::new(()));
+        assert!(renderer.parse_svg(svg.as_bytes()).is_ok());
+    }
+}
+

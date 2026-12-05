@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reference Apps — tul-demo &amp; tul-paint</title>
+  <link rel="stylesheet" href="assets/docs.css" />
+  <script src="assets/docs.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span>tul-rust</span>
+        <span class="badge">Apps</span>
+      </a>
+      <nav class="topnav">
+        <a href="index.html">Overview</a>
+        <a href="tul-core.html">tul-core</a>
+        <a href="tul-gpui.html">tul-gpui</a>
+        <a href="libdevtuls.html">libdevtuls</a>
+        <a href="tul-studio.html">TulStudio &amp; CLI</a>
+        <a href="repl-guide.html">JS REPL</a>
+        <a class="active" href="apps.html">Apps</a>
+      </nav>
+      <div class="topbar-actions">
+        <input id="docs-search" class="search-box" type="search" placeholder="Filter sections..." />
+        <button id="theme-toggle-btn" class="theme-btn" onclick="toggleDocsTheme()">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-label">Reference Apps</div>
+      <ul class="toc">
+        <li><a href="#tul-demo">1. tul-demo</a></li>
+        <li><a href="#tul-paint">2. tul-paint Architecture</a></li>
+        <li><a href="#paint-tools">3. Tools, Layers &amp; Export</a></li>
+        <li><a href="#paint-e2e">4. E2E &amp; Box-Model Tests</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <header class="hero">
+        <h1>Reference Applications — <code>tul-demo</code> &amp; <code>tul-paint</code></h1>
+        <p>
+          Both applications demonstrate production <code>tul-core</code> + <code>tul-gpui</code> dockable
+          workspaces instrumented with <code>libdevtuls::agent</code> and covered by TypeScript &amp; Rust E2E suites.
+        </p>
+      </header>
+
+      <section id="tul-demo">
+        <h2>1. <code>tul-demo</code> — Multi-Preset Workspace Showcase</h2>
+        <ul>
+          <li><strong>Presets (<code>src/presets.rs</code>):</strong> Switchable IDE, Split, and Minimal workspace configurations.</li>
+          <li><strong>Components (<code>src/components/</code>):</strong> <code>sidebar</code>, <code>editor</code>, <code>datagrid</code>, <code>console</code>, <code>image_viewer</code>, and <code>generic</code> panels.</li>
+          <li><strong>E2E Suite (<code>tests/e2e_ts_tests.rs</code>):</strong> Runs <code>e2e/01_presets_and_tabs.ts</code> and <code>e2e/02_themes_and_resize.ts</code> against the live binary.</li>
+        </ul>
+      </section>
+
+      <section id="tul-paint">
+        <h2>2. <code>tul-paint</code> — Modular Paint Application</h2>
+        <table>
+          <thead>
+            <tr><th>Module</th><th>Responsibility</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>src/model/{mod,color,tool,document}.rs</code></td><td><code>PaintAppState</code>, <code>RgbaColor</code>, <code>ToolKind</code>/<code>ToolSettings</code>/<code>DrawCommand</code>, <code>PaintDocument</code> layers &amp; undo/redo history.</td></tr>
+            <tr><td><code>src/panels/canvas/</code></td><td>Main artboard, top <code>options_bar</code>, bottom <code>status_bar</code>, and raster command rendering.</td></tr>
+            <tr><td><code>src/panels/{toolstrip,colors,layers,history}.rs</code></td><td>Dockable tool palette, swatch &amp; hex color picker, layer stack &amp; opacity slider, and undo timeline.</td></tr>
+            <tr><td><code>src/file_ops.rs</code> &amp; <code>src/export.rs</code></td><td><code>.tulpaint</code> JSON project open/save, dirty tracking, and PNG/SVG export.</td></tr>
+            <tr><td><code>src/menus.rs</code> &amp; <code>src/dialogs.rs</code></td><td>Native menu actions, keybindings, new-canvas dialog, and close confirmation prompts.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="paint-tools">
+        <h2>3. Tools, State Slices &amp; Shortcuts</h2>
+        <ul>
+          <li><strong>8 Drawing Tools:</strong> Brush (<kbd>B</kbd>), Pencil (<kbd>P</kbd>), Eraser (<kbd>E</kbd>), Line (<kbd>L</kbd>), Rectangle (<kbd>R</kbd>), Ellipse (<kbd>O</kbd>), Fill Layer (<kbd>G</kbd>), Eyedropper (<kbd>I</kbd>).</li>
+          <li><strong>Navigation &amp; History:</strong> Undo (<kbd>Cmd</kbd>+<kbd>Z</kbd>), Redo (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>), Zoom In/Out/Reset/Fit, Grid toggle, and Swap/Reset colors (<kbd>X</kbd> / <kbd>D</kbd>).</li>
+          <li><strong>DevTools State Slices:</strong> Registers <code>"tools"</code> and <code>"document"</code> via <code>libdevtuls::agent::register_state</code> for live CLI/REPL inspection.</li>
+        </ul>
+      </section>
+
+      <section id="paint-e2e">
+        <h2>4. E2E &amp; Box-Model Verification</h2>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre># Box-model bounding boxes, margins, padding &amp; rendered borders
+cargo test -p tul-paint --test e2e_layout_box_model_tests -- --test-threads=1
+
+# Core paint tool/layer/history E2E tests
+cargo test -p tul-paint --test e2e_paint_tests -- --test-threads=1
+
+# TypeScript E2E suite (01..04)
+cargo test -p tul-paint --test e2e_ts_tests</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
+

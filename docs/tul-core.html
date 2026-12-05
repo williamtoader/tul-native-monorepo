@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>tul-core — Deterministic Docking Layout Engine</title>
+  <link rel="stylesheet" href="assets/docs.css" />
+  <script src="assets/docs.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span>tul-rust</span>
+        <span class="badge">tul-core</span>
+      </a>
+      <nav class="topnav">
+        <a href="index.html">Overview</a>
+        <a class="active" href="tul-core.html">tul-core</a>
+        <a href="tul-gpui.html">tul-gpui</a>
+        <a href="libdevtuls.html">libdevtuls</a>
+        <a href="tul-studio.html">TulStudio &amp; CLI</a>
+        <a href="repl-guide.html">JS REPL</a>
+        <a href="apps.html">Apps</a>
+      </nav>
+      <div class="topbar-actions">
+        <input id="docs-search" class="search-box" type="search" placeholder="Filter sections..." />
+        <button id="theme-toggle-btn" class="theme-btn" onclick="toggleDocsTheme()">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-label">tul-core Modules</div>
+      <ul class="toc">
+        <li><a href="#modules">1. Module Structure</a></li>
+        <li><a href="#tree-model">2. Node Tree &amp; Sizing</a></li>
+        <li><a href="#mutations">3. Splitters, Drag &amp; Popouts</a></li>
+        <li><a href="#events">4. Events &amp; Persistence</a></li>
+        <li><a href="#invariants">5. Invariants &amp; Testing</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <header class="hero">
+        <h1>tul-core — Pure Docking Layout Engine</h1>
+        <p>
+          <code>crates/tul-core</code> implements a UI-agnostic arena tree of rows, columns, tab stacks,
+          and components with deterministic weight normalization, pixel/percentage constraints,
+          drag-and-drop docking, popout tracking, and JSON serialization.
+        </p>
+      </header>
+
+      <section id="modules">
+        <h2>1. Module Structure</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>File</th>
+              <th>Responsibility</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>src/engine/mod.rs</code></td>
+              <td><code>LayoutEngine</code> arena, <code>PopoutRecord</code>, <code>SplitterResizeParams</code>, <code>DragPayload</code>, constructors, node getters, and stack queries.</td>
+            </tr>
+            <tr>
+              <td><code>src/engine/layout.rs</code></td>
+              <td><code>normalize_sizes</code>, recursive layout updates, <code>apply_splitter_drag</code>, and <code>reset_splitter</code>.</td>
+            </tr>
+            <tr>
+              <td><code>src/engine/mutation.rs</code></td>
+              <td>Active stack/tab selection, minimize/maximize toggles, component add/close/teardown, <code>execute_drop</code>, and popout/restore lifecycle.</td>
+            </tr>
+            <tr>
+              <td><code>src/engine/serde_io.rs</code></td>
+              <td><code>load_layout</code>, <code>to_config</code>, subtree config validation, and <code>check_invariants</code>.</td>
+            </tr>
+            <tr>
+              <td><code>src/node.rs</code></td>
+              <td><code>LayoutNode</code>, <code>NodeKind</code> (<code>Root</code>, <code>Row</code>, <code>Column</code>, <code>Stack</code>, <code>Component</code>), <code>StackData</code>, <code>ComponentData</code>.</td>
+            </tr>
+            <tr>
+              <td><code>src/types.rs</code></td>
+              <td><code>NodeId</code>, <code>SizeSpec</code> (<code>Weight</code>, <code>Px</code>, <code>Percent</code>), <code>DimensionConstraint</code>, <code>LayoutSettings</code>, <code>LayoutConfig</code>.</td>
+            </tr>
+            <tr>
+              <td><code>src/geometry.rs</code></td>
+              <td><code>DropEdge</code>, <code>DropTarget</code>, and drop-zone geometry helpers.</td>
+            </tr>
+            <tr>
+              <td><code>src/events.rs</code></td>
+              <td><code>LayoutEvent</code> and <code>ToastKind</code> emitted asynchronously to UI subscribers.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="tree-model">
+        <h2>2. Node Tree &amp; Sizing</h2>
+        <p>Every node is stored in a flat <code>HashMap&lt;NodeId, LayoutNode&gt;</code> with explicit parent/child pointers:</p>
+        <ul>
+          <li><strong><code>Root</code>:</strong> Top-level container holding a single <code>Row</code>, <code>Column</code>, or <code>Stack</code>.</li>
+          <li><strong><code>Row</code> / <code>Column</code>:</strong> Flex containers whose children carry optional <code>SizeSpec</code> (<code>Weight(f64)</code>, <code>Px(f64)</code>, <code>Percent(f64)</code>) plus <code>min_width</code> / <code>min_height</code> constraints.</li>
+          <li><strong><code>Stack</code>:</strong> Tabbed panel container tracking <code>active_item_index</code>, <code>tab_position</code>, <code>is_minimized</code>, <code>is_maximized</code>, and <code>is_popout_child</code>.</li>
+          <li><strong><code>Component</code>:</strong> Leaf view identified by <code>component_type: String</code> and arbitrary JSON <code>component_state</code>.</li>
+        </ul>
+
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>use tul_core::{LayoutConfig, LayoutEngine, LayoutSettings, ItemConfig, ItemType, SizeSpec};
+
+let mut engine = LayoutEngine::new(LayoutSettings::default());
+let cfg = LayoutConfig {
+    root: Some(ItemConfig {
+        item_type: ItemType::Row,
+        children: vec![
+            ItemConfig {
+                item_type: ItemType::Stack,
+                size: Some(SizeSpec::Weight(25.0)),
+                children: vec![ItemConfig::component("sidebar", "Explorer")],
+                ..Default::default()
+            },
+            ItemConfig {
+                item_type: ItemType::Stack,
+                size: Some(SizeSpec::Weight(75.0)),
+                children: vec![ItemConfig::component("editor", "main.rs")],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }),
+    ..Default::default()
+};
+engine.load_layout(cfg).expect("valid layout");
+assert!(engine.check_invariants().is_ok());</pre>
+        </div>
+      </section>
+
+      <section id="mutations">
+        <h2>3. Splitters, Drag-and-Drop &amp; Popouts</h2>
+        <ul>
+          <li><strong>Splitter Dragging:</strong> <code>apply_splitter_drag(&amp;SplitterResizeParams)</code> converts rendered pixel deltas into normalized <code>Weight</code>/<code>Px</code> adjustments while honoring <code>DEFAULT_MIN_ITEM_PX</code> (40px) and explicit min constraints.</li>
+          <li><strong>Drag-and-Drop:</strong> <code>execute_drop(DragPayload, DropTarget)</code> moves existing tabs (preserving <code>NodeId</code> and component state) or inserts external configs into <code>Left</code>, <code>Right</code>, <code>Top</code>, <code>Bottom</code>, or <code>Center</code> drop zones, automatically wrapping or pruning empty stacks.</li>
+          <li><strong>Popout Windows:</strong> <code>popout_stack</code> detaches a stack while recording its original parent, sibling ID, and sibling sizes in <code>PopoutRecord</code> so <code>restore_popout</code> cleanly re-integrates it.</li>
+        </ul>
+      </section>
+
+      <section id="events">
+        <h2>4. Events &amp; JSON Persistence</h2>
+        <p>
+          Mutations queue <code>LayoutEvent</code> values drained by the host via <code>engine.drain_events()</code>:
+          <code>StateChanged</code>, <code>ComponentCreated</code>, <code>ComponentDestroyed</code>,
+          <code>ActiveTabChanged</code>, <code>StackResized</code>, <code>SaveRequested</code>, and <code>Toast</code>.
+          Calling <code>engine.to_config()</code> produces a clean, round-trippable <code>LayoutConfig</code>.
+        </p>
+      </section>
+
+      <section id="invariants">
+        <h2>5. Invariants &amp; Testing</h2>
+        <p><code>LayoutEngine::check_invariants()</code> verifies parent/child symmetry, acyclic structure, finite sizes, normalized weights (~100), and valid active tab indices.</p>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>cargo test -p tul-core</pre>
+        </div>
+        <p>Test suites include <code>engine_tests</code>, <code>coverage_tests</code>, <code>resize_regression_tests</code>, and randomized <code>invariant_fuzz_tests</code>.</p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
+

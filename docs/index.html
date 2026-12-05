@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>tul-rust Documentation — Workspace Architecture &amp; Guides</title>
+  <link rel="stylesheet" href="assets/docs.css" />
+  <script src="assets/docs.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span>tul-rust</span>
+        <span class="badge">Workspace Docs</span>
+      </a>
+      <nav class="topnav">
+        <a class="active" href="index.html">Overview</a>
+        <a href="tul-core.html">tul-core</a>
+        <a href="tul-gpui.html">tul-gpui</a>
+        <a href="libdevtuls.html">libdevtuls</a>
+        <a href="tul-studio.html">TulStudio &amp; CLI</a>
+        <a href="repl-guide.html">JS REPL</a>
+        <a href="apps.html">Apps</a>
+      </nav>
+      <div class="topbar-actions">
+        <input id="docs-search" class="search-box" type="search" placeholder="Filter sections..." />
+        <button id="theme-toggle-btn" class="theme-btn" onclick="toggleDocsTheme()">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-label">On This Page</div>
+      <ul class="toc">
+        <li><a href="#architecture">1. Crate Architecture</a></li>
+        <li><a href="#crates">2. Workspace Crates</a></li>
+        <li><a href="#quickstart">3. Build &amp; Test Quick Start</a></li>
+        <li><a href="#guides">4. Deep-Dive Guides</a></li>
+      </ul>
+      <div class="sidebar-label">Documentation</div>
+      <ul class="toc">
+        <li><a href="tul-core.html">tul-core Layout Engine</a></li>
+        <li><a href="tul-gpui.html">tul-gpui Views &amp; Themes</a></li>
+        <li><a href="libdevtuls.html">libdevtuls DevTools SDK</a></li>
+        <li><a href="tul-studio.html">TulStudio &amp; tul-ctl</a></li>
+        <li><a href="repl-guide.html">JS DevTools REPL Guide</a></li>
+        <li><a href="apps.html">tul-demo &amp; tul-paint</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <header class="hero">
+        <h1>tul-rust — Dockable GPUI Workspace &amp; DevTools Suite</h1>
+        <p>
+          A modular Rust workspace (Edition 2024) providing a pure deterministic docking layout engine
+          (<code>tul-core</code>), GPUI workspace renderer &amp; themes (<code>tul-gpui</code>),
+          browser-grade DevTools runtime &amp; V8 REPL (<code>libdevtuls</code>), GUI &amp; CLI inspector
+          (<code>tul-studio</code> / <code>tul-ctl</code>), and reference apps (<code>tul-demo</code>, <code>tul-paint</code>).
+        </p>
+      </header>
+
+      <section id="architecture">
+        <h2>1. Crate Dependency Architecture</h2>
+        <p>
+          Core layout logic is isolated from GPUI rendering, DevTools IPC/V8 automation lives in
+          <code>libdevtuls</code>, and reference applications depend only on <code>tul-core</code>,
+          <code>tul-gpui</code>, and <code>libdevtuls</code> without pulling in the <code>tul-studio</code> GUI.
+        </p>
+        <div class="diagram-box">
+          <svg viewBox="0 0 760 280" width="100%" height="auto" role="img" aria-label="tul-rust crate architecture">
+            <defs>
+              <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+              </marker>
+            </defs>
+            <!-- Top Layer: Apps & Studio -->
+            <rect x="30" y="20" width="200" height="58" rx="8" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.5"/>
+            <text x="130" y="45" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="14" font-weight="bold">tul-demo</text>
+            <text x="130" y="64" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="11">Dockable IDE / App Demo</text>
+
+            <rect x="280" y="20" width="200" height="58" rx="8" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.5"/>
+            <text x="380" y="45" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="14" font-weight="bold">tul-paint</text>
+            <text x="380" y="64" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="11">Raster Paint Studio</text>
+
+            <rect x="530" y="20" width="200" height="58" rx="8" fill="rgba(192,132,252,0.14)" stroke="#c084fc" stroke-width="1.5"/>
+            <text x="630" y="45" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="14" font-weight="bold">tul-studio + tul-ctl</text>
+            <text x="630" y="64" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="11">DevTools GUI &amp; CLI</text>
+
+            <!-- Middle Layer: GPUI + DevTools -->
+            <rect x="105" y="120" width="230" height="58" rx="8" fill="rgba(74,222,128,0.12)" stroke="#4ade80" stroke-width="1.5"/>
+            <text x="220" y="145" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="14" font-weight="bold">tul-gpui</text>
+            <text x="220" y="164" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="11">GPUI Views, Themes, Registry</text>
+
+            <rect x="425" y="120" width="240" height="58" rx="8" fill="rgba(251,191,36,0.12)" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="545" y="145" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="14" font-weight="bold">libdevtuls</text>
+            <text x="545" y="164" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="11">Agent, IPC, V8 REPL, Audit, Diff</text>
+
+            <!-- Bottom Layer: Pure Core -->
+            <rect x="105" y="216" width="230" height="50" rx="8" fill="rgba(148,163,184,0.12)" stroke="#94a3b8" stroke-width="1.5"/>
+            <text x="220" y="241" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="14" font-weight="bold">tul-core</text>
+            <text x="220" y="257" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="11">Pure Layout Engine &amp; Invariants</text>
+
+            <!-- Edges -->
+            <line x1="130" y1="78" x2="180" y2="118" stroke="#38bdf8" stroke-width="1.4" marker-end="url(#arr)"/>
+            <line x1="350" y1="78" x2="255" y2="118" stroke="#38bdf8" stroke-width="1.4" marker-end="url(#arr)"/>
+            <line x1="590" y1="78" x2="290" y2="118" stroke="#38bdf8" stroke-width="1.4" marker-end="url(#arr)"/>
+
+            <line x1="170" y1="78" x2="475" y2="118" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+            <line x1="410" y1="78" x2="515" y2="118" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+            <line x1="630" y1="78" x2="585" y2="118" stroke="#fbbf24" stroke-width="1.4" marker-end="url(#arr)"/>
+
+            <line x1="220" y1="178" x2="220" y2="214" stroke="#4ade80" stroke-width="1.5" marker-end="url(#arr)"/>
+          </svg>
+        </div>
+      </section>
+
+      <section id="crates">
+        <h2>2. Workspace Crates</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Crate</th>
+              <th>Type</th>
+              <th>Primary Responsibilities</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>tul-core</code></td>
+              <td>Library</td>
+              <td>Zero-UI layout arena (<code>LayoutEngine</code>), splitter math, drag-and-drop execution, popout tracking, JSON persistence, and invariant checks.</td>
+            </tr>
+            <tr>
+              <td><code>tul-gpui</code></td>
+              <td>Library</td>
+              <td><code>WorkspaceModel</code>, <code>ComponentRegistry</code>, 6 built-in themes, keybindings, and GPUI views (<code>WorkspaceView</code>, <code>ContainerView</code>, <code>StackView</code>, <code>Splitter</code>).</td>
+            </tr>
+            <tr>
+              <td><code>libdevtuls</code></td>
+              <td>Library</td>
+              <td>In-app DevTools agent, NDJSON TCP protocol, <code>SandboxSession</code>, Playwright-style <code>Page</code>/<code>Locator</code>/<code>expect</code>, V8 JS/TS engine &amp; REPL, layout/contrast audit, PNG/layout diff, and perf profiler.</td>
+            </tr>
+            <tr>
+              <td><code>tul-studio</code></td>
+              <td>Lib + 3 Bins</td>
+              <td>7-panel visual DevTools workbench (<code>tul-studio</code>), headless CLI &amp; interactive REPL (<code>tul-ctl</code>), and sandbox demo app (<code>tul-studio-demo-app</code>).</td>
+            </tr>
+            <tr>
+              <td><code>tul-demo</code></td>
+              <td>Binary + E2E</td>
+              <td>Multi-preset dockable workspace showcase (IDE, Minimal, Split) with sidebar, editor, datagrid, console, and image viewer components.</td>
+            </tr>
+            <tr>
+              <td><code>tul-paint</code></td>
+              <td>Binary + E2E</td>
+              <td>Layered raster paint studio with 8 tools, undo/redo history, <code>.tulpaint</code>/PNG/SVG export, DevTools state slices, and box-model E2E tests.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="quickstart">
+        <h2>3. Build &amp; Test Quick Start</h2>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre># Lint the entire workspace with strict warnings
+cargo clippy --workspace --all-targets -- -D warnings
+
+# Run core &amp; DevTools library tests
+cargo test -p tul-core
+cargo test -p libdevtuls
+
+# Run TulStudio, TulDemo, and TulPaint E2E suites
+cargo test -p tul-studio --lib --test locator_and_script_tests --test perf_tests --test js_engine_tests --test studio_dogfood_test
+cargo test -p tul-demo --test e2e_ts_tests
+cargo test -p tul-paint --test e2e_layout_box_model_tests -- --test-threads=1
+
+# Launch apps or DevTools
+cargo run -p tul-paint
+cargo run -p tul-studio --bin tul-studio</pre>
+        </div>
+      </section>
+
+      <section id="guides">
+        <h2>4. Deep-Dive Guides</h2>
+        <div class="grid-3">
+          <a class="card" href="tul-core.html">
+            <h4>tul-core Engine</h4>
+            <p>Tree arena, splitter drag resizing, drop targets, events, JSON schema, and invariant verification.</p>
+          </a>
+          <a class="card" href="tul-gpui.html">
+            <h4>tul-gpui Framework</h4>
+            <p>WorkspaceModel, ComponentRegistry, 6 themes, actions, and building custom dockable apps.</p>
+          </a>
+          <a class="card" href="libdevtuls.html">
+            <h4>libdevtuls SDK</h4>
+            <p>Protocol, TUL_DEVTOOLS=1 attach mode, state slices, Playwright Rust API, audit, diff, and perf.</p>
+          </a>
+          <a class="card" href="tul-studio.html">
+            <h4>TulStudio &amp; tul-ctl</h4>
+            <p>7-panel GUI debugger and complete 20+ subcommand CLI reference for automation &amp; CI.</p>
+          </a>
+          <a class="card" href="repl-guide.html">
+            <h4>JS DevTools REPL</h4>
+            <p>Live V8 console walkthrough: $0–$4, box-model inspect(), focus(), state(), and paintFlashing().</p>
+          </a>
+          <a class="card" href="apps.html">
+            <h4>tul-demo &amp; tul-paint</h4>
+            <p>Reference applications, tools, layers, keyboard shortcuts, and E2E layout box-model suites.</p>
+          </a>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
+

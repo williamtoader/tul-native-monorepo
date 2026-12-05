@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>libdevtuls — GPUI DevTools Runtime, Automation &amp; Audits</title>
+  <link rel="stylesheet" href="assets/docs.css" />
+  <script src="assets/docs.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span>tul-rust</span>
+        <span class="badge">libdevtuls</span>
+      </a>
+      <nav class="topnav">
+        <a href="index.html">Overview</a>
+        <a href="tul-core.html">tul-core</a>
+        <a href="tul-gpui.html">tul-gpui</a>
+        <a class="active" href="libdevtuls.html">libdevtuls</a>
+        <a href="tul-studio.html">TulStudio &amp; CLI</a>
+        <a href="repl-guide.html">JS REPL</a>
+        <a href="apps.html">Apps</a>
+      </nav>
+      <div class="topbar-actions">
+        <input id="docs-search" class="search-box" type="search" placeholder="Filter sections..." />
+        <button id="theme-toggle-btn" class="theme-btn" onclick="toggleDocsTheme()">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-label">libdevtuls Modules</div>
+      <ul class="toc">
+        <li><a href="#architecture">1. Module Map</a></li>
+        <li><a href="#agent">2. In-App Agent &amp; Attach Mode</a></li>
+        <li><a href="#state-styles">3. State Slices &amp; Style Overrides</a></li>
+        <li><a href="#playwright">4. Rust Playwright API</a></li>
+        <li><a href="#audit-diff">5. Audit, Contrast &amp; Diffs</a></li>
+        <li><a href="#perf">6. Performance Profiler</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <header class="hero">
+        <h1>libdevtuls — Shared GPUI DevTools Runtime</h1>
+        <p>
+          <code>crates/libdevtuls</code> powers both <code>tul-studio</code> and <code>tul-ctl</code>:
+          in-app GPUI inspection, NDJSON loopback IPC, a persistent V8 JS/TS engine (<code>denoshim</code>),
+          Playwright-style Rust &amp; TS locators, WCAG contrast &amp; layout audits, and pixel/structural diffs.
+        </p>
+      </header>
+
+      <section id="architecture">
+        <h2>1. Module Map</h2>
+        <table>
+          <thead>
+            <tr><th>Module</th><th>Purpose</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>agent/{mod,registry,transport,overlay,input}</code></td><td>GPUI <code>RootPlugin</code> overlay, input synthesis, window screenshots, focus inspection, state/style registries, and <code>TUL_DEVTOOLS=1</code> listener.</td></tr>
+            <tr><td><code>protocol</code></td><td>Versioned NDJSON messages (<code>AgentRequest</code>, <code>AgentResponse</code>, <code>AgentEvent</code>, <code>TargetDescriptor</code>).</td></tr>
+            <tr><td><code>runner</code></td><td><code>SandboxSession::launch</code>, <code>attach_target</code>, <code>from_connected_stream</code>, and target discovery under <code>~/.cache/tul-studio/targets/</code>.</td></tr>
+            <tr><td><code>client</code> &amp; <code>locator</code></td><td><code>Page</code>, <code>Locator</code>, <code>expect</code> assertions, and element hit-testing / selector suggestion.</td></tr>
+            <tr><td><code>js_engine</code> &amp; <code>repl</code></td><td>V8/TypeScript test runner, <code>JsReplSession</code>, <code>ReplHistory</code>, and live autocomplete.</td></tr>
+            <tr><td><code>broker</code></td><td>Persistent loopback daemon shared by <code>tul-ctl</code> CLI invocations and interactive REPLs.</td></tr>
+            <tr><td><code>audit</code> &amp; <code>diff</code></td><td>Box-model tree builder, overlap/overflow/label/WCAG contrast audits, pixel &amp; layout diffs.</td></tr>
+            <tr><td><code>perf</code>, <code>script</code>, <code>codegen</code>, <code>trace</code></td><td>RPC/FPS/RSS benchmarking, recordable JSON test scripts, Rust codegen, and step traces.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="agent">
+        <h2>2. In-App Agent &amp; Attach Mode</h2>
+        <p>Add one line during GPUI app startup:</p>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>libdevtuls::agent::attach_if_env(cx);</pre>
+        </div>
+        <ul>
+          <li><strong>Sandbox Launch Mode:</strong> When launched by <code>SandboxSession::launch</code> (<code>TUL_STUDIO_ADDR</code> + <code>TUL_STUDIO_SESSION</code>), the app connects to the test runner and exits cleanly on <code>Shutdown</code>.</li>
+          <li><strong>Attach Mode (<code>TUL_DEVTOOLS=1</code>):</strong> Binds a local loopback listener and writes a <code>0600</code> descriptor to <code>~/.cache/tul-studio/targets/&lt;pid&gt;.json</code>. Clients can attach, detach without killing the app, and re-attach at any time.</li>
+        </ul>
+      </section>
+
+      <section id="state-styles">
+        <h2>3. Opt-In State Slices &amp; Live Style Overrides</h2>
+        <p>Expose read-only JSON snapshots of internal app entities to <code>tul-ctl state</code>, TulStudio Inspector, and REPL <code>await state("...")</code>:</p>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>libdevtuls::agent::register_state("tools", move |cx| {
+    let s = state_entity.read(cx);
+    serde_json::json!({ "tool": format!("{:?}", s.tool), "size": s.brush_size })
+});
+
+// Optional: allow live style overrides (`setStyle(id, { bg_hex, padding_px, ... })`)
+let el = libdevtuls::agent::apply_style_override("my-toolbar", div().p(px(8.0)));</pre>
+        </div>
+      </section>
+
+      <section id="playwright">
+        <h2>4. Rust Playwright-Style E2E API</h2>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>use std::time::Duration;
+use libdevtuls::{expect, LaunchConfig, SandboxSession};
+
+let session = SandboxSession::launch(
+    LaunchConfig::binary(env!("CARGO_BIN_EXE_tul-paint"))
+        .with_viewport(1440.0, 900.0)
+        .with_default_timeout(Duration::from_secs(6)),
+)?;
+let page = session.page();
+expect(page.get_by_id("paint-active-tool")).to_contain_text("Brush")?;
+page.get_by_id("strip-tool-Eraser").click()?;
+expect(page.get_by_id("paint-active-tool")).to_contain_text("Eraser")?;
+session.shutdown();</pre>
+        </div>
+      </section>
+
+      <section id="audit-diff">
+        <h2>5. Audits &amp; Visual/Structural Diffs</h2>
+        <ul>
+          <li><code>build_render_tree(&amp;snap)</code>: Extracts the full GPUI path trie (<code>View</code>, <code>Component</code>, <code>Element</code>, <code>Source</code>, and <code>Text</code> nodes) with bottom-up union bounding boxes.</li>
+          <li><code>audit_snapshot(&amp;snap)</code>: Checks non-finite/zero bounds, out-of-window elements, tiny hit targets (&lt;18×18px), sibling overlaps, parent/text overflows, and interactive elements missing accessible labels (<code>missing_label_count</code>).</li>
+          <li><code>audit_contrast_from_png(&amp;png, &amp;snap)</code>: Measures sRGB relative luminance ratio inside visible <code>TextInfo</code> bounds and flags contrast &lt; 4.5:1 (WCAG AA).</li>
+          <li><code>diff_screenshots_png(&amp;base, &amp;curr, threshold)</code>: Computes pixel diff ratio, max channel delta, and renders a crimson diff mask over dimmed baseline pixels.</li>
+          <li><code>diff_layouts(&amp;base_snap, &amp;curr_snap, tol)</code>: Reports added, removed, moved/resized, and text/state-changed elements.</li>
+        </ul>
+      </section>
+
+      <section id="perf">
+        <h2>6. Performance Profiler</h2>
+        <p><code>run_perf_benchmark</code> and <code>capture_perf_sample</code> measure snapshot/screenshot RPC latency percentiles (p50/p95/max), capture FPS, process RSS/CPU, and UI tree complexity (element count &amp; max depth), exporting Markdown or JSON reports.</p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
+

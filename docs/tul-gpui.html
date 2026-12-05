@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>tul-gpui — GPUI Workspace Views, Registry &amp; Themes</title>
+  <link rel="stylesheet" href="assets/docs.css" />
+  <script src="assets/docs.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span>tul-rust</span>
+        <span class="badge">tul-gpui</span>
+      </a>
+      <nav class="topnav">
+        <a href="index.html">Overview</a>
+        <a href="tul-core.html">tul-core</a>
+        <a class="active" href="tul-gpui.html">tul-gpui</a>
+        <a href="libdevtuls.html">libdevtuls</a>
+        <a href="tul-studio.html">TulStudio &amp; CLI</a>
+        <a href="repl-guide.html">JS REPL</a>
+        <a href="apps.html">Apps</a>
+      </nav>
+      <div class="topbar-actions">
+        <input id="docs-search" class="search-box" type="search" placeholder="Filter sections..." />
+        <button id="theme-toggle-btn" class="theme-btn" onclick="toggleDocsTheme()">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-label">tul-gpui Topics</div>
+      <ul class="toc">
+        <li><a href="#workspace-model">1. WorkspaceModel</a></li>
+        <li><a href="#registry">2. ComponentRegistry &amp; Context</a></li>
+        <li><a href="#themes">3. Themes</a></li>
+        <li><a href="#views">4. Views &amp; Actions</a></li>
+        <li><a href="#minimal-app">5. Minimal Custom App</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <header class="hero">
+        <h1>tul-gpui — GPUI Docking Renderer &amp; Theme System</h1>
+        <p>
+          <code>crates/tul-gpui</code> bridges <code>tul-core::LayoutEngine</code> to GPUI windows,
+          providing <code>WorkspaceModel</code>, <code>ComponentRegistry</code>, drag-and-drop overlays,
+          splitters, 6 built-in themes, and keyboard actions.
+        </p>
+      </header>
+
+      <section id="workspace-model">
+        <h2>1. WorkspaceModel</h2>
+        <p><code>WorkspaceModel</code> wraps <code>tul_core::LayoutEngine</code> in a GPUI entity and manages:</p>
+        <ul>
+          <li><strong>Layout &amp; Mutations:</strong> <code>load_layout</code>, <code>add_component</code>, <code>close_component</code>, <code>set_active_tab</code>, <code>toggle_minimize</code>, <code>toggle_maximize</code>.</li>
+          <li><strong>View Cache:</strong> Instantiates and caches GPUI <code>AnyView</code> instances per <code>NodeId</code> via <code>ComponentRegistry</code>, tearing down destroyed components cleanly.</li>
+          <li><strong>Popout Windows:</strong> Opens native secondary GPUI windows for popped-out stacks and restores them on close.</li>
+          <li><strong>Toasts &amp; Persistence:</strong> Surfaces <code>LayoutEvent::Toast</code> notifications and <code>SaveLayout</code> triggers.</li>
+        </ul>
+      </section>
+
+      <section id="registry">
+        <h2>2. ComponentRegistry &amp; ComponentContext</h2>
+        <p>Register each dockable panel type by string key. Factories receive a <code>ComponentContext</code> carrying the <code>NodeId</code>, <code>WorkspaceModel</code> handle, initial JSON state, and active theme access.</p>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>use tul_gpui::{ComponentRegistry, WorkspaceModel};
+
+let mut registry = ComponentRegistry::new();
+registry.register("editor", |comp_ctx, _window, cx| {
+    cx.new(|_| MyEditorView::new(comp_ctx)).into()
+});
+registry.register("console", |comp_ctx, _window, cx| {
+    cx.new(|_| MyConsoleView::new(comp_ctx)).into()
+});</pre>
+        </div>
+      </section>
+
+      <section id="themes">
+        <h2>3. Built-in Themes</h2>
+        <p>Switch themes at runtime via <code>ThemeId</code> on <code>WorkspaceModel</code>:</p>
+        <table>
+          <thead>
+            <tr><th>ThemeId</th><th>Style</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>ThemeId::Orbit</code></td><td>Deep space dark slate with cyan accents (default)</td></tr>
+            <tr><td><code>ThemeId::Executive</code></td><td>Neutral charcoal dark with crisp blue highlights</td></tr>
+            <tr><td><code>ThemeId::Cyber</code></td><td>High-contrast neon dark</td></tr>
+            <tr><td><code>ThemeId::Nordic</code></td><td>Cool frost slate</td></tr>
+            <tr><td><code>ThemeId::Light</code></td><td>Clean daylight workspace</td></tr>
+            <tr><td><code>ThemeId::Retro</code></td><td>Warm phosphor terminal palette</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="views">
+        <h2>4. Views &amp; Actions</h2>
+        <ul>
+          <li><code>WorkspaceView</code>: Root shell rendering the layout tree, floating drag preview, and toast stack.</li>
+          <li><code>ContainerView</code>: Renders <code>Row</code> / <code>Column</code> flex containers interleaved with draggable <code>Splitter</code> handles.</li>
+          <li><code>StackView</code>: Renders tab headers, close/minimize/maximize/popout buttons, drop-edge overlays, and the active component view.</li>
+          <li><code>register_keybindings(cx)</code>: Binds <code>CloseActiveTab</code>, <code>FocusLeft/Right/Up/Down</code>, and <code>SaveLayout</code>.</li>
+        </ul>
+      </section>
+
+      <section id="minimal-app">
+        <h2>5. Minimal Custom GPUI App</h2>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>gpui_kit::application().run(|cx| {
+    gpui_kit::init(cx);
+    libdevtuls::agent::attach_if_env(cx); // optional DevTools support
+    tul_gpui::register_keybindings(cx);
+
+    let workspace = cx.new(|_| WorkspaceModel::new(Default::default()));
+    let mut registry = tul_gpui::ComponentRegistry::new();
+    // registry.register("panel", ...);
+
+    cx.open_window(Default::default(), |window, cx| {
+        cx.new(|cx| tul_gpui::WorkspaceView::new(workspace, registry, window, cx))
+    }).unwrap();
+});</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
+
