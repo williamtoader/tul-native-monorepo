@@ -6,10 +6,13 @@ use gpui_kit::{px, rgb, rgba, App, Div, Styled};
 use crate::protocol::{RpcError, StyleOverrideDto};
 
 type StateReader = Arc<dyn Fn(&App) -> serde_json::Value + Send + Sync>;
+type CommandHandler =
+    Arc<dyn Fn(serde_json::Value, &mut App) -> Result<serde_json::Value, String> + Send + Sync>;
 
 #[derive(Default)]
 struct DevToolsRegistry {
     states: HashMap<String, StateReader>,
+    commands: HashMap<String, CommandHandler>,
     styles: HashMap<String, StyleOverrideDto>,
 }
 
@@ -50,6 +53,60 @@ pub fn read_registered_state(name: &str, cx: &App) -> Result<serde_json::Value, 
             "state_not_found",
             format!("No registered state {name:?}"),
         )),
+    }
+}
+
+/// Registers an opt-in DevTools command callable via `tul-ctl cmd` or JS `cmd(name, args)`.
+pub fn register_command<F>(name: impl Into<String>, handler: F)
+where
+    F: Fn(serde_json::Value, &mut App) -> Result<serde_json::Value, String> + Send + Sync + 'static,
+{
+    if let Ok(mut reg) = registry().lock() {
+        reg.commands.insert(name.into(), Arc::new(handler));
+    }
+}
+
+pub fn list_registered_commands() -> Vec<String> {
+    let Ok(reg) = registry().lock() else {
+        return Vec::new();
+    };
+    let mut keys: Vec<String> = reg.commands.keys().cloned().collect();
+    keys.sort();
+    keys
+}
+
+pub fn invoke_registered_command(
+    name: &str,
+    args: serde_json::Value,
+    cx: &mut App,
+) -> Result<serde_json::Value, RpcError> {
+    let handler = {
+        let reg = registry()
+            .lock()
+            .map_err(|e| RpcError::new("registry_error", e.to_string()))?;
+        reg.commands.get(name).cloned()
+    };
+    match handler {
+        Some(f) => f(args, cx).map_err(|e| RpcError::new("command_failed", e)),
+        None => Err(RpcError::new(
+            "command_not_found",
+            format!("No registered command {name:?}"),
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn register_and_list_commands_sorted() {
+        register_command("test.zeta", |v, _| Ok(v));
+        register_command("test.alpha", |_, _| Ok(serde_json::json!({ "ok": true })));
+        let cmds = list_registered_commands();
+        let pos_a = cmds.iter().position(|c| c == "test.alpha").expect("alpha");
+        let pos_z = cmds.iter().position(|c| c == "test.zeta").expect("zeta");
+        assert!(pos_a < pos_z);
     }
 }
 

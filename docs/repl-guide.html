@@ -22,6 +22,9 @@
         <a href="tul-studio.html">TulStudio &amp; CLI</a>
         <a class="active" href="repl-guide.html">JS REPL</a>
         <a href="apps.html">Apps</a>
+        <a href="review-analysis.html">Review &amp; Analysis</a>
+        <a href="roadmap.html">Roadmap</a>
+        <a href="agent-tools.html">Aid Tools</a>
       </nav>
       <div class="topbar-actions">
         <input id="docs-search" class="search-box" type="search" placeholder="Filter sections..." />
@@ -123,9 +126,29 @@
               <td><code>await inspect("paint-opacity-slider-wrap", 2500)</code></td>
             </tr>
             <tr>
-              <td><code>await audit()</code></td>
-              <td>Runs the automated box-model auditor on the current window and returns <code>LayoutAuditReport</code> (overlaps, overflows, tiny targets, out-of-window bounds).</td>
-              <td><code>const r = await audit(); r.issues</code></td>
+              <td><code>await audit(scopeId?)</code></td>
+              <td>Runs the automated box-model, cross-pane <code>text_overlap</code>, and horizontal overflow auditor on the current window (or restricted to <code>#scopeId</code>).</td>
+              <td><code>const r = await audit("tul-studio-debugger-root"); r.issues</code></td>
+            </tr>
+            <tr>
+              <td><code>await geometry(scopeId?)</code></td>
+              <td>Returns a compact indented layout tree with bounds, parent <code>dx</code> offsets, and <code>[!OVERFLOW ...]</code> diagnostics.</td>
+              <td><code>await geometry("tul-studio-debugger-root")</code></td>
+            </tr>
+            <tr>
+              <td><code>await verifyNesting(prefix, minIndent?, scopeId?)</code></td>
+              <td>Asserts that parent/child rows matching <code>prefix</code> indent horizontally by at least <code>minIndent</code> px (default <code>8</code>).</td>
+              <td><code>await verifyNesting("dbg-var-", 8, "tul-studio-debugger-root")</code></td>
+            </tr>
+            <tr>
+              <td><code>await commands()</code></td>
+              <td>Lists opt-in DevTools commands registered by the target application.</td>
+              <td><code>await commands()</code></td>
+            </tr>
+            <tr>
+              <td><code>await cmd(name, args?)</code></td>
+              <td>Invokes a registered DevTools command on the target app with optional JSON arguments.</td>
+              <td><code>await cmd("debugger.load_mock_state", { expand_all: true })</code></td>
             </tr>
             <tr>
               <td><code>await tree()</code></td>
@@ -308,9 +331,17 @@ TUL_DEVTOOLS=1 ./target/debug/tul-paint &amp;
 ./target/debug/tul-ctl state --name live document
 ./target/debug/tul-ctl focus --name live
 
-# Toggle green repaint overlay &amp; run responsive multi-viewport + WCAG contrast audit
+# Toggle green repaint overlay &amp; run scoped/responsive/contrast audits with annotated PNG
 ./target/debug/tul-ctl paint-flash --name live on
 ./target/debug/tul-ctl audit --name live --viewports 1280x800,800x600 --contrast
+./target/debug/tul-ctl layout --name live --scope tul-studio-debugger-root --compact
+./target/debug/tul-ctl audit --name live --scope tul-studio-debugger-root --annotate-out audit.png --fail-on warning
+./target/debug/tul-ctl nesting --name live --scope tul-studio-debugger-root --prefix dbg-var- --min-indent 8
+
+# Invoke registered app commands &amp; probe lldb-dap headlessly
+./target/debug/tul-ctl cmd --name live
+./target/debug/tul-ctl cmd --name live debugger.load_mock_state --args '{"expand_all":true}'
+./target/debug/tul-ctl dap-probe ./target/debug/tul-demo --stop-on-entry --depth 3
 
 # Pixel &amp; structural layout regression diffs
 ./target/debug/tul-ctl diff before.png after.png --out diff.png
@@ -321,8 +352,13 @@ TUL_DEVTOOLS=1 ./target/debug/tul-paint &amp;
           <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
           <pre>await tree();                        // nested element layout tree with insets
 await renderTree();                  // full GPUI render tree (View/Component/Element/Text/Source)
-await states();                      // ["document", "tools"]
-await state("tools");                // active tool, colors, brush_size, opacity
+await geometry("dbg-left-pane");     // compact bounds &amp; horizontal overflow summary
+await audit("tul-studio-debugger-root"); // scoped layout + text_overlap + ancestor_overflow audit
+await verifyNesting("dbg-var-", 8);  // verify nested row indentation (&gt;= 8px)
+await states();                      // ["dap_trace", "debugger", "studio"] or ["document", "tools"]
+await state("debugger");             // read debugger state slice JSON
+await commands();                    // list registered DevTools commands
+await cmd("debugger.activate");      // invoke registered DevTools command
 await focus();                       // focused element, KeyContext stack, available actions
 await paintFlashing(true);           // highlight every repainted frame
 await monitorEvents(true);           // stream keystroke &amp; mousedown events
@@ -365,7 +401,6 @@ $0;                                  // most recently selected Inspector element
         </table>
       </section>
     </main>
-  </div>
   </div>
 </body>
 </html>

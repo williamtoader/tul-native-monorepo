@@ -78,6 +78,7 @@ pub struct ContextMenuState {
 pub struct OverflowMenuState {
     pub stack_id: NodeId,
     pub anchor_rect: Rect,
+    pub window_id: Option<WindowId>,
 }
 
 #[derive(Clone, Debug)]
@@ -116,6 +117,7 @@ type EventListener = Box<dyn Fn(&LayoutEvent, &WorkspaceModel, &mut App)>;
 pub struct WorkspaceModel {
     pub engine: LayoutEngine,
     pub theme_id: ThemeId,
+    custom_theme: Option<Theme>,
     pub registry: ComponentRegistry,
     pub mounted_views: HashMap<NodeId, AnyView>,
     pub bounds_cache: Rc<RefCell<BoundsCache>>,
@@ -130,7 +132,8 @@ pub struct WorkspaceModel {
     pub popout_windows: HashMap<String, AnyWindowHandle>,
     pub popout_window_stacks: HashMap<WindowId, NodeId>,
     next_toast_id: u64,
-    listeners: Vec<EventListener>,
+    next_listener_id: u64,
+    listeners: Vec<(u64, EventListener)>,
 }
 
 impl WorkspaceModel {
@@ -138,6 +141,7 @@ impl WorkspaceModel {
         Self {
             engine: LayoutEngine::new(settings),
             theme_id: ThemeId::Orbit,
+            custom_theme: None,
             registry: ComponentRegistry::new(),
             mounted_views: HashMap::new(),
             bounds_cache: Rc::new(RefCell::new(BoundsCache::default())),
@@ -152,6 +156,7 @@ impl WorkspaceModel {
             popout_windows: HashMap::new(),
             popout_window_stacks: HashMap::new(),
             next_toast_id: 1,
+            next_listener_id: 1,
             listeners: Vec::new(),
         }
     }
@@ -184,7 +189,9 @@ impl WorkspaceModel {
     }
 
     pub fn theme(&self) -> Theme {
-        Theme::from_id(self.theme_id)
+        self.custom_theme
+            .clone()
+            .unwrap_or_else(|| Theme::from_id(self.theme_id))
     }
 
     pub fn register_component<F>(&mut self, name: impl Into<String>, factory: F)
@@ -194,11 +201,37 @@ impl WorkspaceModel {
         self.registry.register(name, factory);
     }
 
-    pub fn add_event_listener<F>(&mut self, listener: F)
+    pub fn add_event_listener<F>(&mut self, listener: F) -> u64
     where
         F: Fn(&LayoutEvent, &WorkspaceModel, &mut App) + 'static,
     {
-        self.listeners.push(Box::new(listener));
+        let id = self.next_listener_id;
+        self.next_listener_id += 1;
+        self.listeners.push((id, Box::new(listener)));
+        id
+    }
+
+    pub fn remove_event_listener(&mut self, id: u64) -> bool {
+        let before = self.listeners.len();
+        self.listeners.retain(|(lid, _)| *lid != id);
+        self.listeners.len() != before
+    }
+
+    pub fn has_active_drag_or_splitter(&self) -> bool {
+        self.active_splitter.is_some() || self.active_drag_payload.is_some()
+    }
+
+    pub fn cancel_overlays_and_drags(&mut self, cx: &mut Context<Self>) {
+        let had_any = self.context_menu.take().is_some()
+            || self.overflow_menu.take().is_some()
+            || self.active_splitter.take().is_some()
+            || self.active_drag_payload.take().is_some()
+            || self.active_drag_cursor.take().is_some()
+            || self.active_drop_preview.take().is_some();
+        if had_any {
+            cx.notify();
+            cx.refresh_windows();
+        }
     }
 
     fn flush_events(&mut self, cx: &mut Context<Self>) {
@@ -246,11 +279,14 @@ impl WorkspaceModel {
         // Dispatch to listeners safely without holding mutable borrow over App
         let listeners = std::mem::take(&mut self.listeners);
         for ev in &events {
-            for listener in &listeners {
+            for (_, listener) in &listeners {
                 listener(ev, self, cx);
             }
         }
-        self.listeners = listeners;
+        let mut newly_added = std::mem::take(&mut self.listeners);
+        let mut combined = listeners;
+        combined.append(&mut newly_added);
+        self.listeners = combined;
 
         for (msg, kind) in toast_queue {
             self.push_toast_internal(msg, kind, cx);
@@ -264,10 +300,17 @@ impl WorkspaceModel {
     }
 
     pub fn set_theme(&mut self, theme_id: ThemeId, cx: &mut Context<Self>) {
-        if self.theme_id != theme_id {
+        if self.theme_id != theme_id || self.custom_theme.is_some() {
             self.theme_id = theme_id;
+            self.custom_theme = None;
             self.notify_all(cx);
         }
+    }
+
+    pub fn set_custom_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
+        self.theme_id = theme.id;
+        self.custom_theme = Some(theme);
+        self.notify_all(cx);
     }
 
     pub fn load_layout(&mut self, config: LayoutConfig, cx: &mut Context<Self>) -> Result<(), String> {
@@ -457,6 +500,9 @@ impl WorkspaceModel {
     }
 
     pub fn navigate_focus(&mut self, dir: FocusDirection, cx: &mut Context<Self>) {
+        if self.engine.find_maximized_stack().is_some() {
+            return;
+        }
         let Some(current_id) = self.engine.active_stack().cloned() else {
             return;
         };
@@ -532,11 +578,17 @@ impl WorkspaceModel {
         }
     }
 
-    pub fn toggle_overflow_menu(&mut self, stack_id: NodeId, anchor_rect: Rect, cx: &mut Context<Self>) {
+    pub fn toggle_overflow_menu(
+        &mut self,
+        stack_id: NodeId,
+        anchor_rect: Rect,
+        window_id: Option<WindowId>,
+        cx: &mut Context<Self>,
+    ) {
         if self
             .overflow_menu
             .as_ref()
-            .is_some_and(|m| m.stack_id == stack_id)
+            .is_some_and(|m| m.stack_id == stack_id && m.window_id == window_id)
         {
             self.overflow_menu = None;
         } else {
@@ -544,6 +596,7 @@ impl WorkspaceModel {
             self.overflow_menu = Some(OverflowMenuState {
                 stack_id,
                 anchor_rect,
+                window_id,
             });
         }
         cx.notify();
@@ -1273,5 +1326,25 @@ mod tests {
                 edge: DropEdge::Center,
             } if stack_id == &s3
         ));
+    }
+
+    #[test]
+    fn event_listener_add_and_remove_works() {
+        let mut ws = WorkspaceModel::new(LayoutSettings::default());
+        let id1 = ws.add_event_listener(|_, _, _| {});
+        let id2 = ws.add_event_listener(|_, _, _| {});
+        assert_ne!(id1, id2);
+        assert!(ws.remove_event_listener(id1));
+        assert!(!ws.remove_event_listener(id1));
+        assert!(ws.remove_event_listener(id2));
+    }
+
+    #[test]
+    fn custom_theme_overrides_active_theme() {
+        let mut ws = WorkspaceModel::new(LayoutSettings::default());
+        assert_eq!(ws.theme().tab_height, Theme::from_id(ThemeId::Orbit).tab_height);
+        let custom = Theme::from_id(ThemeId::Executive).override_tokens(|t| t.tab_height = 50.0);
+        ws.custom_theme = Some(custom);
+        assert_eq!(ws.theme().tab_height, 50.0);
     }
 }

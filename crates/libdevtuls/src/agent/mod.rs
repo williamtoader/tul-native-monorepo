@@ -22,7 +22,8 @@ use crate::script::TestStep;
 
 pub use overlay::element_id_to_string;
 pub use registry::{
-    apply_style_override, list_registered_states, list_style_overrides, read_registered_state,
+    apply_style_override, invoke_registered_command, list_registered_commands,
+    list_registered_states, list_style_overrides, read_registered_state, register_command,
     register_state, set_style_override, style_override_for,
 };
 
@@ -671,6 +672,12 @@ fn handle_request(req: AgentRequest, cx: &mut App) -> Result<AgentResponse, RpcE
         AgentRequest::GetState { name } => {
             let val = read_registered_state(&name, cx)?;
             Ok(AgentResponse::StateValue(val))
+        }
+        AgentRequest::ListCommands => Ok(AgentResponse::CommandList(list_registered_commands())),
+        AgentRequest::InvokeCommand { name, args } => {
+            let val = invoke_registered_command(&name, args, cx)?;
+            cx.refresh_windows();
+            Ok(AgentResponse::CommandResult(val))
         }
         AgentRequest::SetStyleOverride { id, style } => {
             reg_set_style(id, style);

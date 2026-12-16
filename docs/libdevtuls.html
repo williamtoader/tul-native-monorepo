@@ -22,6 +22,9 @@
         <a href="tul-studio.html">TulStudio &amp; CLI</a>
         <a href="repl-guide.html">JS REPL</a>
         <a href="apps.html">Apps</a>
+        <a href="review-analysis.html">Review &amp; Analysis</a>
+        <a href="roadmap.html">Roadmap</a>
+        <a href="agent-tools.html">Aid Tools</a>
       </nav>
       <div class="topbar-actions">
         <input id="docs-search" class="search-box" type="search" placeholder="Filter sections..." />
@@ -36,9 +39,9 @@
       <ul class="toc">
         <li><a href="#architecture">1. Module Map</a></li>
         <li><a href="#agent">2. In-App Agent &amp; Attach Mode</a></li>
-        <li><a href="#state-styles">3. State Slices &amp; Style Overrides</a></li>
+        <li><a href="#state-styles">3. State Slices, Commands &amp; Styles</a></li>
         <li><a href="#playwright">4. Rust Playwright API</a></li>
-        <li><a href="#audit-diff">5. Audit, Contrast &amp; Diffs</a></li>
+        <li><a href="#audit-diff">5. Audits, Nesting &amp; Diffs</a></li>
         <li><a href="#perf">6. Performance Profiler</a></li>
       </ul>
     </aside>
@@ -60,13 +63,13 @@
             <tr><th>Module</th><th>Purpose</th></tr>
           </thead>
           <tbody>
-            <tr><td><code>agent/{mod,registry,transport,overlay,input}</code></td><td>GPUI <code>RootPlugin</code> overlay, input synthesis, window screenshots, focus inspection, state/style registries, and <code>TUL_DEVTOOLS=1</code> listener.</td></tr>
-            <tr><td><code>protocol</code></td><td>Versioned NDJSON messages (<code>AgentRequest</code>, <code>AgentResponse</code>, <code>AgentEvent</code>, <code>TargetDescriptor</code>).</td></tr>
+            <tr><td><code>agent/{mod,registry,transport,overlay,input}</code></td><td>GPUI <code>RootPlugin</code> overlay, input synthesis, window screenshots, focus inspection, state/command/style registries (<code>register_state</code>, <code>register_command</code>), and <code>TUL_DEVTOOLS=1</code> listener.</td></tr>
+            <tr><td><code>protocol</code></td><td>Versioned NDJSON messages (<code>AgentRequest</code>, <code>AgentResponse</code>, <code>AgentEvent</code>, <code>TargetDescriptor</code>), including <code>ListCommands</code>, <code>InvokeCommand</code>, <code>CommandList</code>, and <code>CommandResult</code>.</td></tr>
             <tr><td><code>runner</code></td><td><code>SandboxSession::launch</code>, <code>attach_target</code>, <code>from_connected_stream</code>, and target discovery under <code>~/.cache/tul-studio/targets/</code>.</td></tr>
             <tr><td><code>client</code> &amp; <code>locator</code></td><td><code>Page</code>, <code>Locator</code>, <code>expect</code> assertions, and element hit-testing / selector suggestion.</td></tr>
             <tr><td><code>js_engine</code> &amp; <code>repl</code></td><td>V8/TypeScript test runner, <code>JsReplSession</code>, <code>ReplHistory</code>, and live autocomplete.</td></tr>
             <tr><td><code>broker</code></td><td>Persistent loopback daemon shared by <code>tul-ctl</code> CLI invocations and interactive REPLs.</td></tr>
-            <tr><td><code>audit</code> &amp; <code>diff</code></td><td>Box-model tree builder, overlap/overflow/label/WCAG contrast audits, pixel &amp; layout diffs.</td></tr>
+            <tr><td><code>audit</code> &amp; <code>diff</code></td><td>Box-model tree builder, cross-pane <code>text_overlap</code>, multi-ancestor <code>text_overflow</code>/<code>ancestor_overflow</code>, <code>scope_snapshot</code>, <code>format_geometry_summary</code>, <code>annotate_audit_screenshot</code>, <code>verify_tree_nesting</code>, WCAG contrast audits, and pixel/layout diffs.</td></tr>
             <tr><td><code>perf</code>, <code>script</code>, <code>codegen</code>, <code>trace</code></td><td>RPC/FPS/RSS benchmarking, recordable JSON test scripts, Rust codegen, and step traces.</td></tr>
           </tbody>
         </table>
@@ -86,13 +89,19 @@
       </section>
 
       <section id="state-styles">
-        <h2>3. Opt-In State Slices &amp; Live Style Overrides</h2>
-        <p>Expose read-only JSON snapshots of internal app entities to <code>tul-ctl state</code>, TulStudio Inspector, and REPL <code>await state("...")</code>:</p>
+        <h2>3. Opt-In State Slices, Commands &amp; Style Overrides</h2>
+        <p>Expose read-only JSON snapshots of internal app entities to <code>tul-ctl state</code>, TulStudio Inspector, and REPL <code>await state("...")</code>, or register state-seeding / panel-control commands invocable via <code>tul-ctl cmd</code>, <code>Page::invoke_command</code>, and REPL <code>await cmd(name, args)</code>:</p>
         <div class="code-wrap">
           <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
           <pre>libdevtuls::agent::register_state("tools", move |cx| {
     let s = state_entity.read(cx);
     serde_json::json!({ "tool": format!("{:?}", s.tool), "size": s.brush_size })
+});
+
+// Register opt-in DevTools command hooks (`tul-ctl cmd`, `Page::invoke_command`, REPL `cmd(...)`)
+libdevtuls::agent::register_command("debugger.load_mock_state", move |args, cx| {
+    let summary = studio.update(cx, |s, cx| s.debug_load_mock_state(&amp;args, cx));
+    Ok(summary)
 });
 
 // Optional: allow live style overrides (`setStyle(id, { bg_hex, padding_px, ... })`)
@@ -116,15 +125,23 @@ let page = session.page();
 expect(page.get_by_id("paint-active-tool")).to_contain_text("Brush")?;
 page.get_by_id("strip-tool-Eraser").click()?;
 expect(page.get_by_id("paint-active-tool")).to_contain_text("Eraser")?;
+
+// Discover and invoke registered DevTools commands
+let cmds = page.list_commands()?;
+let _res = page.invoke_command("debugger.activate", serde_json::json!({}))?;
 session.shutdown();</pre>
         </div>
       </section>
 
       <section id="audit-diff">
-        <h2>5. Audits &amp; Visual/Structural Diffs</h2>
+        <h2>5. Audits, Nesting &amp; Visual/Structural Diffs</h2>
         <ul>
           <li><code>build_render_tree(&amp;snap)</code>: Extracts the full GPUI path trie (<code>View</code>, <code>Component</code>, <code>Element</code>, <code>Source</code>, and <code>Text</code> nodes) with bottom-up union bounding boxes.</li>
-          <li><code>audit_snapshot(&amp;snap)</code>: Checks non-finite/zero bounds, out-of-window elements, tiny hit targets (&lt;18×18px), sibling overlaps, parent/text overflows, and interactive elements missing accessible labels (<code>missing_label_count</code>).</li>
+          <li><code>audit_snapshot(&amp;snap)</code>: Checks non-finite/zero bounds, out-of-window elements, tiny hit targets (&lt;18×18px), sibling overlaps, cross-pane <code>text_overlap</code> (<code>AuditSeverity::Error</code>, <code>text_overlap_count</code>), multi-ancestor horizontal <code>text_overflow</code> &amp; <code>ancestor_overflow</code> (<code>ancestor_overflow_count</code>), and interactive elements missing accessible labels (<code>missing_label_count</code>).</li>
+          <li><code>scope_snapshot(&amp;snap, scope_id)</code>: Isolates a <code>UiSnapshot</code> down to the element and text subtree rooted at <code>#scope_id</code> so audits and geometry trees focus strictly on one panel.</li>
+          <li><code>format_geometry_summary(&amp;snap)</code>: Renders a compact indented layout tree with <code>[x,y w×h]</code>, parent <code>dx</code> offsets, <code>[!OVERFLOW right/left ...]</code> flags, and an <code>OVERFLOWING TEXTS:</code> summary.</li>
+          <li><code>annotate_audit_screenshot(&amp;png, &amp;snap, &amp;report, scope_bounds, pad_px)</code>: Draws HiDPI color-coded issue outlines (red = error, amber = warning, violet = info, cyan = scope) onto a PNG crop.</li>
+          <li><code>verify_tree_nesting(&amp;snap, id_prefix, min_indent_px) -&gt; TreeNestingReport</code>: Checks parent-child rows sharing an ID prefix (e.g. <code>dbg-var-</code>, <code>dbg-watch-var-</code>) for minimum horizontal indentation (<code>min_indent_px</code>) and vertical ordering.</li>
           <li><code>audit_contrast_from_png(&amp;png, &amp;snap)</code>: Measures sRGB relative luminance ratio inside visible <code>TextInfo</code> bounds and flags contrast &lt; 4.5:1 (WCAG AA).</li>
           <li><code>diff_screenshots_png(&amp;base, &amp;curr, threshold)</code>: Computes pixel diff ratio, max channel delta, and renders a crimson diff mask over dimmed baseline pixels.</li>
           <li><code>diff_layouts(&amp;base_snap, &amp;curr_snap, tol)</code>: Reports added, removed, moved/resized, and text/state-changed elements.</li>

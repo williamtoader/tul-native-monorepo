@@ -1,0 +1,73 @@
+id = "go-lang-rs"
+name = "Go Language & Debugger (Rust WASM)"
+version = "0.1.0"
+description = "Rust-compiled WASM plugin adding Go LSP (gopls) and Go Debug (Delve DAP) support to TulStudio."
+wasm_path = "plugin.wasm"
+
+[permissions]
+settings = true
+menus = true
+panels = false
+storage = true
+workspace_read = true
+lsp = true
+dap = true
+tool_runners = ["go", "gopls", "dlv"]
+
+[[languages]]
+id = "go"
+extensions = ["go"]
+syntax = "go"
+
+[[lsp_servers]]
+id = "gopls"
+language_id = "go"
+extensions = ["go"]
+command = "gopls"
+args = []
+fallback_paths = ["~/go/bin/gopls", "/opt/homebrew/bin/gopls", "/usr/local/go/bin/gopls"]
+
+[[dap_adapters]]
+id = "dlv"
+name = "Delve (Go DAP)"
+language_id = "go"
+extensions = ["go"]
+command = "dlv"
+args = ["dap"]
+fallback_paths = ["~/go/bin/dlv", "/opt/homebrew/bin/dlv"]
+
+[[settings]]
+key = "go_package"
+label = "Go Target Package"
+description = "Package or file passed to go test/vet/build and Delve DAP."
+kind = { type = "string" }
+default = "."
+
+[[settings]]
+key = "go_test_flags"
+label = "Go Test Flags"
+description = "Extra flags passed to `go test`."
+kind = { type = "string" }
+default = "-v"
+
+[[settings]]
+key = "dlv_listen"
+label = "Delve DAP Listen Address"
+description = "TCP listen address used when starting `dlv dap`."
+kind = { type = "string" }
+default = "127.0.0.1:2345"
+
+[[menus]]
+menu = "Tools"
+label = "Go: Test Package"
+command = "go.test"
+
+[[menus]]
+menu = "Tools"
+label = "Go: Vet Package"
+command = "go.vet"
+
+[[menus]]
+menu = "Tools"
+label = "Go: Debug with Delve (DAP)"
+command = "go.debug"

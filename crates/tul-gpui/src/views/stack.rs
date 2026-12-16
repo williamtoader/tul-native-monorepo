@@ -3,9 +3,10 @@ use std::collections::HashMap;
 
 use gpui_kit::base::TestTextExt as _;
 use gpui_kit::{
-    canvas, div, px, rgb, svg, AnyElement, App, CursorStyle, Entity, FontWeight, Hsla,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, SvgTextFont, TestSupportExt as _, Window,
+    canvas, div, point, px, quad, rgb, size, svg, AnyElement, App, BorderStyle, Bounds,
+    ContentMask, Corners, CursorStyle, Edges, Entity, FontWeight, Hsla, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, Pixels, SharedString, StatefulInteractiveElement,
+    Styled, SvgTextFont, TestSupportExt as _, Window,
 };
 use tul_core::{NodeId, TabPosition};
 
@@ -97,17 +98,29 @@ pub fn render_stack(
         tab_pos
     };
 
+    let panel_radius = if is_popout_window {
+        0.0
+    } else {
+        theme.radius_panel
+    };
+    let border_width = if is_popout_window {
+        0.0
+    } else if theme.is_retro {
+        2.0
+    } else {
+        1.0
+    };
+    let inner_radius = (panel_radius - border_width).max(0.0);
+    let (header_corners, content_corners) =
+        stack_child_corner_radii(effective_tab_pos, is_minimized, inner_radius);
+
     let mut stack_el = div()
         .id(SharedString::from(format!("stack-{}", stack_id)))
         .test_support()
         .relative()
         .overflow_hidden()
         .bg(theme.bg_panel)
-        .rounded(px(if is_popout_window {
-            0.0
-        } else {
-            theme.radius_panel
-        }))
+        .rounded(px(panel_radius))
         .flex();
 
     stack_el = match effective_tab_pos {
@@ -166,12 +179,15 @@ pub fn render_stack(
             theme.bg_header
         };
 
-        let mut header = div()
-            .id(SharedString::from(format!("header-{}", stack_id)))
-            .relative()
-            .flex_none()
-            .flex()
-            .bg(header_bg);
+        let mut header = apply_corner_radii(
+            div()
+                .id(SharedString::from(format!("header-{}", stack_id)))
+                .relative()
+                .flex_none()
+                .flex()
+                .bg(header_bg),
+            header_corners,
+        );
 
         if header_is_vertical {
             header = header
@@ -179,10 +195,12 @@ pub fn render_stack(
                 .w(px(theme.tab_height))
                 .h_full()
                 .items_center();
-            if effective_tab_pos == TabPosition::Left {
-                header = header.border_r_1().border_color(theme.border);
-            } else {
-                header = header.border_l_1().border_color(theme.border);
+            if !is_minimized {
+                if effective_tab_pos == TabPosition::Left {
+                    header = header.border_r_1().border_color(theme.border);
+                } else {
+                    header = header.border_l_1().border_color(theme.border);
+                }
             }
         } else {
             header = header
@@ -190,10 +208,12 @@ pub fn render_stack(
                 .h(px(theme.tab_height))
                 .w_full()
                 .items_center();
-            if effective_tab_pos == TabPosition::Bottom {
-                header = header.border_t_1().border_color(theme.border);
-            } else {
-                header = header.border_b_1().border_color(theme.border);
+            if !is_minimized {
+                if effective_tab_pos == TabPosition::Bottom {
+                    header = header.border_t_1().border_color(theme.border);
+                } else {
+                    header = header.border_b_1().border_color(theme.border);
+                }
             }
         }
 
@@ -220,16 +240,6 @@ pub fn render_stack(
                 .flex_row()
                 .overflow_x_scroll()
                 .px(px(8.0))
-                .pt(px(if effective_tab_pos == TabPosition::Bottom {
-                    0.0
-                } else {
-                    4.0
-                }))
-                .pb(px(if effective_tab_pos == TabPosition::Bottom {
-                    4.0
-                } else {
-                    0.0
-                }))
                 .gap(px(if theme.is_orbit { 6.0 } else { 2.0 }))
                 .items_center();
         }
@@ -319,15 +329,16 @@ pub fn render_stack(
                 .cursor(CursorStyle::PointingHand)
                 .hover(move |s| s.bg(hover_ov).text_color(accent_ov))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(move |_ev, _w, cx| {
+                .on_click(move |_ev, w, cx| {
                     let anchor = cache_ov
                         .borrow()
                         .header_bounds
                         .get(&sid_ov_bounds)
                         .copied()
                         .unwrap_or(tul_core::Rect::new(0.0, 0.0, 200.0, 40.0));
+                    let win_id = Some(w.window_handle().window_id());
                     ws_ov.update(cx, |ws, cx| {
-                        ws.toggle_overflow_menu(sid_ov.clone(), anchor, cx);
+                        ws.toggle_overflow_menu(sid_ov.clone(), anchor, win_id, cx);
                     });
                 })
                 .child("‹›");
@@ -455,14 +466,17 @@ pub fn render_stack(
     // Content area (hidden when minimized)
     if !is_minimized {
         let active_comp_id = stack_node.children.get(stack_data.active_child_index).cloned();
-        let mut content_area = div()
-            .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .size_full()
-            .bg(theme.bg_panel)
-            .overflow_hidden()
-            .relative();
+        let mut content_area = apply_corner_radii(
+            div()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .size_full()
+                .bg(theme.bg_panel)
+                .overflow_hidden()
+                .relative(),
+            content_corners,
+        );
 
         if let Some(comp_id) = active_comp_id {
             let mounted = WorkspaceModel::get_or_mount_component(workspace, &comp_id, window, cx);
@@ -494,9 +508,11 @@ pub fn render_stack(
         stack_el = stack_el.child(content_area);
     }
 
-    // Record stack bounds
+    // Record stack bounds and mask child spandrels to the rounded panel outline
     let cache_stk = bounds_cache;
     let sid_stk = stack_id.clone();
+    let backdrop_color = theme.bg_base;
+    let border_underlay_color = theme.bg_base.blend(theme.bg_panel);
     stack_el
         .child(
             canvas(
@@ -505,12 +521,199 @@ pub fn render_stack(
                     c.node_bounds
                         .insert(sid_stk.clone(), bounds_to_rect(bounds));
                 },
-                |_, _, _, _| {},
+                move |bounds, _, window, _| {
+                    paint_stack_corner_mask(
+                        bounds,
+                        panel_radius,
+                        border_width,
+                        backdrop_color,
+                        border_underlay_color,
+                        window,
+                    );
+                },
             )
             .absolute()
             .inset_0(),
         )
         .into_any_element()
+}
+
+fn apply_corner_radii<E: Styled>(el: E, radii: Corners<Pixels>) -> E {
+    el.rounded_tl(radii.top_left)
+        .rounded_tr(radii.top_right)
+        .rounded_br(radii.bottom_right)
+        .rounded_bl(radii.bottom_left)
+}
+
+fn stack_child_corner_radii(
+    effective_tab_pos: TabPosition,
+    is_minimized: bool,
+    inner_radius: f32,
+) -> (Corners<Pixels>, Corners<Pixels>) {
+    let zero = Corners::all(px(0.0));
+    if inner_radius <= 0.0 {
+        return (zero, zero);
+    }
+    let r = px(inner_radius);
+    if is_minimized {
+        return (Corners::all(r), zero);
+    }
+    match effective_tab_pos {
+        TabPosition::Top => (
+            Corners {
+                top_left: r,
+                top_right: r,
+                bottom_right: px(0.0),
+                bottom_left: px(0.0),
+            },
+            Corners {
+                top_left: px(0.0),
+                top_right: px(0.0),
+                bottom_right: r,
+                bottom_left: r,
+            },
+        ),
+        TabPosition::Bottom => (
+            Corners {
+                top_left: px(0.0),
+                top_right: px(0.0),
+                bottom_right: r,
+                bottom_left: r,
+            },
+            Corners {
+                top_left: r,
+                top_right: r,
+                bottom_right: px(0.0),
+                bottom_left: px(0.0),
+            },
+        ),
+        TabPosition::Left => (
+            Corners {
+                top_left: r,
+                top_right: px(0.0),
+                bottom_right: px(0.0),
+                bottom_left: r,
+            },
+            Corners {
+                top_left: px(0.0),
+                top_right: r,
+                bottom_right: r,
+                bottom_left: px(0.0),
+            },
+        ),
+        TabPosition::Right => (
+            Corners {
+                top_left: px(0.0),
+                top_right: r,
+                bottom_right: r,
+                bottom_left: px(0.0),
+            },
+            Corners {
+                top_left: r,
+                top_right: px(0.0),
+                bottom_right: px(0.0),
+                bottom_left: r,
+            },
+        ),
+        TabPosition::Headless => (zero, Corners::all(r)),
+    }
+}
+
+fn expand_bounds(bounds: Bounds<Pixels>, amount: Pixels) -> Bounds<Pixels> {
+    Bounds::from_corners(
+        point(bounds.origin.x - amount, bounds.origin.y - amount),
+        point(
+            bounds.bottom_right().x + amount,
+            bounds.bottom_right().y + amount,
+        ),
+    )
+}
+
+/// Overpaints the four rectangular corner spandrels left inside `overflow_hidden()`
+/// because GPUI only clips children to rectangular `ContentMask`s.
+fn paint_stack_corner_mask(
+    inner_bounds: Bounds<Pixels>,
+    panel_radius: f32,
+    border_width: f32,
+    backdrop_color: Hsla,
+    border_underlay_color: Hsla,
+    window: &mut Window,
+) {
+    if panel_radius <= 0.0
+        || inner_bounds.size.width <= px(0.0)
+        || inner_bounds.size.height <= px(0.0)
+    {
+        return;
+    }
+
+    let bw = px(border_width.max(0.0));
+    let outer_bounds = expand_bounds(inner_bounds, bw);
+    let clamped_outer_r = Corners::all(px(panel_radius))
+        .clamp_radii_for_quad_size(outer_bounds.size)
+        .top_left;
+    if clamped_outer_r <= px(0.0) {
+        return;
+    }
+
+    let inner_r = (clamped_outer_r - bw).max(px(0.0));
+    let clip_extent = if inner_r > px(0.0) {
+        inner_r
+    } else {
+        clamped_outer_r
+    };
+    let clip_w = clip_extent.min(inner_bounds.size.width / 2.0);
+    let clip_h = clip_extent.min(inner_bounds.size.height / 2.0);
+    if clip_w <= px(0.0) || clip_h <= px(0.0) {
+        return;
+    }
+
+    let pad = px(f32::from(clamped_outer_r).ceil() + 2.0);
+    let clip_size = size(clip_w, clip_h);
+    let left = inner_bounds.origin.x;
+    let top = inner_bounds.origin.y;
+    let right = inner_bounds.bottom_right().x;
+    let bottom = inner_bounds.bottom_right().y;
+    let corner_rects = [
+        Bounds::new(point(left, top), clip_size),
+        Bounds::new(point(right - clip_w, top), clip_size),
+        Bounds::new(point(left, bottom - clip_h), clip_size),
+        Bounds::new(point(right - clip_w, bottom - clip_h), clip_size),
+    ];
+
+    let inner_mask_quad = if bw > px(0.0) && inner_r > px(0.0) {
+        let mut transparent_fill = border_underlay_color;
+        transparent_fill.a = 0.0;
+        Some(quad(
+            expand_bounds(inner_bounds, pad),
+            Corners::all(inner_r + pad),
+            transparent_fill,
+            Edges::all(pad),
+            border_underlay_color,
+            BorderStyle::Solid,
+        ))
+    } else {
+        None
+    };
+
+    let mut transparent_backdrop = backdrop_color;
+    transparent_backdrop.a = 0.0;
+    let outer_mask_quad = quad(
+        expand_bounds(outer_bounds, pad),
+        Corners::all(clamped_outer_r + pad),
+        transparent_backdrop,
+        Edges::all(pad),
+        backdrop_color,
+        BorderStyle::Solid,
+    );
+
+    for corner_rect in corner_rects {
+        window.with_content_mask(Some(ContentMask { bounds: corner_rect }), |window| {
+            if let Some(ref inner_quad) = inner_mask_quad {
+                window.paint_quad(inner_quad.clone());
+            }
+            window.paint_quad(outer_mask_quad.clone());
+        });
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -707,6 +910,16 @@ fn render_tab(
         }
         cx.stop_propagation();
     });
+    if is_closeable {
+        let ws_mid = workspace.clone();
+        let cid_mid = comp_id.clone();
+        tab = tab.on_mouse_down(MouseButton::Middle, move |_ev, _w, cx| {
+            ws_mid.update(cx, |ws, cx| {
+                ws.close_component(&cid_mid, cx);
+            });
+            cx.stop_propagation();
+        });
+    }
 
     // Right click: context menu
     let ws_ctx = workspace.clone();
@@ -931,6 +1144,47 @@ mod tests {
 
         let renderer = gpui_kit::SvgRenderer::new(Arc::new(()));
         assert!(renderer.parse_svg(svg.as_bytes()).is_ok());
+    }
+
+    #[test]
+    fn stack_child_corner_radii_covers_all_tab_positions_and_minimized() {
+        let r = px(12.0);
+        let z = px(0.0);
+        let mk = |tl, tr, br, bl| Corners {
+            top_left: tl,
+            top_right: tr,
+            bottom_right: br,
+            bottom_left: bl,
+        };
+
+        assert_eq!(
+            stack_child_corner_radii(TabPosition::Top, false, 12.0),
+            (mk(r, r, z, z), mk(z, z, r, r))
+        );
+        assert_eq!(
+            stack_child_corner_radii(TabPosition::Bottom, false, 12.0),
+            (mk(z, z, r, r), mk(r, r, z, z))
+        );
+        assert_eq!(
+            stack_child_corner_radii(TabPosition::Left, false, 12.0),
+            (mk(r, z, z, r), mk(z, r, r, z))
+        );
+        assert_eq!(
+            stack_child_corner_radii(TabPosition::Right, false, 12.0),
+            (mk(z, r, r, z), mk(r, z, z, r))
+        );
+        assert_eq!(
+            stack_child_corner_radii(TabPosition::Headless, false, 12.0),
+            (Corners::all(z), Corners::all(r))
+        );
+        assert_eq!(
+            stack_child_corner_radii(TabPosition::Top, true, 12.0),
+            (Corners::all(r), Corners::all(z))
+        );
+        assert_eq!(
+            stack_child_corner_radii(TabPosition::Top, false, 0.0),
+            (Corners::all(z), Corners::all(z))
+        );
     }
 }
 

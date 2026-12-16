@@ -331,6 +331,12 @@ pub enum AgentRequest {
     GetState {
         name: String,
     },
+    ListCommands,
+    InvokeCommand {
+        name: String,
+        #[serde(default)]
+        args: serde_json::Value,
+    },
     SetStyleOverride {
         id: String,
         #[serde(default)]
@@ -363,6 +369,8 @@ pub enum AgentResponse {
     FocusInfo(FocusInfoDto),
     StateList(Vec<String>),
     StateValue(serde_json::Value),
+    CommandList(Vec<String>),
+    CommandResult(serde_json::Value),
     StyleOverrides(std::collections::HashMap<String, StyleOverrideDto>),
 }
 
@@ -439,5 +447,44 @@ pub fn read_ndjson(reader: &mut impl BufRead) -> io::Result<Option<WireMessage>>
         let msg = serde_json::from_str(trimmed)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
         return Ok(Some(msg));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_messages_round_trip() {
+        let req_list = AgentRequest::ListCommands;
+        let json_list = serde_json::to_string(&req_list).unwrap();
+        assert_eq!(
+            serde_json::from_str::<AgentRequest>(&json_list).unwrap(),
+            req_list
+        );
+
+        let req_invoke = AgentRequest::InvokeCommand {
+            name: "debugger.load_mock_state".to_string(),
+            args: serde_json::json!({ "expand_all": true }),
+        };
+        let json_invoke = serde_json::to_string(&req_invoke).unwrap();
+        assert_eq!(
+            serde_json::from_str::<AgentRequest>(&json_invoke).unwrap(),
+            req_invoke
+        );
+
+        let resp_list = AgentResponse::CommandList(vec!["a".into(), "b".into()]);
+        let json_resp_list = serde_json::to_string(&resp_list).unwrap();
+        assert_eq!(
+            serde_json::from_str::<AgentResponse>(&json_resp_list).unwrap(),
+            resp_list
+        );
+
+        let resp_res = AgentResponse::CommandResult(serde_json::json!({ "threads": 11 }));
+        let json_resp_res = serde_json::to_string(&resp_res).unwrap();
+        assert_eq!(
+            serde_json::from_str::<AgentResponse>(&json_resp_res).unwrap(),
+            resp_res
+        );
     }
 }

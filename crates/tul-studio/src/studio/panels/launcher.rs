@@ -1,21 +1,21 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::base::TestTextExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::label::Label;
-use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::separator::Separator;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::{
-    div, px, rgb, rgba, Anchor, AppContext, Context, Entity, FontWeight, InteractiveElement,
+    div, px, rgb, rgba, AppContext, Context, Entity, FontWeight, InteractiveElement,
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
     TestSupportExt as _, Window,
 };
-use tul_gpui::{ComponentContext, ThemeId};
+use tul_gpui::ComponentContext;
 
 use crate::protocol::AgentMode;
-use crate::studio::panels::{section_heading, segmented_item, segmented_track, sync_kit_theme};
+use crate::studio::panels::{section_heading, segmented_item, segmented_track};
 use crate::studio::state::{StudioState, VIEWPORT_PRESETS};
 
 pub struct LauncherPanel {
@@ -142,7 +142,7 @@ impl LauncherPanel {
 impl Render for LauncherPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.ctx.theme(cx);
-        let current_theme_id = self.ctx.theme_id(cx);
+        let _current_theme_id = self.ctx.theme_id(cx);
 
         let (
             custom_program,
@@ -154,6 +154,9 @@ impl Render for LauncherPanel {
             is_busy,
             is_running_script,
             is_connected,
+            is_debugging,
+            launch_with_debugger,
+            debug_stop_on_entry,
             agent_mode,
             app_info,
         ) = {
@@ -168,6 +171,9 @@ impl Render for LauncherPanel {
                 s.is_busy,
                 s.is_running_script,
                 s.is_connected(),
+                s.debug_status.is_active(),
+                s.launch_with_debugger,
+                s.debug_stop_on_entry,
                 s.agent_mode,
                 s.session
                     .as_ref()
@@ -193,6 +199,10 @@ impl Render for LauncherPanel {
             Tag::warning().outline().child("Running Script")
         } else if is_busy {
             Tag::info().outline().child("Working")
+        } else if is_connected && is_debugging {
+            Tag::success().outline().child("Connected · Debug")
+        } else if is_debugging {
+            Tag::info().outline().child("Debugging")
         } else if is_connected {
             Tag::success().outline().child("Connected")
         } else {
@@ -203,7 +213,7 @@ impl Render for LauncherPanel {
             rgb(0xf59e0b).into()
         } else if is_busy {
             theme.accent
-        } else if is_connected {
+        } else if is_connected || is_debugging {
             rgb(0x22c55e).into()
         } else {
             theme.text_secondary
@@ -356,6 +366,7 @@ impl Render for LauncherPanel {
                             .outline()
                             .xsmall()
                             .icon(IconName::FolderOpen)
+                            .label("Browse")
                             .tooltip("Browse executable or .app bundle (⌘⇧O)")
                             .on_click(move |_, _, cx| {
                                 StudioState::open_target_app_dialog(st_browse.clone(), cx);
@@ -388,50 +399,99 @@ impl Render for LauncherPanel {
 
         root = root.child(target_section);
 
-        // Launch / Restart / Stop (Launch is the sole primary CTA in the sidebar)
+        // Launch / Debug / Restart / Stop
+        let st_dbg_chk = self.studio.clone();
+        let st_stop_entry_chk = self.studio.clone();
         let st_launch = self.studio.clone();
         let st_restart = self.studio.clone();
         let st_stop = self.studio.clone();
-        root = root.child(
-            div()
-                .flex()
-                .flex_row()
-                .gap(px(6.0))
-                .child(
-                    Button::new("studio-btn-launch")
-                        .primary()
-                        .small()
-                        .flex_1()
-                        .icon(IconName::Play)
-                        .label(if is_connected { "Relaunch" } else { "Launch" })
-                        .on_click(move |_, _, cx| {
-                            st_launch.update(cx, |s, cx| s.launch(cx));
-                        }),
-                )
-                .child(
-                    Button::new("studio-btn-restart")
-                        .outline()
-                        .small()
-                        .disabled(!is_connected)
-                        .icon(IconName::RotateCcw)
-                        .tooltip("Restart Sandbox Process")
-                        .on_click(move |_, _, cx| {
-                            st_restart.update(cx, |s, cx| s.restart(cx));
-                        }),
-                )
-                .child(
-                    Button::new("studio-btn-stop")
-                        .danger()
-                        .outline()
-                        .small()
-                        .disabled(!is_connected)
-                        .icon(IconName::Square)
-                        .tooltip("Stop Sandbox Process")
-                        .on_click(move |_, _, cx| {
-                            st_stop.update(cx, |s, cx| s.stop(cx));
+        let can_stop = is_connected || is_debugging;
+
+        root = root
+            .child(
+                div().px(px(2.0)).child(
+                    Checkbox::new("studio-chk-launch-debugger")
+                        .label("Launch with Debugger (lldb-dap)")
+                        .checked(launch_with_debugger)
+                        .on_click(move |checked: &bool, _, cx| {
+                            st_dbg_chk.update(cx, |s, cx| {
+                                s.launch_with_debugger = *checked;
+                                s.save_project_workspace_state(Some(cx));
+                                cx.notify();
+                            });
                         }),
                 ),
-        );
+            )
+            .child(
+                div().px(px(2.0)).child(
+                    Checkbox::new("studio-chk-stop-on-entry")
+                        .label("Pause on start (Stop on Entry)")
+                        .checked(debug_stop_on_entry)
+                        .on_click(move |checked: &bool, _, cx| {
+                            st_stop_entry_chk.update(cx, |s, cx| {
+                                s.debug_stop_on_entry = *checked;
+                                s.save_project_workspace_state(Some(cx));
+                                cx.notify();
+                            });
+                        }),
+                ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap(px(5.0))
+                    .child(
+                        Button::new("studio-btn-launch")
+                            .primary()
+                            .small()
+                            .flex_1()
+                            .icon(if launch_with_debugger {
+                                IconName::BugPlay
+                            } else {
+                                IconName::Play
+                            })
+                            .label(if launch_with_debugger {
+                                if can_stop {
+                                    "Relaunch Debug"
+                                } else {
+                                    "Debug"
+                                }
+                            } else if is_connected {
+                                "Relaunch"
+                            } else {
+                                "Launch"
+                            })
+                            .on_click(move |_, _, cx| {
+                                st_launch.update(cx, |s, cx| s.launch(cx));
+                            }),
+                    )
+                    .child(
+                        Button::new("studio-btn-restart")
+                            .outline()
+                            .small()
+                            .disabled(!can_stop)
+                            .icon(IconName::RotateCcw)
+                            .label("Restart")
+                            .tooltip("Restart Sandbox Process")
+                            .on_click(move |_, _, cx| {
+                                st_restart.update(cx, |s, cx| s.restart(cx));
+                            }),
+                    )
+                    .child(
+                        Button::new("studio-btn-stop")
+                            .danger()
+                            .outline()
+                            .small()
+                            .disabled(!can_stop)
+                            .icon(IconName::Square)
+                            .label("Stop")
+                            .tooltip("Stop Sandbox Process")
+                            .on_click(move |_, _, cx| {
+                                st_stop.update(cx, |s, cx| s.stop(cx));
+                            }),
+                    ),
+            );
 
         root = root.child(Separator::horizontal());
 
@@ -570,51 +630,98 @@ impl Render for LauncherPanel {
 
         root = root.child(Separator::horizontal());
 
-        // Compact Studio Theme Switcher
-        let ctx_cycle = self.ctx.clone();
-        let ctx_menu = self.ctx.clone();
-        let theme_dropdown = DropdownButton::new("studio-theme-dropdown")
-            .outline()
-            .xsmall()
-            .button(
-                Button::new("studio-theme-btn")
-                    .icon(IconName::Palette)
-                    .label(current_theme_id.display_name())
-                    .tooltip("Click to cycle theme or open menu")
-                    .on_click(move |_, _, cx| {
-                        let idx = ThemeId::ALL
-                            .iter()
-                            .position(|t| *t == current_theme_id)
-                            .unwrap_or(0);
-                        let next = ThemeId::ALL[(idx + 1) % ThemeId::ALL.len()];
-                        ctx_cycle.set_theme(next, cx);
-                        sync_kit_theme(next, cx);
-                    }),
-            )
-            .dropdown_menu_with_anchor(Anchor::TopRight, move |mut menu, _, _| {
-                for &tid in &ThemeId::ALL {
-                    let ctx_item = ctx_menu.clone();
-                    menu = menu.item(
-                        PopupMenuItem::new(tid.display_name())
-                            .checked(tid == current_theme_id)
-                            .on_click(move |_, _, cx| {
-                                ctx_item.set_theme(tid, cx);
-                                sync_kit_theme(tid, cx);
-                            }),
-                    );
-                }
-                menu
-            });
-
+        // Sandbox Views (open Live Preview, Test Script, Codegen in center stack)
+        let st_open_preview = self.studio.clone();
+        let st_open_script = self.studio.clone();
+        let st_open_codegen = self.studio.clone();
+        let st_open_trace = self.studio.clone();
+        let st_open_perf = self.studio.clone();
+        let st_open_console = self.studio.clone();
         root = root.child(
             div()
                 .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap(px(8.0))
-                .child(section_heading("THEME", &theme))
-                .child(theme_dropdown),
+                .flex_col()
+                .gap(px(6.0))
+                .child(section_heading("SANDBOX VIEWS", &theme))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .flex_wrap()
+                        .gap(px(4.0))
+                        .child(
+                            Button::new("studio-open-preview")
+                                .outline()
+                                .xsmall()
+                                .icon(IconName::Eye)
+                                .label("Live Preview")
+                                .on_click(move |_, _, cx| {
+                                    st_open_preview.update(cx, |s, cx| {
+                                        s.open_center_panel("preview", "Live Preview", cx);
+                                    });
+                                }),
+                        )
+                        .child(
+                            Button::new("studio-open-script")
+                                .outline()
+                                .xsmall()
+                                .icon(IconName::Code)
+                                .label("Test Script")
+                                .on_click(move |_, _, cx| {
+                                    st_open_script.update(cx, |s, cx| {
+                                        s.open_center_panel("script_editor", "Test Script", cx);
+                                    });
+                                }),
+                        )
+                        .child(
+                            Button::new("studio-open-codegen")
+                                .outline()
+                                .xsmall()
+                                .icon(IconName::Sparkles)
+                                .label("Codegen")
+                                .on_click(move |_, _, cx| {
+                                    st_open_codegen.update(cx, |s, cx| {
+                                        s.open_center_panel("codegen", "Codegen", cx);
+                                    });
+                                }),
+                        )
+                        .child(
+                            Button::new("studio-open-trace")
+                                .outline()
+                                .xsmall()
+                                .icon(IconName::ListChecks)
+                                .label("Test Trace")
+                                .on_click(move |_, _, cx| {
+                                    st_open_trace.update(cx, |s, cx| {
+                                        s.open_bottom_panel("trace", "Test Trace", cx);
+                                    });
+                                }),
+                        )
+                        .child(
+                            Button::new("studio-open-perf")
+                                .outline()
+                                .xsmall()
+                                .icon(IconName::Gauge)
+                                .label("Performance")
+                                .on_click(move |_, _, cx| {
+                                    st_open_perf.update(cx, |s, cx| {
+                                        s.open_bottom_panel("perf", "Performance", cx);
+                                    });
+                                }),
+                        )
+                        .child(
+                            Button::new("studio-open-console")
+                                .outline()
+                                .xsmall()
+                                .icon(IconName::Terminal)
+                                .label("Console")
+                                .on_click(move |_, _, cx| {
+                                    st_open_console.update(cx, |s, cx| {
+                                        s.open_bottom_panel("console", "Console", cx);
+                                    });
+                                }),
+                        ),
+                ),
         );
 
         root

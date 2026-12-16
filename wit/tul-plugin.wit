@@ -1,0 +1,89 @@
+package tul:plugin@0.2.0;
+
+interface editor-layers {
+    record gutter-bar {
+        line: u32,
+        tone: string,
+        tooltip: option<string>,
+    }
+
+    record line-highlight {
+        line: u32,
+        tone: string,
+    }
+
+    record inline-text {
+        line: u32,
+        text: string,
+        tone: string,
+    }
+
+    variant inline-ui-node {
+        text(string),
+        badge(string),
+        button(tuple<string, string>),
+        code-block(string),
+    }
+
+    record virtual-block {
+        after-line: u32,
+        id: string,
+        title: string,
+        tone: string,
+        content: list<inline-ui-node>,
+    }
+
+    variant editor-decoration {
+        gutter-bar(gutter-bar),
+        line-highlight(line-highlight),
+        inline-text(inline-text),
+        virtual-block(virtual-block),
+    }
+
+    set-layer: func(file-path: string, layer-id: string, decorations: list<editor-decoration>) -> s32;
+    open-file: func(path: string, line: option<u32>, content: option<string>) -> s32;
+}
+
+interface workspace-edits {
+    record file-text-edit {
+        file-path: string,
+        start-line: u32,
+        end-line: u32,
+        new-text: string,
+    }
+
+    record workspace-edit-proposal {
+        base-rev: u64,
+        label: string,
+        gesture-token: string,
+        edits: list<file-text-edit>,
+    }
+
+    propose-edit: func(proposal: workspace-edit-proposal) -> s32;
+}
+
+interface debug-hooks {
+    record debug-location {
+        file: string,
+        line: u32,
+        reason: string,
+    }
+
+    on-debug-paused: func(loc: debug-location);
+    on-debug-resumed: func();
+}
+
+interface host-tools {
+    spawn: func(program: string, args: list<string>, cwd: option<string>) -> s32;
+    poll-read: func(handle: s32) -> result<list<u8>, s32>;
+    write-stdin: func(handle: s32, data: list<u8>) -> s32;
+    kill: func(handle: s32) -> s32;
+}
+
+world tul-plugin {
+    import editor-layers;
+    import workspace-edits;
+    import host-tools;
+    export init: func();
+    export poll-tick: func() -> bool;
+}

@@ -16,12 +16,19 @@
       </a>
       <nav class="topnav">
         <a class="active" href="index.html">Overview</a>
+        <a href="features.html">Features</a>
+        <a href="manifesto.html">Manifesto</a>
         <a href="tul-core.html">tul-core</a>
         <a href="tul-gpui.html">tul-gpui</a>
         <a href="libdevtuls.html">libdevtuls</a>
         <a href="tul-studio.html">TulStudio &amp; CLI</a>
         <a href="repl-guide.html">JS REPL</a>
         <a href="apps.html">Apps</a>
+        <a href="review-analysis.html">Review &amp; Analysis</a>
+        <a href="roadmap.html">Roadmap</a>
+        <a href="agent-tools.html">Aid Tools</a>
+        <a href="web-dev-ux-translation.html">Web UX &rarr; Native</a>
+        <a href="desktop-ux-rules.html">Desktop UX Rules</a>
       </nav>
       <div class="topbar-actions">
         <input id="docs-search" class="search-box" type="search" placeholder="Filter sections..." />
@@ -41,12 +48,19 @@
       </ul>
       <div class="sidebar-label">Documentation</div>
       <ul class="toc">
+        <li><a href="features.html">Platform Features</a></li>
+        <li><a href="manifesto.html">Project Philosophy Manifesto</a></li>
         <li><a href="tul-core.html">tul-core Layout Engine</a></li>
         <li><a href="tul-gpui.html">tul-gpui Views &amp; Themes</a></li>
         <li><a href="libdevtuls.html">libdevtuls DevTools SDK</a></li>
         <li><a href="tul-studio.html">TulStudio &amp; tul-ctl</a></li>
         <li><a href="repl-guide.html">JS DevTools REPL Guide</a></li>
         <li><a href="apps.html">tul-demo &amp; tul-paint</a></li>
+        <li><a href="review-analysis.html">Review &amp; Scenario Analysis</a></li>
+        <li><a href="roadmap.html">Engineering Roadmap</a></li>
+        <li><a href="agent-tools.html">Agent &amp; Dev Aid Tools</a></li>
+        <li><a href="web-dev-ux-translation.html">Web-Dev UX Translation</a></li>
+        <li><a href="desktop-ux-rules.html">Pro Desktop UX Rules</a></li>
       </ul>
     </aside>
 
@@ -138,19 +152,69 @@
               <td><code>WorkspaceModel</code>, <code>ComponentRegistry</code>, 6 built-in themes, keybindings, and GPUI views (<code>WorkspaceView</code>, <code>ContainerView</code>, <code>StackView</code>, <code>Splitter</code>).</td>
             </tr>
             <tr>
+              <td><code>tul-style</code></td>
+              <td>Library</td>
+              <td>CSS-like cascading stylesheet engine with selector specificity, <code>var(--token)</code> inheritance, and epoch-cached style resolution.</td>
+            </tr>
+            <tr>
+              <td><code>tul-store</code></td>
+              <td>Library</td>
+              <td>Redux-style reactive state container with slice selectors, middleware, and undo/redo/<code>jump_to</code> time-travel debugging.</td>
+            </tr>
+            <tr>
+              <td><code>tul-ui</code></td>
+              <td>Library</td>
+              <td>Shared enterprise GPUI component primitives (<code>panel_toolbar</code>, <code>section</code>, <code>selectable_row</code>, <code>badge_pill</code>, <code>empty_state</code>, <code>status_bar</code>, density tokens).</td>
+            </tr>
+            <tr>
+              <td><code>tul-plugin-abi</code></td>
+              <td>Library</td>
+              <td>WASM plugin manifest, capability permission schema, <code>UiNode</code> tree, <code>UiEvent</code>, and host/guest ABI types.</td>
+            </tr>
+            <tr>
+              <td><code>tul-plugin-host</code></td>
+              <td>Library</td>
+              <td><code>wasmi</code> sandboxed plugin runtime with fuel metering, 64 MiB memory limit, KV storage, MCP discovery, and state-preserving hot-reload.</td>
+            </tr>
+            <tr>
               <td><code>libdevtuls</code></td>
               <td>Library</td>
-              <td>In-app DevTools agent, NDJSON TCP protocol, <code>SandboxSession</code>, Playwright-style <code>Page</code>/<code>Locator</code>/<code>expect</code>, V8 JS/TS engine &amp; REPL, layout/contrast audit, PNG/layout diff, and perf profiler.</td>
+              <td>In-app DevTools agent, NDJSON TCP protocol, <code>SandboxSession</code>, Playwright-style <code>Page</code>/<code>Locator</code>/<code>expect</code>, V8 JS/TS engine &amp; REPL, command registry, layout/text-overlap/nesting/contrast audits, PNG/layout diff, and perf profiler.</td>
+            </tr>
+            <tr>
+              <td><code>tul-dap</code></td>
+              <td>Library</td>
+              <td>Debug Adapter Protocol client for <code>lldb-dap</code> with NDJSON trace recording, replay, and fault injection.</td>
             </tr>
             <tr>
               <td><code>tul-studio</code></td>
-              <td>Lib + 3 Bins</td>
-              <td>7-panel visual DevTools workbench (<code>tul-studio</code>), headless CLI &amp; interactive REPL (<code>tul-ctl</code>), and sandbox demo app (<code>tul-studio-demo-app</code>).</td>
+              <td>Lib + 2 Bins</td>
+              <td>Visual DevTools workbench, <code>lldb-dap</code> debugger, WASM plugin host (<code>PluginPanelView</code>), and sandbox demo app (<code>tul-studio-demo-app</code>).</td>
+            </tr>
+            <tr>
+              <td><code>tul-ctl</code></td>
+              <td>Binary</td>
+              <td>Headless DevTools CLI, V8 REPL, <code>audit</code> (JSON/SARIF/JUnit), <code>matrix</code>, <code>run-suite</code>, <code>dap-probe</code>, and <code>reload-plugin</code>.</td>
+            </tr>
+            <tr>
+              <td><code>tul-mcp</code></td>
+              <td>Binary</td>
+              <td>Stdio MCP server exposing session management, layout audit, V8 eval, DAP trace replay, and <code>reload_plugin</code>.</td>
+            </tr>
+            <tr>
+              <td><code>tul-lint</code></td>
+              <td>Binary</td>
+              <td>Workspace static linter for layout, UI accessibility, and code hygiene checks.</td>
+            </tr>
+            <tr>
+              <td><code>tul-plan</code></td>
+              <td>Binary</td>
+              <td>Unified planning CLI and web UI (<code>--port 7337</code>) backed by <code>.tul-plan/notebook.json</code>.</td>
             </tr>
             <tr>
               <td><code>tul-demo</code></td>
               <td>Binary + E2E</td>
-              <td>Multi-preset dockable workspace showcase (IDE, Minimal, Split) with sidebar, editor, datagrid, console, and image viewer components.</td>
+              <td>Multi-preset dockable workspace showcase (IDE, Minimal, Split) integrating <code>tul-style</code>, <code>tul-store</code>, and <code>tul-ui</code>.</td>
             </tr>
             <tr>
               <td><code>tul-paint</code></td>
@@ -186,6 +250,14 @@ cargo run -p tul-studio --bin tul-studio</pre>
       <section id="guides">
         <h2>4. Deep-Dive Guides</h2>
         <div class="grid-3">
+          <a class="card" href="features.html">
+            <h4>Platform Features</h4>
+            <p>Complete feature inventory across all 16 crates, WASM plugin hot-reload, ACP AI chat, DevTools, CLI &amp; MCP.</p>
+          </a>
+          <a class="card" href="manifesto.html">
+            <h4>Project Manifesto</h4>
+            <p>8 core engineering tenets for a 120fps, inspectable, capability-sandboxed next-gen desktop userspace.</p>
+          </a>
           <a class="card" href="tul-core.html">
             <h4>tul-core Engine</h4>
             <p>Tree arena, splitter drag resizing, drop targets, events, JSON schema, and invariant verification.</p>
@@ -196,11 +268,11 @@ cargo run -p tul-studio --bin tul-studio</pre>
           </a>
           <a class="card" href="libdevtuls.html">
             <h4>libdevtuls SDK</h4>
-            <p>Protocol, TUL_DEVTOOLS=1 attach mode, state slices, Playwright Rust API, audit, diff, and perf.</p>
+            <p>Protocol, attach mode, state slices, command hooks, Playwright Rust API, text-overlap/nesting audits, diff, and perf.</p>
           </a>
           <a class="card" href="tul-studio.html">
             <h4>TulStudio &amp; tul-ctl</h4>
-            <p>7-panel GUI debugger and complete 20+ subcommand CLI reference for automation &amp; CI.</p>
+            <p>GUI workbench, lldb-dap debugger, and CLI tools including scoped layout/audit, nesting verification, cmd, and dap-probe.</p>
           </a>
           <a class="card" href="repl-guide.html">
             <h4>JS DevTools REPL</h4>
@@ -209,6 +281,26 @@ cargo run -p tul-studio --bin tul-studio</pre>
           <a class="card" href="apps.html">
             <h4>tul-demo &amp; tul-paint</h4>
             <p>Reference applications, tools, layers, keyboard shortcuts, and E2E layout box-model suites.</p>
+          </a>
+          <a class="card" href="review-analysis.html">
+            <h4>Review &amp; Analysis</h4>
+            <p>Business/UI usage scenarios, feature audit (missing, nice-to-have, redundant, useless), and findings.</p>
+          </a>
+          <a class="card" href="roadmap.html">
+            <h4>Engineering Roadmap</h4>
+            <p>12-week, 4-phase delivery plan from P0 security &amp; crash fixes to crate decoupling and product polish.</p>
+          </a>
+          <a class="card" href="agent-tools.html">
+            <h4>Agent &amp; Dev Aid Tools</h4>
+            <p>7 high-leverage tools (tul-lint, tul-matrix, tul-proto-lab, tul-mcp, etc.) derived from past sessions.</p>
+          </a>
+          <a class="card" href="web-dev-ux-translation.html">
+            <h4>Web-Dev UX &rarr; Native</h4>
+            <p>Translating Storybook, Playwright Trace Viewer, Tailwind tokens, Vite HMR, and Linear/Raycast into tul-rust.</p>
+          </a>
+          <a class="card" href="desktop-ux-rules.html">
+            <h4>Pro Desktop UX Rules</h4>
+            <p>Written (HIG/WCAG) &amp; unwritten pro-app rules mapped to tul-ui defaults, tul-lint, and tul-ctl audit.</p>
           </a>
         </div>
       </section>

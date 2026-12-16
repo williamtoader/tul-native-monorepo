@@ -1,0 +1,24 @@
+id = "git-studio-rs"
+name = "Git Studio"
+version = "0.1.0"
+description = "Top-notch Git UX: gutter diff bars, line highlights, inline blame, Changes/Stage/Commit, Diff, History, and Branches."
+wasm_path = "plugin.wasm"
+
+[permissions]
+panels = true
+menus = true
+storage = true
+workspace_read = true
+editor_decorate = true
+tool_runners = ["git"]
+
+[[panels]]
+id = "git-studio"
+title = "Git"
+default_stack = "left"
+closeable = true
+
+[[menus]]
+menu = "Tools"
+label = "Open Git Studio"
+command = "git_studio.open"

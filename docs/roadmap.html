@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Roadmap — tul-gpui, tul-ctl &amp; tul-studio</title>
+  <link rel="stylesheet" href="assets/docs.css" />
+  <script src="assets/docs.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span>tul-rust</span>
+        <span class="badge">Roadmap</span>
+      </a>
+      <nav class="topnav">
+        <a href="index.html">Overview</a>
+        <a href="tul-core.html">tul-core</a>
+        <a href="tul-gpui.html">tul-gpui</a>
+        <a href="libdevtuls.html">libdevtuls</a>
+        <a href="tul-studio.html">TulStudio &amp; CLI</a>
+        <a href="repl-guide.html">JS REPL</a>
+        <a href="apps.html">Apps</a>
+        <a href="review-analysis.html">Review &amp; Analysis</a>
+        <a class="active" href="roadmap.html">Roadmap</a>
+        <a href="agent-tools.html">Aid Tools</a>
+      </nav>
+      <div class="topbar-actions">
+        <input id="docs-search" class="search-box" type="search" placeholder="Filter sections..." />
+        <button id="theme-toggle-btn" class="theme-btn" onclick="toggleDocsTheme()">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-label">Roadmap</div>
+      <ul class="toc">
+        <li><a href="#timeline">1. Visual Delivery Timeline</a></li>
+        <li><a href="#phase-0">2. Phase 0: Security &amp; Crashes</a></li>
+        <li><a href="#phase-1">3. Phase 1: Correctness &amp; Speed</a></li>
+        <li><a href="#phase-2">4. Phase 2: Architecture &amp; Tests</a></li>
+        <li><a href="#phase-3">5. Phase 3: Product Polish</a></li>
+        <li><a href="#target-architecture">6. Target Architecture Blueprint</a></li>
+        <li><a href="#persona-outcomes">7. Persona Outcomes</a></li>
+        <li><a href="#migration">8. Breaking Changes &amp; Migration</a></li>
+        <li><a href="#testing-ci">9. Testing, CI &amp; Error Contracts</a></li>
+        <li><a href="#kpis">10. Release Gates &amp; KPIs</a></li>
+      </ul>
+      <div class="sidebar-label">Related Docs</div>
+      <ul class="toc">
+        <li><a href="review-analysis.html">Review &amp; Scenario Analysis</a></li>
+        <li><a href="agent-tools.html">Agent &amp; Dev Aid Tools</a></li>
+        <li><a href="tul-gpui.html">tul-gpui Reference</a></li>
+        <li><a href="tul-studio.html">TulStudio &amp; tul-ctl Reference</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <header class="hero">
+        <h1>Engineering &amp; Product Roadmap</h1>
+        <p>
+          A 12-week, four-phase execution plan with target architecture blueprints, staged migration notes,
+          CI verification playbooks, and binary Go/No-Go release gates across <code>tul-gpui</code>,
+          <code>tul-ctl</code>, and <code>tul-studio</code>.
+        </p>
+      </header>
+
+      <section id="timeline">
+        <h2>1. Visual Delivery Timeline</h2>
+        <p>
+          Click any phase card below to jump directly to its deliverables and Definition of Done checklist.
+        </p>
+        <div class="diagram-box">
+          <svg class="roadmap-svg" viewBox="0 0 780 230" width="100%" height="auto" role="img" aria-label="12-week delivery roadmap">
+            <line class="svg-axis" x1="30" y1="36" x2="750" y2="36" />
+            <text class="svg-week" x="115" y="22" text-anchor="middle">WEEKS 1–2</text>
+            <text class="svg-week" x="295" y="22" text-anchor="middle">WEEKS 3–5</text>
+            <text class="svg-week" x="485" y="22" text-anchor="middle">WEEKS 6–9</text>
+            <text class="svg-week" x="670" y="22" text-anchor="middle">WEEKS 10–12+</text>
+
+            <a href="#phase-0">
+              <rect class="svg-card svg-p0" x="30" y="54" width="170" height="145" />
+              <text class="svg-p0-label" x="115" y="78" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold">PHASE 0 (P0)</text>
+              <text class="svg-title" x="115" y="100" text-anchor="middle">Security &amp; Crashes</text>
+              <text class="svg-item" x="115" y="124" text-anchor="middle">No --token argv</text>
+              <text class="svg-item" x="115" y="142" text-anchor="middle">Safe TTY / Signals</text>
+              <text class="svg-item" x="115" y="160" text-anchor="middle">Workspace Trust Gate</text>
+              <text class="svg-item" x="115" y="178" text-anchor="middle">Bounded DAP/LSP</text>
+            </a>
+
+            <a href="#phase-1">
+              <rect class="svg-card svg-p1" x="210" y="54" width="170" height="145" />
+              <text class="svg-p1-label" x="295" y="78" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold">PHASE 1 (P1)</text>
+              <text class="svg-title" x="295" y="100" text-anchor="middle">Correctness &amp; UX</text>
+              <text class="svg-item" x="295" y="124" text-anchor="middle">clap CLI &amp; audit fixes</text>
+              <text class="svg-item" x="295" y="142" text-anchor="middle">Off-UI-thread I/O</text>
+              <text class="svg-item" x="295" y="160" text-anchor="middle">UTF-16 &amp; did_close</text>
+              <text class="svg-item" x="295" y="178" text-anchor="middle">Menu &amp; Popout fixes</text>
+            </a>
+
+            <a href="#phase-2">
+              <rect class="svg-card svg-p2" x="390" y="54" width="190" height="145" />
+              <text class="svg-p2-label" x="485" y="78" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold">PHASE 2 (P2)</text>
+              <text class="svg-title" x="485" y="100" text-anchor="middle">Decoupling &amp; Tests</text>
+              <text class="svg-item" x="485" y="124" text-anchor="middle">libdevtuls-client + tul-ctl</text>
+              <text class="svg-item" x="485" y="142" text-anchor="middle">Acyclic StudioState</text>
+              <text class="svg-item" x="485" y="160" text-anchor="middle">Extensible Themes</text>
+              <text class="svg-item" x="485" y="178" text-anchor="middle">DAP/LSP &amp; GPUI tests</text>
+            </a>
+
+            <a href="#phase-3">
+              <rect class="svg-card svg-p3" x="590" y="54" width="160" height="145" />
+              <text class="svg-p3-label" x="670" y="78" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold">PHASE 3 (P3)</text>
+              <text class="svg-title" x="670" y="100" text-anchor="middle">Product Polish</text>
+              <text class="svg-item" x="670" y="124" text-anchor="middle">SARIF / --watch CLI</text>
+              <text class="svg-item" x="670" y="142" text-anchor="middle">Visual Diff &amp; Bundles</text>
+              <text class="svg-item" x="670" y="160" text-anchor="middle">Virtualized Console</text>
+              <text class="svg-item" x="670" y="178" text-anchor="middle">Tab Pinning &amp; Tooltips</text>
+            </a>
+          </svg>
+        </div>
+      </section>
+
+      <section id="phase-0">
+        <h2>2. Phase 0: Security, Stability &amp; Crash Prevention (Weeks 1–2)</h2>
+
+        <div class="phase-card phase-p0">
+          <div class="phase-card-header">
+            <h3><code>tul-ctl</code> Security &amp; TTY Safety</h3>
+            <span class="pill pill-p0">P0 Blocker</span>
+          </div>
+          <div class="phase-meta">
+            <span><strong>Scope:</strong> <code>tul-ctl</code>, <code>libdevtuls</code></span>
+            <span>&bull;</span>
+            <span><strong>Goal:</strong> Zero secret leakage &amp; signal-safe REPL</span>
+          </div>
+          <ul>
+            <li><strong>Eliminate argv token exposure:</strong> Remove <code>--token</code> from <code>_attach_daemon</code> in <code>commands.rs:225-236</code>; pass <code>--pid</code> and read the <code>0o600</code> target file directly (or pass via <code>stdin</code> pipe). Redact raw tokens from CLI stdout.</li>
+            <li><strong>Atomic <code>0o600</code> file creation:</strong> Update <code>write_session_file</code> / <code>write_target_file</code> in <code>libdevtuls</code> (<code>broker.rs:84-97</code>, <code>runner.rs:1023-1037</code>) to use <code>OpenOptions::mode(0o600)</code> + atomic rename in a <code>0o700</code> per-user dir (no shared <code>/tmp</code> fallback).</li>
+            <li><strong>Replace <code>stty</code> shelling:</strong> Replace <code>RawModeGuard</code> in <code>tty.rs:11-45</code> with <code>rustyline</code> (or <code>crossterm</code> + signal handlers) so Ctrl-C, Ctrl-Z, SIGTERM, and Windows work without corrupting the terminal.</li>
+          </ul>
+        </div>
+
+        <div class="phase-card phase-p0">
+          <div class="phase-card-header">
+            <h3><code>tul-studio</code> Trust Gate, Framing Caps &amp; Poison Safety</h3>
+            <span class="pill pill-p0">P0 Blocker</span>
+          </div>
+          <div class="phase-meta">
+            <span><strong>Scope:</strong> <code>tul-studio</code> (DAP / LSP)</span>
+            <span>&bull;</span>
+            <span><strong>Goal:</strong> Prevent untrusted RCE &amp; OOM crashes</span>
+          </div>
+          <ul>
+            <li><strong>Workspace trust gate:</strong> Prompt before executing project-local <code>node_modules/.bin/typescript-language-server</code> (<code>lsp/manager.rs:56-64</code>).</li>
+            <li><strong>Bounded DAP/LSP framing:</strong> Cap <code>Content-Length</code> (16 MiB) and header line lengths (8 KiB) in <code>dap.rs:87-116</code> and <code>lsp/client.rs:23-52</code>.</li>
+            <li><strong>Mutex poison resilience &amp; breakpoint fix:</strong> Replace <code>.lock().unwrap()</code> with poison-safe recovery across DAP/LSP; scope breakpoint verification to <code>&amp;path</code> in <code>debug_ops.rs:204-214</code>.</li>
+          </ul>
+        </div>
+
+        <div class="phase-card phase-p0">
+          <div class="phase-card-header">
+            <h3><code>tul-gpui</code> Overlay &amp; Render-Pass Fixes</h3>
+            <span class="pill pill-p1">High Priority</span>
+          </div>
+          <ul>
+            <li><strong>Scope overflow menu to window:</strong> Add <code>window_id: Option&lt;WindowId&gt;</code> to <code>OverflowMenuState</code> (<code>model.rs:78-81</code>) and clamp context/overflow menus to viewport bounds (<code>workspace.rs:464-550</code>).</li>
+            <li><strong>Defer window removal:</strong> Move <code>window.remove_window()</code> out of <code>PopoutWorkspaceView::render</code> (<code>workspace.rs:280-283</code>) into a deferred callback.</li>
+            <li><strong>Preserve re-entrant listeners:</strong> Fix <code>flush_events</code> (<code>model.rs:247-253</code>) so listeners registered during dispatch are appended rather than overwritten.</li>
+          </ul>
+          <ul class="dod-list">
+            <li><strong>DoD:</strong> Automated check confirms <code>_attach_daemon</code> argv has zero <code>--token</code> and target/session files are created <code>0o600</code>.</li>
+            <li><strong>DoD:</strong> <code>stty</code> removed; Ctrl-C / Ctrl-Z in <code>tul-ctl repl</code> restores echo and canonical mode on macOS &amp; Linux.</li>
+            <li><strong>DoD:</strong> Oversized DAP/LSP frames (&gt;16 MiB) fail cleanly; verifying <code>a.rs:10</code> leaves <code>b.rs:10</code> untouched.</li>
+            <li><strong>DoD:</strong> Baseline CI workflow (<code>fast-checks</code> + <code>security-and-footprint</code>) green on PR.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="phase-1">
+        <h2>3. Phase 1: Correctness, CLI Ergonomics &amp; UI Responsiveness (Weeks 3–5)</h2>
+
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3><code>tul-ctl</code> CLI Ergonomics &amp; CI Reliability</h3>
+            <span class="pill pill-p1">Phase 1</span>
+          </div>
+          <ul>
+            <li><strong>Migrate to <code>clap</code> derive:</strong> Gain per-subcommand <code>--help</code>, <code>--</code> delimiter for <code>eval</code>, mutually exclusive flags, and strict unknown-flag rejection.</li>
+            <li><strong>Fix <code>cmd_audit</code> &amp; numeric validation:</strong> Add RAII window-size restore in <code>--viewports</code>, include contrast issues in <code>--fail-on</code>, reuse a single PNG when both <code>--annotate-out</code> and <code>--contrast</code> are set, and add <code>.is_finite()</code> checks on all numeric flags.</li>
+            <li><strong>Daemon &amp; timeout reliability:</strong> Capture daemon <code>stderr</code> during startup, verify <code>desc.broker_pid == child.id()</code>, align broker client timeout with <code>--timeout-ms</code>, and stop <code>cmd_eval</code> from mutating <code>repl_history.txt</code>.</li>
+          </ul>
+        </div>
+
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3><code>tul-studio</code> Off-UI-Thread I/O &amp; LSP/Shutdown Lifecycle</h3>
+            <span class="pill pill-p1">Phase 1</span>
+          </div>
+          <ul>
+            <li><strong>Unblock UI thread:</strong> Move recursive <code>read_dir</code> walks, file reads/writes, PNG decoding, <code>repl.complete</code>, and LSP/DAP <code>shutdown()</code>/<code>disconnect()</code> off the UI thread.</li>
+            <li><strong>Async timers &amp; idle CPU:</strong> Replace <code>std::thread::sleep</code> on the background executor with async timers; replace the 60ms idle log-cloning loop with event-driven updates.</li>
+            <li><strong>LSP correctness &amp; app quit cleanup:</strong> Wire <code>LspManager::did_close</code>, add root-epoch guards in <code>ensure_started</code>, fix UTF-16 offset conversion in <code>completions.rs</code>, hook <code>cx.on_app_quit</code> to terminate child processes, release GPU <code>RenderImage</code>s via <code>cx.drop_image</code>, and gate mock debugger state + <code>test-support</code> behind dev/test features.</li>
+          </ul>
+        </div>
+
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3><code>tul-gpui</code> Keybindings, Focus &amp; Render Budget</h3>
+            <span class="pill pill-p1">Phase 1</span>
+          </div>
+          <ul>
+            <li><strong>Focus-scoped actions &amp; popout wiring:</strong> Scope <code>Alt+Arrow</code>/<code>Cmd+W</code> to workspace focus context, wire actions in <code>PopoutWorkspaceView</code>, and add <code>Esc</code> to dismiss menus or cancel drags.</li>
+            <li><strong>RAII subscriptions &amp; targeted notifications:</strong> Return an unsubscribe guard from <code>add_event_listener</code>; stop calling global <code>cx.refresh_windows()</code> on single-window interactions.</li>
+            <li><strong>Correctness polish:</strong> Skip hidden stacks in <code>navigate_focus</code> when maximized, fix toast left-border color overwrite, and fix context-menu hover contrast on dark accents.</li>
+          </ul>
+          <ul class="dod-list">
+            <li><strong>DoD:</strong> Every <code>tul-ctl</code> subcommand supports <code>--help</code>; <code>audit --viewports --contrast --fail-on</code> restores viewport on error and fails on contrast violations.</li>
+            <li><strong>DoD:</strong> Project switch UI stall &lt;16 ms; <code>tul-studio</code> records 0 Hz idle wakeups; UTF-16 emoji/CJK completion test passes.</li>
+            <li><strong>DoD:</strong> <code>debugger.load_mock_state</code> &amp; <code>test-support</code> gated behind Cargo feature; docs/CI updated to pass <code>--features test-support</code>.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="phase-2">
+        <h2>4. Phase 2: Architecture Decoupling &amp; Test Hardening (Weeks 6–9)</h2>
+
+        <div class="phase-card phase-p2">
+          <div class="phase-card-header">
+            <h3>Workspace Crate Split &amp; Shared Framing</h3>
+            <span class="pill pill-p2">Architecture</span>
+          </div>
+          <ul>
+            <li><strong>Extract <code>libdevtuls-client</code> &amp; <code>tul-rpc-dap</code>:</strong> Because <code>libdevtuls</code> currently pulls <code>gpui-kit</code> and <code>deno_core</code> (V8), extract a pure protocol/IPC/audit/diff crate (<code>libdevtuls-client</code>) and bounded JSON-RPC/DAP crate (<code>tul-rpc-dap</code>) first.</li>
+            <li><strong>Standalone <code>crates/tul-ctl</code>:</strong> Move <code>tul-ctl</code> out of <code>tul-studio</code> to depend only on <code>libdevtuls-client</code>, <code>tul-rpc-dap</code>, <code>clap</code>, and <code>rustyline</code> — eliminating GPUI, V8, and all 10 tree-sitter grammars from CLI builds.</li>
+            <li><strong>Unify duplicated studio code:</strong> Merge shared editor/LSP targeting between <code>FileEditorPanel</code> and <code>ScriptEditorPanel</code>, and unify DAP/LSP <code>find_in_path</code> and variable-tree expansion.</li>
+          </ul>
+        </div>
+
+        <div class="phase-card phase-p2">
+          <div class="phase-card-header">
+            <h3>Acyclic Domain-Scoped State &amp; Extensible <code>tul-gpui</code></h3>
+            <span class="pill pill-p2">Architecture</span>
+          </div>
+          <ul>
+            <li><strong>Break <code>StudioState &lt;-&gt; WorkspaceModel</code> cycle &amp; split state:</strong> Partition the 105-field monolith into domain-scoped GPUI entities (<code>SandboxState</code>, <code>DebugState</code>, <code>LspState</code>, <code>SettingsState</code>, <code>EditorCoordinator</code> holding <code>WeakEntity&lt;WorkspaceModel&gt;</code>) so panels observe only their slice and <code>render()</code> performs zero mutations.</li>
+            <li><strong>Encapsulate <code>tul-gpui</code>:</strong> Privatize <code>WorkspaceModel</code> internals, remove dead/app-specific leftovers (<code>css_class</code>, <code>DragGhostView</code>, <code>find_canvas_target_stack</code>, hardcoded copy), and introduce extensible <code>Theme</code> token overrides and popout chrome hooks.</li>
+          </ul>
+        </div>
+
+        <div class="phase-card phase-p2">
+          <div class="phase-card-header">
+            <h3>Deterministic Test Suite</h3>
+            <span class="pill pill-p2">Quality Gate</span>
+          </div>
+          <ul>
+            <li><strong>Mock-pipe DAP &amp; LSP tests:</strong> Cover framing limits, request timeouts, EOF/crash cleanup, UTF-16 edits, and per-file breakpoint verification without host tool dependencies.</li>
+            <li><strong><code>#[gpui::test]</code> &amp; CLI tests:</strong> Add GPUI integration tests for <code>tul-gpui</code> drag/drop, splitters, and popouts, plus unit/integration tests for <code>tul-ctl</code> command parsers and audit exit codes.</li>
+          </ul>
+          <ul class="dod-list">
+            <li><strong>DoD:</strong> <code>cargo tree -p tul-ctl -e normal</code> contains zero <code>gpui</code>, <code>deno_core</code>, or <code>tree-sitter</code> crates (enforced in CI).</li>
+            <li><strong>DoD:</strong> Hovering preview in <code>tul-studio</code> re-renders &le;2/14 panels; <code>Render::render()</code> triggers zero FS/state mutations.</li>
+            <li><strong>DoD:</strong> &ge;25 <code>tul-ctl</code> CLI tests, &ge;10 <code>#[gpui::test]</code> docking tests, and &ge;15 mock-pipe DAP/LSP tests green in CI.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="phase-3">
+        <h2>5. Phase 3: Product Polish &amp; Strategic Differentiation (Weeks 10+)</h2>
+
+        <div class="phase-card phase-p3">
+          <div class="phase-card-header">
+            <h3>Strategic Focus &amp; High-Value Features</h3>
+            <span class="pill pill-nice">Differentiation</span>
+          </div>
+          <ul>
+            <li><strong><code>tul-studio</code> as Premier GPUI DevTools:</strong> Double down on visual inspection, E2E recording/replay, perf profiling, and <code>lldb-dap</code> debugging; keep file/script editing lean and purpose-built with an <em>&ldquo;Open in External Editor&rdquo;</em> escape hatch. Add virtualized console logs, visual regression diff viewer, workspace session persistence, and one-click debug bundle export.</li>
+            <li><strong><code>tul-ctl</code> CI &amp; DX:</strong> Add shell completions (<code>bash</code>/<code>zsh</code>/<code>fish</code>), SARIF/JUnit CI output, <code>--watch</code> mode, <code>tul-ctl doctor</code>, and consistent <code>--json</code> + human-readable tables.</li>
+            <li><strong><code>tul-gpui</code> UX Polish:</strong> Add middle-click tab close, tab pinning/dirty badges, double-click header maximize, persisted popout geometry (clamped on monitor disconnect), and tooltips on icon-only buttons.</li>
+          </ul>
+          <ul class="dod-list">
+            <li><strong>DoD:</strong> Valid SARIF 2.1.0 &amp; JUnit XML output; <code>tul-ctl doctor</code> passes on macOS, Linux (Xvfb), and Windows runners.</li>
+            <li><strong>DoD:</strong> Virtualized console handles 50,000+ log lines at &ge;60fps; one-click debug bundle exports in &lt;2s.</li>
+            <li><strong>DoD:</strong> Nightly real <code>lldb-dap</code> &amp; <code>rust-analyzer</code> smoke tests pass 7 consecutive scheduled runs.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="target-architecture">
+        <h2>6. Target Architecture Blueprint (Before vs. After)</h2>
+
+        <h3>6.1 Crate Dependency Graph (Enabling a Zero-GUI <code>tul-ctl</code>)</h3>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>BEFORE (Coupled):
+  tul-studio ──┬──&gt; tul-gpui ──&gt; tul-core
+               └──&gt; libdevtuls (pulls gpui-kit[test-support] + deno_core/V8)
+    └── bin: tul-ctl  &lt;-- transitively compiles GPUI + V8 + 10 tree-sitter grammars
+
+AFTER (Layered — Phase 2):
+  tul-core (pure layout engine)
+     ▲
+  tul-gpui (GPUI views, extensible Theme, 0 test-support in release)
+     ▲
+  libdevtuls (GPUI agent + V8 REPL + Playwright runner)
+     │
+     ▼
+  libdevtuls-client (pure NDJSON IPC, audit, diff — 0 GPUI, 0 V8, 0 tree-sitter)
+     ▲                      ▲
+     │                      │
+  crates/tul-ctl         crates/tul-studio (workbench + LSP/DAP)
+  ▲                         ▲
+  └──── tul-rpc-dap ────────┘  (bounded Content-Length framing + DAP client)</pre>
+        </div>
+
+        <h3>6.2 <code>tul-studio</code> Acyclic Entity Ownership Graph</h3>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>BEFORE (Monolithic Cycle):
+  StudioState (105 pub fields) &lt;──strong Entity──&gt; WorkspaceModel (14 panels)
+  * Any hover/log notify() re-renders all 14 panels; strong cycle blocks Drop.
+
+AFTER (Acyclic Domain Entities — Phase 2):
+  StudioShell (owns WorkspaceModel + top menus + cx.on_app_quit cleanup)
+     ├──&gt; SandboxState      (session, logs, perf, preview)   &lt;-- observed by Preview/Console/Perf
+     ├──&gt; DebugState        (DAP, threads, breakpoints)     &lt;-- observed by Debugger/Gutter
+     ├──&gt; LspState          (trust gate, docs, diags)       &lt;-- observed by Editor/Status
+     ├──&gt; SettingsState     (theme, layout, keymaps)        &lt;-- observed by Settings/Root
+     └──&gt; EditorCoordinator (unified script/file buffers; holds WeakEntity&lt;WorkspaceModel&gt;)</pre>
+        </div>
+      </section>
+
+      <section id="persona-outcomes">
+        <h2>7. Persona-to-Outcome Traceability</h2>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Persona</th><th>After Phase 0 (Wk 2)</th><th>After Phase 1 (Wk 5)</th><th>After Phase 2 (Wk 9)</th><th>After Phase 3 (Wk 12+)</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>GPUI App Developer</td>
+                <td>Popouts stop rendering duplicate menus or crashing in <code>render()</code>.</td>
+                <td>Text inputs keep <code>Alt+Arrow</code>; no listener leaks; 60–120fps drag without global redraws.</td>
+                <td>Encapsulated <code>WorkspaceModel</code> + custom brand <code>Theme</code> overrides verified by <code>#[gpui::test]</code>.</td>
+                <td>Middle-click close, tab pinning/dirty dots, tooltips, persisted popout geometry.</td>
+              </tr>
+              <tr>
+                <td>QA / CI Engineer</td>
+                <td>CI logs &amp; process tables stop leaking bearer tokens; <code>0o600</code> files.</td>
+                <td>Reliable PR gates: <code>audit --viewports --contrast --fail-on</code> + strict <code>clap</code> flags.</td>
+                <td>Standalone <code>tul-ctl</code> (&lt;15 MB, 0 GUI deps) + locked JSON schemas.</td>
+                <td>SARIF/JUnit CI reports, <code>--watch</code> mode, <code>tul-ctl doctor</code> preflight.</td>
+              </tr>
+              <tr>
+                <td>UI &amp; Rust Debugger</td>
+                <td>Trust Gate blocks untrusted repos; per-file BP verify; no framing OOM.</td>
+                <td>0 ms UI freezes on project switch; clean child/GPU teardown; 0 Hz idle CPU.</td>
+                <td>Acyclic domain entities stop 14-panel re-renders; unified script/source viewer.</td>
+                <td>Visual diff viewer, 50k-line virtualized console, one-click debug bundle export.</td>
+              </tr>
+              <tr>
+                <td>AI Agent Integrator</td>
+                <td>Safe interactive/headless runs without TTY corruption or token exposure.</td>
+                <td>Predictable <code>--</code> delimiter in <code>eval</code>, surfaced daemon <code>stderr</code>, aligned timeouts.</td>
+                <td>Lightweight standalone CLI binary with deterministic exit codes &amp; golden JSON.</td>
+                <td>Standardized schemas across all commands + <code>doctor</code> health check.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="migration">
+        <h2>8. Breaking Changes &amp; Staged Migration Guide</h2>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Area</th><th>Breaking Change</th><th>Safe Staged Migration Plan</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>tul-gpui</code>: <code>WorkspaceModel</code></td>
+                <td>Privatize internal fields; route mutations through invariant-preserving methods.</td>
+                <td><strong>Phase 1:</strong> Add getters/mutators &amp; migrate workspace callers. <strong>Phase 2 (<code>v0.2</code>):</strong> Privatize fields and remove <code>DragGhostView</code> / <code>css_class</code> / <code>find_canvas_target_stack</code>.</td>
+              </tr>
+              <tr>
+                <td><code>tul-gpui</code>: Extensible <code>Theme</code></td>
+                <td>Replace closed 6-variant <code>ThemeId</code> match exhaustiveness with <code>ThemeTokens</code> / <code>#[non_exhaustive]</code>.</td>
+                <td>Provide <code>From&lt;ThemeId&gt; for Theme</code> shim during <code>v0.1.x &rarr; v0.2</code> before removing unused <code>bg_editor</code>/<code>bg_console</code>/<code>retro_bevel_*</code>.</td>
+              </tr>
+              <tr>
+                <td><code>tul-ctl</code>: <code>clap</code> Strict Flags</td>
+                <td>Unknown/ignored flags (<code>--win</code>, <code>--point</code>) exit <code>2</code>; <code>eval</code> requires <code>--</code> before leading-dash JS.</td>
+                <td>Audit repo scripts first; add hidden aliases/warnings for one minor cycle and document <code>tul-ctl eval -- "-1 + 2"</code> in <code>--help</code>.</td>
+              </tr>
+              <tr>
+                <td><code>tul-ctl</code>: <code>audit</code> JSON &amp; Exit</td>
+                <td>Unify single/multi-viewport output into <code>{"schema_version": 1, ...}</code>; include contrast in <code>--fail-on</code>.</td>
+                <td>Provide <code>--legacy-json</code> escape hatch for one cycle if needed; document that <code>--fail-on warning</code> newly flags contrast regressions.</td>
+              </tr>
+              <tr>
+                <td><code>tul-studio</code>: Feature Gates</td>
+                <td>Move <code>gpui-kit/test-support</code> &amp; <code>debug_load_mock_state</code> behind <code>#[cfg(any(test, feature = "test-support"))]</code>.</td>
+                <td>Update CI &amp; local E2E scripts to build with <code>--features test-support</code> while keeping default release builds clean.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="testing-ci">
+        <h2>9. Testing Pyramid, CI Playbook &amp; Failure-Mode Contracts</h2>
+
+        <h3>9.1 Four-Tier Testing Pyramid &amp; Flakiness Elimination</h3>
+        <ul>
+          <li><strong>T1 Unit (&lt;10s, every PR):</strong> Pure logic (<code>tul-core</code>, <code>clap</code> parsing, UTF-16 math, framing bounds, contrast math).</li>
+          <li><strong>T2 Mock-Pipe Protocol (&lt;30s, every PR):</strong> Injected <code>Read + Write</code> pipes for DAP/LSP &amp; <code>libdevtuls</code> broker tests with temp <code>TUL_CACHE_DIR</code> isolation — zero host <code>cargo</code>/<code>lldb-dap</code>/<code>rust-analyzer</code> dependency.</li>
+          <li><strong>T3 <code>#[gpui::test]</code> UI (&lt;60s, every PR):</strong> Deterministic GPUI window/entity tests for <code>tul-gpui</code> overlays/popouts and <code>tul-studio</code> domain slice isolation.</li>
+          <li><strong>T4 Headless E2E &amp; Nightly Host-Tool (2–4m):</strong> <code>tul-ctl</code> audit/nesting suites on PR (<code>macos-14</code>); real <code>lldb-dap</code> &amp; <code>rust-analyzer</code> smoke tests quarantined to nightly schedule.</li>
+        </ul>
+
+        <h3>9.2 Local &amp; CI Verification Playbook</h3>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre># Phase 0: Security &amp; Crash Regression Checks
+cargo test -p tul-studio dap_protocol_tests lsp_protocol_tests
+TUL_CACHE_DIR=$(mktemp -d)
+# Assert target/session files are 0o600 and _attach_daemon argv has no --token
+
+# Phase 1: Visual Contrast &amp; Nesting Audit (with test-support feature)
+cargo build --bin tul-ctl --bin tul-studio --features test-support
+./target/debug/tul-ctl start ./target/debug/tul-studio --name ci-dbg --viewport 1440x900
+./target/debug/tul-ctl cmd --name ci-dbg debugger.load_mock_state --args '{"expand_all":true}'
+./target/debug/tul-ctl audit --name ci-dbg --scope tul-studio-debugger-root \
+  --viewports 1280x800,1440x900 --contrast --annotate-out /tmp/ci_dbg.png --fail-on warning
+./target/debug/tul-ctl nesting --name ci-dbg --scope tul-studio-debugger-root --prefix dbg-var- --min-indent 8
+./target/debug/tul-ctl stop --name ci-dbg
+
+# Phase 2: Enforce Zero GUI / V8 / Tree-Sitter Deps in Standalone tul-ctl
+! cargo tree -p tul-ctl -e normal | grep -qE '(gpui|deno_core|tree-sitter)'</pre>
+        </div>
+
+        <h3>9.3 Failure-Mode &amp; Diagnostics Contract Matrix</h3>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Failure Mode</th><th>Guaranteed Runtime Behavior</th><th>Exit / Error Contract</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Daemon Startup Crash</td>
+                <td>Verify <code>desc.broker_pid == child.id()</code>, reap child, remove stale session file; never hang after child exits.</td>
+                <td>Exit <code>2</code>, <code>DAEMON_START_FAILED</code> + captured <code>stderr</code> tail (4 KiB).</td>
+              </tr>
+              <tr>
+                <td>Broker RPC Timeout</td>
+                <td>Client read timeout tracks <code>timeout_ms + 2000ms</code> grace; cancel in-flight request cleanly.</td>
+                <td>Exit <code>3</code>, <code>BROKER_TIMEOUT</code> with <code>method</code> &amp; <code>timeout_ms</code>.</td>
+              </tr>
+              <tr>
+                <td>DAP Hang / Oversized Frame</td>
+                <td>Async timer replaces 400ms spin; &gt;16 MiB frame aborts without allocating; <code>Drop</code> kills child.</td>
+                <td>Exit <code>3</code>/<code>4</code>, <code>DAP_TIMEOUT</code> / <code>DAP_FRAME_LIMIT</code>; <code>dap_trace</code> preserves last req.</td>
+              </tr>
+              <tr>
+                <td>LSP Crash / Untrusted Repo</td>
+                <td>Untrusted local bin blocked; stale <code>initialize</code> dropped via <code>root_epoch</code>; bounded restart backoff.</td>
+                <td>Non-fatal banner: <code>LSP_UNTRUSTED_BINARY</code> / <code>LSP_RESTART_LIMIT</code>; zero UI stall.</td>
+              </tr>
+              <tr>
+                <td>Target Disconnect / TTY Signal</td>
+                <td>Broker detects EOF, drops GPU <code>RenderImage</code>s; <code>rustyline</code>/<code>crossterm</code> restores TTY on <code>SIGINT</code>/<code>SIGTSTP</code>.</td>
+                <td>Exit <code>5</code> (<code>TARGET_DISCONNECTED</code>) or <code>130</code>/<code>143</code>; Studio preserves logs/traces.</td>
+              </tr>
+              <tr>
+                <td>Multi-Viewport Audit Error</td>
+                <td>RAII <code>ViewportGuard</code> restores original window dimensions on both normal return and <code>Err</code> unwind.</td>
+                <td>Exit <code>1</code> on audit/contrast threshold; Exit <code>2–5</code> on infra/timeout; valid JSON emitted.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="kpis">
+        <h2>10. Go/No-Go Release Gates &amp; Balanced Scorecard KPIs</h2>
+
+        <h3>10.1 Per-Phase Go/No-Go Release Gates</h3>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Phase</th><th>Mandatory Exit Criteria (100% Required to Advance)</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Phase 0 Gate</strong> (Wk 2)</td>
+                <td>0 open P0s; <code>ps</code>/stdout show 0 tokens; <code>tul-ctl repl</code> survives <code>SIGINT</code>/<code>SIGTSTP</code> &amp; runs on Windows; &gt;16 MiB DAP/LSP frames fail without OOM; untrusted <code>node_modules/.bin</code> blocked.</td>
+              </tr>
+              <tr>
+                <td><strong>Phase 1 Gate</strong> (Wk 5)</td>
+                <td>0 UI-thread stalls &gt;16 ms on project switch/FS filter/PNG decode; 0 Hz idle wakeups; <code>audit --viewports --contrast --fail-on</code> fails on contrast &amp; restores viewport; all subcommands have <code>--help</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Phase 2 Gate</strong> (Wk 9)</td>
+                <td><code>cargo tree -p tul-ctl</code> has 0 GPUI/V8/tree-sitter deps (&lt;30s build, &lt;15 MB bin); preview hover re-renders &le;2/14 panels; &ge;25 CLI / &ge;10 GPUI / &ge;15 DAP-LSP tests green; custom theme in &lt;20 LOC.</td>
+              </tr>
+              <tr>
+                <td><strong>Phase 3 Gate</strong> (Wk 12+)</td>
+                <td>Valid SARIF 2.1.0 &amp; JUnit XML output; 50k+ console lines at &ge;60fps; debug bundle export &lt;2s; <code>tul-ctl doctor</code> passes on macOS, Linux (Xvfb), and Windows.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>10.2 Balanced Scorecard KPIs</h3>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Category</th><th>Metric</th><th>Current Baseline</th><th>Target After Roadmap</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Security</td>
+                <td>Open P0 security &amp; crash defects</td>
+                <td>4 open P0s</td>
+                <td><strong>0</strong> open P0s; verified by CI regression tests</td>
+              </tr>
+              <tr>
+                <td>Performance</td>
+                <td><code>tul-studio</code> idle wakeups / Project switch stall</td>
+                <td>16.7 Hz / &gt;1,000 ms</td>
+                <td><strong>0 Hz</strong> / <strong>&lt;16 ms</strong></td>
+              </tr>
+              <tr>
+                <td>Performance</td>
+                <td>Panels re-rendered on preview hover</td>
+                <td>14 / 14 panels (100%)</td>
+                <td><strong>&le;2 / 14 panels</strong> (&le;15%)</td>
+              </tr>
+              <tr>
+                <td>CI Adoption</td>
+                <td><code>tul-ctl</code> deps, build time &amp; binary size</td>
+                <td>Coupled to GPUI + V8 + 10 tree-sitter grammars</td>
+                <td><strong>0 GUI/V8 deps</strong>, <strong>&lt;30s</strong> clean build, <strong>&lt;15 MB</strong> binary</td>
+              </tr>
+              <tr>
+                <td>CI Reliability</td>
+                <td>False-green rate on <code>audit --contrast --fail-on</code></td>
+                <td>Contrast issues silently ignored</td>
+                <td><strong>0%</strong> (strict exit code contract + golden JSON tests)</td>
+              </tr>
+              <tr>
+                <td>Embedder DX</td>
+                <td>LOC to embed <code>tul-gpui</code> with custom brand theme</td>
+                <td>Blocked (closed 6-variant enum)</td>
+                <td><strong>&lt;20 LOC</strong> via public <code>Theme</code> token override API</td>
+              </tr>
+              <tr>
+                <td>Quality Floor</td>
+                <td>Automated test count (CLI / GPUI / DAP-LSP)</td>
+                <td>0 / 0 / 0 tests</td>
+                <td><strong>&ge;25 CLI / &ge;10 GPUI / &ge;15 DAP-LSP</strong> tests in CI</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

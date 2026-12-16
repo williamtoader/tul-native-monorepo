@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The tul Manifesto — A Next-Gen Desktop Userspace</title>
+  <link rel="stylesheet" href="assets/docs.css" />
+  <script src="assets/docs.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span>tul-rust</span>
+        <span class="badge">Manifesto</span>
+      </a>
+      <nav class="topnav">
+        <a href="index.html">Overview</a>
+        <a class="active" href="manifesto.html">Manifesto</a>
+        <a href="tul-core.html">tul-core</a>
+        <a href="tul-gpui.html">tul-gpui</a>
+        <a href="libdevtuls.html">libdevtuls</a>
+        <a href="tul-studio.html">TulStudio &amp; CLI</a>
+        <a href="apps.html">Apps</a>
+        <a href="roadmap.html">Roadmap</a>
+        <a href="agent-tools.html">Aid Tools</a>
+        <a href="web-dev-ux-translation.html">Web UX &rarr; Native</a>
+        <a href="desktop-ux-rules.html">Desktop UX Rules</a>
+      </nav>
+      <div class="topbar-actions">
+        <input id="docs-search" class="search-box" type="search" placeholder="Filter tenets..." />
+        <button id="theme-toggle-btn" class="theme-btn" onclick="toggleDocsTheme()">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-label">Tenets</div>
+      <ul class="toc">
+        <li><a href="#tenet-1">I. Native Speed</a></li>
+        <li><a href="#tenet-2">II. Inspectable by Birthright</a></li>
+        <li><a href="#tenet-3">III. One System Toolkit</a></li>
+        <li><a href="#tenet-4">IV. Pro-App Ergonomics</a></li>
+        <li><a href="#tenet-5">V. Sandboxed Extensibility</a></li>
+        <li><a href="#tenet-6">VI. Human + Agent Co-Design</a></li>
+        <li><a href="#tenet-7">VII. Modularity Without Monoliths</a></li>
+        <li><a href="#tenet-8">VIII. Verification Over Hope</a></li>
+      </ul>
+      <div class="sidebar-label">Related Docs</div>
+      <ul class="toc">
+        <li><a href="desktop-ux-rules.html">Pro Desktop UX Rules</a></li>
+        <li><a href="web-dev-ux-translation.html">Web-Dev UX Translation</a></li>
+        <li><a href="roadmap.html">Engineering Roadmap</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <header class="hero">
+        <h1>The <code>tul</code> Manifesto</h1>
+        <p>
+          <strong>Desktop software should be fast enough to feel like thought, inspectable enough to debug itself,
+          and composable enough that humans and AI agents share the exact same workspace.</strong>
+        </p>
+      </header>
+
+      <div class="kpi-strip" aria-label="Manifesto pillars">
+        <div class="kpi-tile kpi-info">
+          <span class="kpi-num">120fps</span>
+          <span class="kpi-label">GPU-Accelerated Native Rust</span>
+        </div>
+        <div class="kpi-tile kpi-p1">
+          <span class="kpi-num">3</span>
+          <span class="kpi-label">Densities (36px / 30px / 24px)</span>
+        </div>
+        <div class="kpi-tile kpi-p2">
+          <span class="kpi-num">WASM</span>
+          <span class="kpi-label">Capability-Sandboxed Plugins</span>
+        </div>
+        <div class="kpi-tile kpi-p0">
+          <span class="kpi-num">8</span>
+          <span class="kpi-label">Core Engineering Tenets</span>
+        </div>
+      </div>
+
+      <section id="tenet-1">
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3>I. Native Speed Is Respect for Human Attention</h3>
+            <span class="pill pill-info">Performance Contract</span>
+          </div>
+          <p>
+            Every 100ms of Electron startup lag, frame hitch, or layout stutter taxes human flow. Built on
+            <strong>Rust + GPU-accelerated GPUI</strong>, we target 120fps responsiveness, sub-second CLI tools,
+            and zero UI-thread blocking I/O — enforced statically by <code>tul-lint</code> and measured live by
+            <code>tul-studio</code>'s Perf Profiler.
+          </p>
+        </div>
+      </section>
+
+      <section id="tenet-2">
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3>II. Every Window Is Inspectable by Birthright</h3>
+            <span class="pill pill-info">libdevtuls Built-In</span>
+          </div>
+          <p>
+            Every <code>tul</code> application embeds <code>libdevtuls</code>: live layout/render trees, automated
+            hit-target and WCAG contrast audits, V8 JS/TS automation, and DAP/LSP introspection. If a window renders
+            pixels, a human or agent can inspect, audit, and verify it.
+          </p>
+        </div>
+      </section>
+
+      <section id="tenet-3">
+        <div class="phase-card phase-p2">
+          <div class="phase-card-header">
+            <h3>III. One System Toolkit, Every Density</h3>
+            <span class="pill pill-info">tul-ui 3-Tier Split</span>
+          </div>
+          <p>
+            One design system unifies the <strong>Desktop Shell</strong>, <strong>Settings</strong>,
+            <strong>File Manager</strong>, <strong>Media Editors</strong>, and <strong>IDEs</strong>:
+            Layer 0 semantic tokens &amp; three calibrated densities (<code>Shell 36px</code>,
+            <code>Comfortable 30px</code>, <code>Compact 24px</code>), Layer 1 domain-agnostic <code>tul-ui</code>
+            core (virtualized views, AccessKit, i18n, <code>libdevtuls</code> semantics), and Layer 2 optional
+            domain kits (<code>tul-ui-shell</code>, <code>tul-ui-media</code>, <code>tul-ui-dev</code>).
+          </p>
+        </div>
+      </section>
+
+      <section id="tenet-4">
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3>IV. Spatial Memory &amp; Unwritten Pro-App Ergonomics</h3>
+            <span class="pill pill-nice">Desktop UX Standard</span>
+          </div>
+          <p>
+            Zero layout shift via fixed icon slots and tabular numerals; <code>Escape</code> cancels drags and dismisses
+            modals; non-blocking toasts &amp; Undo replace modal interruptions; honest status bars keep long jobs
+            transparent; middle-click, double-click, and right-click idioms honor desktop muscle memory.
+          </p>
+        </div>
+      </section>
+
+      <section id="tenet-5">
+        <div class="phase-card phase-p2">
+          <div class="phase-card-header">
+            <h3>V. Capability-Sandboxed Extensibility</h3>
+            <span class="pill pill-info">WASM + Zero-Trust</span>
+          </div>
+          <p>
+            Our WASM Plugin API runs untrusted extensions in fuel-metered, memory-capped sandboxes with explicit
+            <code>plugin.toml</code> permissions (themes, settings, menus, <code>tool_runners</code>, scoped
+            <code>UiNode</code> tabs). Authors write in Rust, Go, or TypeScript — if a plugin traps, only its tab
+            degrades.
+          </p>
+        </div>
+      </section>
+
+      <section id="tenet-6">
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3>VI. Human + Agent Co-Design</h3>
+            <span class="pill pill-info">ACP + MCP + SARIF</span>
+          </div>
+          <p>
+            Every surface speaks typed, deterministic protocols — <strong>ACP</strong> for AI chat inside the IDE,
+            <strong>MCP (<code>tul-mcp</code>)</strong> for stateful tool execution with RAII teardown, and
+            <strong>SARIF 2.1.0 / JUnit / NDJSON traces</strong> for CI and fault-injection replay.
+          </p>
+        </div>
+      </section>
+
+      <section id="tenet-7">
+        <div class="phase-card phase-p2">
+          <div class="phase-card-header">
+            <h3>VII. Modularity Without Monoliths</h3>
+            <span class="pill pill-nice">Acyclic Crates</span>
+          </div>
+          <p>
+            UI crates layer strictly: <code>tul-core &rarr; tul-gpui &rarr; tul-ui &rarr; apps</code>. Meanwhile,
+            CLI, CI, DAP, lint, planning, and MCP crates (<code>tul-ctl</code>, <code>tul-dap</code>,
+            <code>tul-lint</code>, <code>tul-plan</code>, <code>tul-mcp</code>) carry zero GUI dependencies.
+          </p>
+        </div>
+      </section>
+
+      <section id="tenet-8">
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3>VIII. Verification Over Hope</h3>
+            <span class="pill pill-info">Fuzz + Lint + Matrix</span>
+          </div>
+          <p>
+            We prove correctness with <code>tul-layout-fuzz</code>, static footgun rules in <code>tul-lint</code>,
+            multi-theme &times; multi-viewport sweeps in <code>tul-ctl matrix</code>, and unified root-cause tracking in
+            <code>tul-plan</code>.
+          </p>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

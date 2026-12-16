@@ -181,6 +181,129 @@ fn spawn_pipe_reader(pipe: impl Read + Send + 'static, source: LogSource, logs: 
         .ok();
 }
 
+/// Pre-bound DevTools IPC listener for out-of-process targets launched externally
+/// (for example under a debugger like `lldb-dap`).
+pub struct SandboxListener {
+    listener: TcpListener,
+    listen_addr: String,
+    session_token: String,
+    default_timeout: Duration,
+}
+
+impl SandboxListener {
+    pub fn bind(default_timeout: Duration) -> Result<Self, String> {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .map_err(|e| format!("Failed to bind IPC listener: {e}"))?;
+        let local_addr = listener
+            .local_addr()
+            .map_err(|e| format!("Failed to read IPC address: {e}"))?;
+        let listen_addr = local_addr.to_string();
+        let session_token = uuid::Uuid::new_v4().to_string();
+        listener
+            .set_nonblocking(true)
+            .map_err(|e| format!("Failed to set non-blocking IPC listener: {e}"))?;
+        Ok(Self {
+            listener,
+            listen_addr,
+            session_token,
+            default_timeout,
+        })
+    }
+
+    pub fn listen_addr(&self) -> &str {
+        &self.listen_addr
+    }
+
+    pub fn session_token(&self) -> &str {
+        &self.session_token
+    }
+
+    pub fn env_vars(&self, viewport: Option<(f32, f32)>) -> Vec<(String, String)> {
+        let mut vars = vec![
+            (ENV_STUDIO_ADDR.to_string(), self.listen_addr.clone()),
+            (ENV_STUDIO_SESSION.to_string(), self.session_token.clone()),
+        ];
+        if let Some((w, h)) = viewport {
+            vars.push((ENV_STUDIO_VIEWPORT.to_string(), format!("{w:.0}x{h:.0}")));
+        }
+        vars
+    }
+
+    pub fn accept(self, timeout: Duration, cancel: Arc<AtomicBool>) -> Result<SandboxSession, String> {
+        let logs = Arc::new(Mutex::new(Vec::new()));
+        let deadline = Instant::now() + timeout;
+        let (stream, app_name, app_pid) = loop {
+            if cancel.load(Ordering::Relaxed) {
+                return Err("Cancelled waiting for sandbox IPC connection".to_string());
+            }
+            match self.listener.accept() {
+                Ok((stream, _peer)) => {
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                    let mut reader = BufReader::new(&stream);
+                    match read_ndjson(&mut reader) {
+                        Ok(Some(WireMessage::Hello {
+                            protocol_version,
+                            session_token: got_token,
+                            app_name,
+                            pid,
+                        })) if protocol_version == PROTOCOL_VERSION
+                            && got_token == self.session_token =>
+                        {
+                            let _ = stream.set_read_timeout(None);
+                            break (stream, app_name, pid);
+                        }
+                        Ok(Some(other)) => {
+                            push_log(
+                                &logs,
+                                LogSource::Studio,
+                                format!("Rejected unexpected/invalid handshake: {other:?}"),
+                            );
+                        }
+                        Ok(None) | Err(_) => {
+                            push_log(
+                                &logs,
+                                LogSource::Studio,
+                                "Rejected connection without valid Hello handshake".to_string(),
+                            );
+                        }
+                    }
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    if Instant::now() >= deadline {
+                        return Err(format!(
+                            "Timed out after {:?} waiting for sandbox app to connect on {}",
+                            timeout, self.listen_addr
+                        ));
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(e) => {
+                    return Err(format!("IPC accept error: {e}"));
+                }
+            }
+        };
+
+        push_log(
+            &logs,
+            LogSource::Studio,
+            format!("Connected to {app_name} (pid={app_pid}) on {}", self.listen_addr),
+        );
+
+        SandboxSession::from_connected_stream_inner(
+            stream,
+            None,
+            true,
+            self.session_token,
+            self.listen_addr,
+            app_name,
+            app_pid,
+            logs,
+            self.default_timeout,
+        )
+    }
+}
+
 pub struct SandboxSession {
     session_token: String,
     listen_addr: String,
@@ -886,11 +1009,19 @@ pub fn exists_on_disk(path: &str) -> bool {
 }
 
 pub fn targets_dir() -> PathBuf {
-    if let Ok(home) = std::env::var("HOME") {
-        PathBuf::from(home).join(".cache/tul-studio/targets")
-    } else {
-        std::env::temp_dir().join("tul-studio-targets")
+    if let Ok(custom) = std::env::var("TUL_CACHE_DIR") {
+        let trimmed = custom.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed).join("targets");
+        }
     }
+    if let Ok(home) = std::env::var("HOME") {
+        return PathBuf::from(home).join(".cache/tul-studio/targets");
+    }
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+        return PathBuf::from(local_app_data).join("tul-studio/targets");
+    }
+    std::env::temp_dir().join("tul-studio/targets")
 }
 
 pub fn target_file_path(pid: u32) -> PathBuf {
@@ -898,18 +1029,36 @@ pub fn target_file_path(pid: u32) -> PathBuf {
 }
 
 pub fn write_target_file(desc: &TargetDescriptor) -> Result<PathBuf, String> {
+    use std::io::Write as _;
     let dir = targets_dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("Failed to create targets dir: {e}"))?;
-    let path = target_file_path(desc.pid);
-    let bytes = serde_json::to_vec_pretty(desc)
-        .map_err(|e| format!("Failed to serialize target descriptor: {e}"))?;
-    std::fs::write(&path, bytes)
-        .map_err(|e| format!("Failed to write {}: {e}", path.display()))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
     }
+    let path = target_file_path(desc.pid);
+    let bytes = serde_json::to_vec_pretty(desc)
+        .map_err(|e| format!("Failed to serialize target descriptor: {e}"))?;
+    let tmp_path = dir.join(format!(".{}.tmp.{}", desc.pid, std::process::id()));
+    let _ = std::fs::remove_file(&tmp_path);
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.mode(0o600);
+    }
+    {
+        let mut f = opts
+            .open(&tmp_path)
+            .map_err(|e| format!("Failed to create {}: {e}", tmp_path.display()))?;
+        f.write_all(&bytes)
+            .and_then(|_| f.sync_all())
+            .map_err(|e| format!("Failed to write {}: {e}", tmp_path.display()))?;
+    }
+    std::fs::rename(&tmp_path, &path)
+        .map_err(|e| format!("Failed to rename {} to {}: {e}", tmp_path.display(), path.display()))?;
     Ok(path)
 }
 

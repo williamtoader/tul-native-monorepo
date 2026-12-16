@@ -1,0 +1,1563 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TulStudio — Complete Architecture, State &amp; Call-Graph Reference</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --bg-elev: #111622;
+      --bg-card: #151b29;
+      --bg-code: #0d111a;
+      --border: #232c40;
+      --border-strong: #32405e;
+      --text: #e6edf7;
+      --text-muted: #93a3bd;
+      --text-dim: #64748b;
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.14);
+      --green: #34d399;
+      --green-soft: rgba(52, 211, 153, 0.13);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(167, 139, 250, 0.14);
+      --rose: #fb7185;
+      --rose-soft: rgba(251, 113, 133, 0.14);
+      --cyan: #22d3ee;
+      --cyan-soft: rgba(34, 211, 238, 0.13);
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      --radius: 10px;
+      --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    }
+
+    html[data-theme="light"] {
+      --bg: #f6f8fc;
+      --bg-elev: #ffffff;
+      --bg-card: #ffffff;
+      --bg-code: #f1f5f9;
+      --border: #dbe3f0;
+      --border-strong: #b8c6de;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-dim: #64748b;
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.1);
+      --green: #059669;
+      --green-soft: rgba(5, 150, 105, 0.1);
+      --amber: #d97706;
+      --amber-soft: rgba(217, 119, 6, 0.1);
+      --purple: #7c3aed;
+      --purple-soft: rgba(124, 58, 237, 0.1);
+      --rose: #e11d48;
+      --rose-soft: rgba(225, 29, 72, 0.1);
+      --cyan: #0891b2;
+      --cyan-soft: rgba(8, 145, 178, 0.1);
+      --shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    /* Topbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(11, 14, 20, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    html[data-theme="light"] .topbar { background: rgba(255, 255, 255, 0.9); }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--purple));
+      box-shadow: 0 0 12px var(--accent);
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      font-family: var(--mono);
+    }
+    .pill.blue { color: var(--accent); background: var(--accent-soft); border-color: rgba(96,165,250,0.3); }
+    .pill.green { color: var(--green); background: var(--green-soft); border-color: rgba(52,211,153,0.3); }
+    .pill.amber { color: var(--amber); background: var(--amber-soft); border-color: rgba(251,191,36,0.3); }
+    .pill.purple { color: var(--purple); background: var(--purple-soft); border-color: rgba(167,139,250,0.3); }
+    .pill.rose { color: var(--rose); background: var(--rose-soft); border-color: rgba(251,113,133,0.3); }
+    .pill.cyan { color: var(--cyan); background: var(--cyan-soft); border-color: rgba(34,211,238,0.3); }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .search-input {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      width: 260px;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .btn {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+
+    /* Layout */
+    .shell {
+      display: grid;
+      grid-template-columns: 256px minmax(0, 1fr);
+      max-width: 1680px;
+      margin: 0 auto;
+    }
+    .sidebar {
+      position: sticky;
+      top: 53px;
+      height: calc(100vh - 53px);
+      overflow-y: auto;
+      padding: 20px 14px 32px;
+      border-right: 1px solid var(--border);
+      background: var(--bg-elev);
+    }
+    .nav-group {
+      margin-bottom: 18px;
+    }
+    .nav-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-dim);
+      padding: 0 10px 6px;
+    }
+    .nav-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .nav-list a {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 6px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 13px;
+      transition: background 0.12s, color 0.12s;
+    }
+    .nav-list a:hover { background: var(--accent-soft); color: var(--text); }
+    .nav-list a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+    .content {
+      padding: 28px 36px 80px;
+      min-width: 0;
+    }
+
+    /* Typography & Sections */
+    .hero {
+      background: linear-gradient(135deg, rgba(96,165,250,0.12), rgba(167,139,250,0.08) 55%, rgba(34,211,238,0.08));
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 26px 28px;
+      margin-bottom: 28px;
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 26px;
+      letter-spacing: -0.02em;
+    }
+    .hero p {
+      margin: 0;
+      color: var(--text-muted);
+      max-width: 900px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+    .kpi {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .kpi-val {
+      font-size: 20px;
+      font-weight: 700;
+      font-family: var(--mono);
+      color: var(--text);
+    }
+    .kpi-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    section {
+      margin-bottom: 44px;
+      scroll-margin-top: 70px;
+    }
+    h2 {
+      font-size: 20px;
+      margin: 0 0 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      letter-spacing: -0.015em;
+    }
+    h3 {
+      font-size: 15px;
+      margin: 22px 0 10px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    p { margin: 0 0 12px; color: var(--text-muted); }
+    code {
+      font-family: var(--mono);
+      font-size: 12px;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 5px;
+      color: var(--text);
+    }
+
+    /* Diagrams */
+    .diagram-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin: 16px 0 22px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .diagram-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--bg-elev);
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+    }
+    .diagram-title {
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .diagram-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .diagram-body {
+      padding: 16px;
+      overflow-x: auto;
+      background: var(--bg-code);
+      position: relative;
+    }
+    .diagram-body .mermaid {
+      display: flex;
+      justify-content: center;
+      min-width: 680px;
+    }
+    .diagram-body svg {
+      max-width: 100%;
+      height: auto;
+    }
+    .diagram-card.fullscreen {
+      position: fixed;
+      inset: 16px;
+      z-index: 999;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .diagram-card.fullscreen .diagram-body {
+      flex: 1;
+      overflow: auto;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-card);
+      margin: 12px 0 20px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--bg-elev);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-dim);
+      font-weight: 700;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(96, 165, 250, 0.04); }
+
+    /* Cards & Grids */
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+      gap: 14px;
+      margin: 14px 0;
+    }
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    .card-title {
+      font-weight: 700;
+      font-size: 14px;
+      font-family: var(--mono);
+    }
+    .kv-list {
+      display: grid;
+      grid-template-columns: 115px minmax(0, 1fr);
+      gap: 6px 10px;
+      font-size: 12.5px;
+    }
+    .kv-k {
+      color: var(--text-dim);
+      font-weight: 600;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding-top: 2px;
+    }
+    .kv-v { color: var(--text-muted); }
+
+    .callout {
+      border-left: 3px solid var(--accent);
+      background: var(--accent-soft);
+      padding: 12px 15px;
+      border-radius: 0 8px 8px 0;
+      margin: 14px 0;
+      font-size: 13px;
+    }
+    .callout.amber { border-left-color: var(--amber); background: var(--amber-soft); }
+    .callout.green { border-left-color: var(--green); background: var(--green-soft); }
+    .callout.rose { border-left-color: var(--rose); background: var(--rose-soft); }
+    .callout strong { color: var(--text); }
+
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 12px 0;
+    }
+    .chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .hidden-by-filter { display: none !important; }
+
+    @media (max-width: 980px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .content { padding: 20px 16px 60px; }
+      .card-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>TulStudio Architecture Map</span>
+      <span class="pill blue">crates/tul-studio</span>
+      <span class="pill green">26,319 LOC</span>
+    </div>
+    <div class="topbar-controls">
+      <input id="global-filter" class="search-input" type="search" placeholder="Filter panels, state fields, methods..." />
+      <button id="theme-toggle" class="btn" type="button">Light Mode</button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="nav-group">
+        <div class="nav-label">Architecture</div>
+        <ul class="nav-list">
+          <li><a href="#overview">1. Macro Overview &amp; Crates</a></li>
+          <li><a href="#bootstrap">2. Startup &amp; Bootstrap Flow</a></li>
+          <li><a href="#global-state">3. StudioState &amp; Reactivity</a></li>
+          <li><a href="#state-ops">4. State Operations &amp; Disk I/O</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">Subsystems</div>
+        <ul class="nav-list">
+          <li><a href="#sub-debugger">5.1 Debugger (DAP)</a></li>
+          <li><a href="#sub-lsp">5.2 LSP &amp; Completions</a></li>
+          <li><a href="#sub-terminal">5.3 Custom PTY Terminal</a></li>
+          <li><a href="#sub-plugins">5.4 WASM Plugin Host</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">UI &amp; Interactions</div>
+        <ul class="nav-list">
+          <li><a href="#layout-commands">6. RootView, Layout &amp; Menus</a></li>
+          <li><a href="#panel-graph">7. Panel Call Graph &amp; Matrix</a></li>
+          <li><a href="#threading">8. Threading &amp; Poll Topology</a></li>
+          <li><a href="#design-notes">9. Architect Review &amp; Risks</a></li>
+        </ul>
+      </div>
+    </aside>
+
+    <main class="content">
+      <!-- HERO -->
+      <div class="hero">
+        <h1>TulStudio — Complete Subsystem, State &amp; Call-Graph Breakdown</h1>
+        <p>
+          Ground-truth architectural map of <code>crates/tul-studio</code>: every GPUI view, panel, subsystem,
+          inner vs. shared/global state field, background OS thread, IPC/JSON-RPC/PTY/WASM boundary,
+          and exact state mutation path across all 41 source files.
+        </p>
+        <div class="kpi-grid">
+          <div class="kpi"><div class="kpi-val">41 / 26,319</div><div class="kpi-label">Files / Lines of Rust</div></div>
+          <div class="kpi"><div class="kpi-val">16</div><div class="kpi-label">UI Panels &amp; Overlays</div></div>
+          <div class="kpi"><div class="kpi-val">1</div><div class="kpi-label">GPUI Global (BaseKeybindings)</div></div>
+          <div class="kpi"><div class="kpi-val">13</div><div class="kpi-label">Revision / Seq Counters</div></div>
+          <div class="kpi"><div class="kpi-val">61</div><div class="kpi-label">Registered Commands</div></div>
+          <div class="kpi"><div class="kpi-val">4</div><div class="kpi-label">Core Subsystems (DAP/LSP/PTY/WASM)</div></div>
+        </div>
+      </div>
+
+      <!-- SECTION 1: OVERVIEW -->
+      <section id="overview">
+        <h2>1. Macro Overview &amp; Crate Dependencies</h2>
+        <p>
+          <code>tul-studio</code> is a GPUI desktop IDE and visual Playwright-style DevTools workbench.
+          It composes seven workspace crates around a single central reactive entity (<code>Entity&lt;StudioState&gt;</code>)
+          and a docking workspace (<code>tul_gpui::WorkspaceModel</code> backed by <code>tul_core</code>).
+        </p>
+
+        <!-- Always-available Inline SVG Macro Architecture Diagram -->
+        <div class="diagram-card">
+          <div class="diagram-header">
+            <div class="diagram-title">
+              <span class="pill blue">SVG</span>
+              Layered System Architecture (Offline-Safe Interactive Map)
+            </div>
+          </div>
+          <div class="diagram-body">
+            <svg viewBox="0 0 1120 510" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:1120px;display:block;margin:0 auto;font-family:-apple-system,BlinkMacSystemFont,Inter,sans-serif;">
+              <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa"/>
+                </marker>
+                <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+                </marker>
+                <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+                </marker>
+              </defs>
+
+              <!-- Layer 1: UI Presentation -->
+              <rect x="16" y="14" width="1088" height="122" rx="10" fill="rgba(96,165,250,0.08)" stroke="#32405e" stroke-width="1.5"/>
+              <text x="30" y="34" fill="#60a5fa" font-size="11" font-weight="700" letter-spacing="0.8">LAYER 1 — GPUI PRESENTATION &amp; DOCKING WORKSPACE (UI THREAD)</text>
+
+              <rect x="30" y="46" width="215" height="76" rx="8" fill="#151b29" stroke="#60a5fa" stroke-width="1.5"/>
+              <text x="42" y="67" fill="#e6edf7" font-size="12.5" font-weight="700">StudioRootView</text>
+              <text x="42" y="84" fill="#93a3bd" font-size="10.5">Topbar · RunConfig Popover</text>
+              <text x="42" y="99" fill="#93a3bd" font-size="10.5">Status Bar · CommandPalette</text>
+              <text x="42" y="114" fill="#64748b" font-size="10">root.rs · command_palette.rs</text>
+
+              <rect x="262" y="46" width="230" height="76" rx="8" fill="#151b29" stroke="#60a5fa" stroke-width="1.5"/>
+              <text x="274" y="67" fill="#e6edf7" font-size="12.5" font-weight="700">WorkspaceModel / View</text>
+              <text x="274" y="84" fill="#93a3bd" font-size="10.5">tul-gpui + tul-core Layout Tree</text>
+              <text x="274" y="99" fill="#93a3bd" font-size="10.5">Left · Center(Top/Bot) · Right</text>
+              <text x="274" y="114" fill="#64748b" font-size="10">layout.rs · ComponentContext</text>
+
+              <rect x="510" y="46" width="578" height="76" rx="8" fill="#151b29" stroke="#a78bfa" stroke-width="1.5"/>
+              <text x="524" y="66" fill="#e6edf7" font-size="12.5" font-weight="700">15 Docked Panels (cx.observe(&amp;StudioState) + Revision Counters)</text>
+              <text x="524" y="84" fill="#a78bfa" font-size="10.5">IDE: ProjectFiles · FileEditor · Debugger · Terminal · Settings · PluginPanelView</text>
+              <text x="524" y="100" fill="#22d3ee" font-size="10.5">DevTools: Launcher · Preview · Inspector · StateInspector · Console · ScriptEditor · Codegen · Trace · Perf</text>
+              <text x="524" y="115" fill="#64748b" font-size="10">Only PreviewPanel implements Focusable; only FileEditorPanel &amp; TerminalPanel implement Drop</text>
+
+              <!-- Layer 2: Central State Hub -->
+              <rect x="16" y="160" width="1088" height="114" rx="10" fill="rgba(52,211,153,0.07)" stroke="#32405e" stroke-width="1.5"/>
+              <text x="30" y="180" fill="#34d399" font-size="11" font-weight="700" letter-spacing="0.8">LAYER 2 — CENTRAL STATE HUB &amp; DOMAIN OPERATIONS (ENTITY&lt;STUDIOSTATE&gt;)</text>
+
+              <rect x="30" y="192" width="320" height="68" rx="8" fill="#151b29" stroke="#34d399" stroke-width="1.8"/>
+              <text x="44" y="213" fill="#e6edf7" font-size="13" font-weight="700">Entity&lt;StudioState&gt; (state/mod.rs)</text>
+              <text x="44" y="230" fill="#93a3bd" font-size="10.5">~80 fields · 13 u64 rev/seq counters · WeakEntity&lt;Workspace&gt;</text>
+              <text x="44" y="247" fill="#34d399" font-size="10.5">Adaptive Poll Loop: 60ms active / 400ms idle</text>
+
+              <rect x="368" y="192" width="495" height="68" rx="8" fill="#151b29" stroke="#34d399" stroke-width="1.2"/>
+              <text x="382" y="212" fill="#e6edf7" font-size="12" font-weight="700">State Operation Modules (cx.background_executor + async_channel)</text>
+              <text x="382" y="229" fill="#93a3bd" font-size="10.5">debug_ops.rs (1810L) · devtools_ops.rs (448L) · runner_ops.rs (442L)</text>
+              <text x="382" y="246" fill="#93a3bd" font-size="10.5">project_ops.rs (375L) · perf_ops.rs (263L) · commands.rs (1094L) · menus.rs (434L)</text>
+
+              <rect x="880" y="192" width="208" height="68" rx="8" fill="#151b29" stroke="#fbbf24" stroke-width="1.2"/>
+              <text x="892" y="212" fill="#e6edf7" font-size="12" font-weight="700">GPUI Global &amp; Disk</text>
+              <text x="892" y="229" fill="#fbbf24" font-size="10.5">Global: BaseKeybindings</text>
+              <text x="892" y="246" fill="#93a3bd" font-size="10">settings · workspace · run-configs</text>
+
+              <!-- Layer 3: Subsystems -->
+              <rect x="16" y="298" width="1088" height="106" rx="10" fill="rgba(251,191,36,0.06)" stroke="#32405e" stroke-width="1.5"/>
+              <text x="30" y="318" fill="#fbbf24" font-size="11" font-weight="700" letter-spacing="0.8">LAYER 3 — CONCURRENT SUBSYSTEMS (LOCKS, CHANNELS &amp; DEDICATED OS THREADS)</text>
+
+              <rect x="30" y="328" width="198" height="64" rx="8" fill="#151b29" stroke="#fb7185" stroke-width="1.4"/>
+              <text x="42" y="348" fill="#fb7185" font-size="12" font-weight="700">Debugger (tul-dap)</text>
+              <text x="42" y="364" fill="#93a3bd" font-size="10">DebugSession / DapClient</text>
+              <text x="42" y="379" fill="#64748b" font-size="10">4 OS threads · Stdio &amp; TCP</text>
+
+              <rect x="244" y="328" width="204" height="64" rx="8" fill="#151b29" stroke="#60a5fa" stroke-width="1.4"/>
+              <text x="256" y="348" fill="#60a5fa" font-size="12" font-weight="700">LSP (LspManager)</text>
+              <text x="256" y="364" fill="#93a3bd" font-size="10">3 Slots: Rust · TS · Go</text>
+              <text x="256" y="379" fill="#64748b" font-size="10">3 OS threads/slot · 3-tier merge</text>
+
+              <rect x="464" y="328" width="204" height="64" rx="8" fill="#151b29" stroke="#34d399" stroke-width="1.4"/>
+              <text x="476" y="348" fill="#34d399" font-size="12" font-weight="700">Terminal (Custom PTY)</text>
+              <text x="476" y="364" fill="#93a3bd" font-size="10">TerminalManager / PtySession</text>
+              <text x="476" y="379" fill="#64748b" font-size="10">libc::openpty · TerminalGrid</text>
+
+              <rect x="684" y="328" width="198" height="64" rx="8" fill="#151b29" stroke="#a78bfa" stroke-width="1.4"/>
+              <text x="696" y="348" fill="#a78bfa" font-size="12" font-weight="700">Plugins (wasmi)</text>
+              <text x="696" y="364" fill="#93a3bd" font-size="10">PluginManager / HostState</text>
+              <text x="696" y="379" fill="#64748b" font-size="10">50M fuel · 64MiB · ToolProcs</text>
+
+              <rect x="898" y="328" width="190" height="64" rx="8" fill="#151b29" stroke="#22d3ee" stroke-width="1.4"/>
+              <text x="910" y="348" fill="#22d3ee" font-size="12" font-weight="700">DevTools (libdevtuls)</text>
+              <text x="910" y="364" fill="#93a3bd" font-size="10">SandboxSession · JsRepl</text>
+              <text x="910" y="379" fill="#64748b" font-size="10">IPC · Audit · Trace · Perf</text>
+
+              <!-- Layer 4: External Processes & OS -->
+              <rect x="16" y="426" width="1088" height="70" rx="10" fill="rgba(148,163,184,0.06)" stroke="#32405e" stroke-width="1.5"/>
+              <text x="30" y="445" fill="#93a3bd" font-size="11" font-weight="700" letter-spacing="0.8">LAYER 4 — EXTERNAL PROCESSES, PROTOCOLS &amp; PERSISTENCE</text>
+              <text x="38" y="472" fill="#e6edf7" font-size="11.5">lldb-dap / codelldb / dlv</text>
+              <text x="252" y="472" fill="#e6edf7" font-size="11.5">rust-analyzer / ts-ls / gopls</text>
+              <text x="476" y="472" fill="#e6edf7" font-size="11.5">$SHELL / Cargo / RunCmds</text>
+              <text x="692" y="472" fill="#e6edf7" font-size="11.5">*.wasm + Tool Subprocs</text>
+              <text x="904" y="472" fill="#e6edf7" font-size="11.5">Target GPUI App (IPC)</text>
+
+              <!-- Connecting arrows -->
+              <line x1="190" y1="122" x2="190" y2="190" stroke="#60a5fa" stroke-width="1.6" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+              <line x1="620" y1="122" x2="620" y2="190" stroke="#60a5fa" stroke-width="1.6" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+              <line x1="130" y1="260" x2="130" y2="326" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+              <line x1="340" y1="260" x2="340" y2="326" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+              <line x1="560" y1="260" x2="560" y2="326" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+              <line x1="780" y1="260" x2="780" y2="326" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+              <line x1="990" y1="260" x2="990" y2="326" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+              <line x1="130" y1="392" x2="130" y2="452" stroke="#fbbf24" stroke-width="1.3" marker-end="url(#arrow-amber)"/>
+              <line x1="340" y1="392" x2="340" y2="452" stroke="#fbbf24" stroke-width="1.3" marker-end="url(#arrow-amber)"/>
+              <line x1="560" y1="392" x2="560" y2="452" stroke="#fbbf24" stroke-width="1.3" marker-end="url(#arrow-amber)"/>
+              <line x1="780" y1="392" x2="780" y2="452" stroke="#fbbf24" stroke-width="1.3" marker-end="url(#arrow-amber)"/>
+              <line x1="990" y1="392" x2="990" y2="452" stroke="#fbbf24" stroke-width="1.3" marker-end="url(#arrow-amber)"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="diagram-card">
+          <div class="diagram-header">
+            <div class="diagram-title"><span class="pill purple">Mermaid</span> Workspace Crate Dependency Graph</div>
+            <div class="diagram-actions"><button class="btn fs-btn" type="button">Expand</button></div>
+          </div>
+          <div class="diagram-body">
+            <div class="mermaid">
+flowchart LR
+  STUDIO["tul-studio (bin + lib)"]
+  CORE["tul-core (LayoutConfig / Tree Engine)"]
+  GPUI["tul-gpui (WorkspaceModel / WorkspaceView / Theme)"]
+  UI["tul-ui (Toolbar / Badges / StatusBar / sync_kit_theme)"]
+  DAP["tul-dap (DapClient / DebugSession / CargoTargets)"]
+  PABI["tul-plugin-abi (UiNode / UiEvent / Contributions)"]
+  PHOST["tul-plugin-host (PluginManager / wasmi / ToolProcessManager)"]
+  DEVTULS["libdevtuls (SandboxSession / Agent IPC / JsRepl / Audit / Perf / Trace)"]
+  KIT["gpui-kit (GPUI + EditorState + InputState + TreeState + tree-sitter)"]
+
+  STUDIO --> CORE
+  STUDIO --> GPUI
+  STUDIO --> UI
+  STUDIO --> DAP
+  STUDIO --> PABI
+  STUDIO --> PHOST
+  STUDIO --> DEVTULS
+  STUDIO --> KIT
+  GPUI --> CORE
+  GPUI --> KIT
+  UI --> GPUI
+  UI --> KIT
+  PHOST --> PABI
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 2: BOOTSTRAP -->
+      <section id="bootstrap">
+        <h2>2. Startup &amp; Bootstrap Sequence</h2>
+        <p>
+          Bootstrapping happens in <code>crates/tul-studio/src/main.rs</code> (520 LOC). Before opening the 1440&times;900 window,
+          <code>main.rs</code> initializes GPUI, snapshots base keybindings into the <code>BaseKeybindings</code> global,
+          constructs <code>StudioState</code> (which loads settings, project state, plugins, run configs, and starts the adaptive polling loop),
+          registers 14 built-in + dynamic plugin panel components on <code>WorkspaceModel</code>, and exposes 7 state slices + 12 remote commands to the DevTools agent.
+        </p>
+
+        <div class="diagram-card">
+          <div class="diagram-header">
+            <div class="diagram-title"><span class="pill blue">Sequence</span> Application Bootstrap &amp; Initialization Flow</div>
+            <div class="diagram-actions"><button class="btn fs-btn" type="button">Expand</button></div>
+          </div>
+          <div class="diagram-body">
+            <div class="mermaid">
+sequenceDiagram
+  autonumber
+  participant Main as main.rs
+  participant App as GPUI App (cx)
+  participant State as Entity&lt;StudioState&gt;
+  participant Sub as Subsystems (LSP/Plugins/RunCfg)
+  participant WS as Entity&lt;WorkspaceModel&gt;
+  participant Root as StudioRootView
+
+  Main->>Main: parse_cli_args (--target, --suite, --launch, --debug)
+  Main->>App: gpui_kit::application().with_assets(AllAssets).run()
+  Main->>App: gpui_kit::init(cx) & agent::attach_if_env(cx)
+  Main->>App: register_keybindings (tul_gpui + terminal)
+  Main->>App: commands::snapshot_base_keybindings(cx) -> Global BaseKeybindings
+  Main->>State: cx.new(StudioState::new)
+  activate State
+  State->>Sub: detect_default_project_root() + load .tulstudio/workspace.json
+  State->>Sub: LspManager::new(root) + StudioSettings::load()
+  State->>Sub: PluginManager::load_dir(plugins) -> register plugin LSPs
+  State->>Sub: RunConfigStore::load_or_default() + merge_discovered_go_configs()
+  State->>State: restore breakpoints + spawn adaptive poll loop (60ms/400ms)
+  State->>Sub: refresh_debug_targets() (async cargo discovery)
+  deactivate State
+  Main->>App: sync_kit_theme() + apply_studio_keybindings_and_menus()
+  Main->>State: apply CLI flags (--target / --suite / --debug / --launch)
+  Main->>App: bind_studio_menu_handlers(studio, cx) + cx.on_app_quit(...)
+  Main->>WS: cx.new(WorkspaceModel) + store WeakEntity in StudioState
+  Main->>WS: register 14 built-in panels + "plugin:{pid}:{panel_id}"
+  Main->>WS: load studio_default_layout() + mount plugin panels in inspector stack
+  Main->>State: restore_pending_project_files(cx)
+  Main->>App: agent::register_state (7 slices) & register_command (12 cmds)
+  Main->>Root: cx.open_window(1440x900) -> StudioRootView::new(workspace, studio)
+  Root->>State: cx.observe(&studio, |_, _, cx| cx.notify())
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 3: GLOBAL & SHARED STATE -->
+      <section id="global-state">
+        <h2>3. Global &amp; Shared State Architecture (<code>StudioState</code>)</h2>
+        <div class="callout">
+          <strong>Key Architectural Discovery:</strong> <code>StudioState</code> does <strong>not</strong> implement GPUI's
+          <code>EventEmitter</code> trait and emits no typed event enum. Instead, all 16 UI views subscribe via
+          <code>cx.observe(&amp;studio, |_, _, cx| cx.notify())</code> and coordinate cross-panel changes using
+          <strong>13 monotonic <code>u64</code> revision/sequence counters</strong> polled during <code>render()</code>.
+          The only GPUI <code>Global</code> in the entire crate is <code>BaseKeybindings(Vec&lt;KeyBinding&gt;)</code> in <code>commands.rs</code>.
+        </div>
+
+        <div class="diagram-card">
+          <div class="diagram-header">
+            <div class="diagram-title"><span class="pill green">State Map</span> StudioState Field Domains, Shared Locks &amp; Persistence</div>
+            <div class="diagram-actions"><button class="btn fs-btn" type="button">Expand</button></div>
+          </div>
+          <div class="diagram-body">
+            <div class="mermaid">
+flowchart TB
+  subgraph GLOBAL["GPUI Global (commands.rs)"]
+    BK["BaseKeybindings(Vec&lt;KeyBinding&gt;)"]
+  end
+
+  subgraph STATE["Entity&lt;StudioState&gt; (studio/state/mod.rs — Single Source of Truth)"]
+    direction TB
+    D1["1. Sandbox & Target\nsession: Option&lt;Arc&lt;SandboxSession&gt;&gt;\nselected_preset, custom_program/args/cwd\nviewport_w/h, status_text, last_error\nis_busy, is_running_script, agent_mode"]
+    D2["2. DevTools & Preview\nwindows, active_window_index, snapshot\nselected_element/locator/history($0..$4)\nhovered_element, paint_flashing, event_monitor\nfocus_info, registered_states, latest_screenshot\nhovered/selected_preview_overlay"]
+    D3["3. Script, Suite & Trace\nscript_mode(TS|JSON), ts_source, script\nsuite_dir, suite_scripts, active_suite_index\nsuite_results, run_trace, selected_trace_step\ntrace_screenshots: HashMap&lt;usize, RenderImage&gt;"]
+    D4["4. Console & JS REPL\nlogs: Vec&lt;LogEntry&gt;, console_filter/search\nrepl: Option&lt;Arc&lt;JsReplSession&gt;&gt;\nrepl_busy, repl_history"]
+    D5["5. Perf Profiler\nperf_samples (cap 240), perf_report\nis_profiling, is_benchmarking\nperf_stop_flag: Option&lt;Arc&lt;AtomicBool&gt;&gt;"]
+    D6["6. Project, Workspace & LSP\nworkspace: Option&lt;WeakEntity&lt;WorkspaceModel&gt;&gt;\nproject_root, active_file_path, pending_navigation\nlsp_manager: Arc&lt;LspManager&gt;\nlsp_rust/ts/go_status, lsp_diagnostics"]
+    D7["7. Debugger (DAP)\ndebug_session: Option&lt;Arc&lt;DebugSession&gt;&gt;\ndebug_status, debug_sub_tab, debug_targets\nlast_debug_launch, debug_threads/frames/scopes\ndebug_watches, debug_console (cap 2000)\ndebug_breakpoints, temp_run_to_cursor"]
+    D8["8. Settings, Palette, Plugins, Term, RunCfg\nsettings: StudioSettings, active_plugin_theme\ncommand_palette_open, pending_editor_command\nplugin_manager: Arc&lt;Mutex&lt;PluginManager&gt;&gt;\nterminal_manager: Arc&lt;Mutex&lt;TerminalManager&gt;&gt;\nrun_configs: RunConfigStore"]
+  end
+
+  subgraph DISK["Atomic Disk Persistence (.tmp + rename)"]
+    F1["~/.config/tul-studio/settings.json"]
+    F2["&lt;root&gt;/.tulstudio/workspace.json"]
+    F3["&lt;root&gt;/.tulstudio/run-configs.json"]
+    F4["&lt;root&gt;/.tulstudio/plugins/&lt;id&gt;/kv.json"]
+  end
+
+  D8 <--> F1
+  D6 <--> F2
+  D7 <--> F2
+  D8 <--> F3
+  D8 <--> F4
+  BK -.->|"reset & rebind"| D8
+            </div>
+          </div>
+        </div>
+
+        <h3>Monotonic Revision &amp; Sequence Counters (Cross-Panel Sync Protocol)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Counter / Signal Field</th>
+                <th>Incremented By</th>
+                <th>Consumed / Polled By (in <code>render()</code>)</th>
+                <th>Effect on Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>settings_revision</code></td><td><code>update_settings</code>, <code>apply_theme</code>, keybinding mutations</td><td><code>FileEditorPanel</code>, <code>ScriptEditorPanel</code></td><td>Re-syncs font size, tab size, soft wrap, folding, completions onto <code>EditorState</code></td></tr>
+              <tr><td><code>editor_command_seq</code> + <code>pending_editor_command</code></td><td><code>dispatch_editor_command</code> (menus, palette, shortcuts)</td><td><code>FileEditorPanel</code>, <code>ScriptEditorPanel</code> (when <code>is_target_editor()</code>)</td><td>Executes <code>TriggerCompletions</code>, <code>FoldAll</code>, <code>UnfoldAll</code>, <code>OpenFind</code>, <code>OpenReplace</code></td></tr>
+              <tr><td><code>lsp_diagnostics_rev</code></td><td><code>poll_lsp_notifications</code> (60ms/400ms poll)</td><td><code>FileEditorPanel</code>, <code>ScriptEditorPanel</code></td><td>Pushes <code>lsp_diagnostics[path]</code> into <code>EditorState::diagnostics_mut()</code></td></tr>
+              <tr><td><code>debug_breakpoints_rev</code></td><td><code>toggle/set/remove/mute_breakpoint</code>, <code>BreakpointVerified</code></td><td><code>FileEditorPanel</code></td><td>Calls <code>editor_state.notify()</code> so <code>DebugLineDecorations</code> repaints gutter dots</td></tr>
+              <tr><td><code>next_nav_seq</code> (in <code>pending_navigation</code>)</td><td><code>open_file_in_workspace</code>, LSP go-to-def, DAP frame select</td><td><code>FileEditorPanel</code></td><td>Unfolds target line, moves cursor to <code>(line, col)</code>, focuses editor</td></tr>
+              <tr><td><code>save_request_seq</code></td><td><code>request_save_active_file</code> (Cmd+S)</td><td><code>FileEditorPanel</code> (when <code>active_file_path == self.path</code>)</td><td>Atomic write via <code>.tul-tmp.&lt;pid&gt;</code> + <code>fs::rename</code> + <code>lsp.did_save()</code></td></tr>
+              <tr><td><code>script_revision</code></td><td><code>append_step</code>, <code>remove_step</code>, <code>apply_script_json</code>, presets</td><td><code>ScriptEditorPanel</code>, <code>CodegenPanel</code></td><td>Re-serializes JSON editor and regenerates Rust Playwright test code</td></tr>
+              <tr><td><code>ts_revision</code></td><td><code>set_ts_source</code>, <code>sync_steps_to_ts</code>, <code>select_suite_script</code></td><td><code>ScriptEditorPanel</code></td><td>Updates TS/JS editor text, language grammar, and calls <code>lsp.did_change()</code></td></tr>
+              <tr><td><code>project_tree_revision</code></td><td><code>set_project_root</code></td><td><code>ProjectFilesPanel</code></td><td>Invalidates <code>last_sig</code> and spawns background directory walk</td></tr>
+              <tr><td><code>program_revision</code></td><td><code>set_target_binary_path</code>, <code>reset_target_to_self</code></td><td><code>LauncherPanel</code></td><td>Syncs <code>program_input</code> text with updated binary path</td></tr>
+              <tr><td><code>command_palette_seq</code></td><td><code>open_command_palette</code> / <code>toggle_command_palette</code></td><td><code>CommandPaletteView</code></td><td>Clears query, focuses input, triggers background file scan (every 3rd open or root change)</td></tr>
+              <tr><td><code>settings_category_seq</code> + <code>settings_requested_category</code></td><td><code>open_run_configurations</code> (<code>"debugger"</code>)</td><td><code>SettingsPanel</code></td><td>Switches <code>active_category</code> to requested tab</td></tr>
+              <tr><td><code>plugin_ui_revision</code></td><td><code>reload_plugins</code></td><td><code>StudioRootView</code>, <code>SettingsPanel</code></td><td>Refreshes plugin count, manifest list, and theme contributions</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SECTION 4: STATE OPERATIONS -->
+      <section id="state-ops">
+        <h2>4. State Mutation Flows &amp; Operations (<code>studio/state/*.rs</code>)</h2>
+        <p>
+          All state mutations live in six modules under <code>crates/tul-studio/src/studio/state/</code>.
+          Long-running I/O (Cargo builds, DAP RPCs, DevTools IPC, Playwright script runs, live perf sampling)
+          runs on GPUI's <code>cx.background_executor().spawn(...)</code> and streams progress back via
+          <code>async_channel::unbounded</code> or finishes via <code>weak.update(cx, |this, cx| { ...; cx.notify(); })</code>.
+        </p>
+
+        <div class="callout amber">
+          <strong>macOS AppKit Re-entrancy Guard:</strong> <code>StudioState::schedule_settings_sync</code> intentionally defers
+          <code>cx.set_menus()</code> and <code>apply_studio_keybindings_and_menus()</code> onto <code>cx.spawn</code> so synchronous
+          entity updates never re-entrantly borrow <code>App</code> during AppKit <code>validateMenuItem:</code> callbacks.
+        </div>
+
+        <div class="diagram-card">
+          <div class="diagram-header">
+            <div class="diagram-title"><span class="pill green">Mutation Graph</span> State Operation Modules &amp; Async Boundaries</div>
+            <div class="diagram-actions"><button class="btn fs-btn" type="button">Expand</button></div>
+          </div>
+          <div class="diagram-body">
+            <div class="mermaid">
+flowchart LR
+  UI["UI Panels / Menus / Topbar"] -->|"studio.update(cx, ...)"| MOD
+
+  subgraph OPS["StudioState impl modules (UI Thread Entrypoints)"]
+    MOD["state/mod.rs (1595L)\nlaunch/stop/restart · settings\nthemes · plugins · terminals\nrun_configs · poll_session_events"]
+    DBG["state/debug_ops.rs (1810L)\nstart_debug · launch_with_debugger\nstart_go_debug_session · breakpoints\nstep/resume/pause · scopes/watches"]
+    DEV["state/devtools_ops.rs (448L)\nselect/hover highlight · box-model\nfocus/states · preview click\nJS REPL eval &amp; completion"]
+    RUN["state/runner_ops.rs (442L)\nTS/JSON scripts · suite folder\nrun_active_script · run_suite_all\ntrace screenshot decode"]
+    PRJ["state/project_ops.rs (375L)\nset_project_root · open_file\nopen_or_activate_panel\npoll_lsp_notifications"]
+    PRF["state/perf_ops.rs (263L)\nstart/stop_live_profiling\nrun_perf_benchmark\nexport_perf_report_dialog"]
+  end
+
+  MOD --> BG["cx.background_executor().spawn()"]
+  DBG --> BG
+  DEV --> BG
+  RUN -->|"async_channel::unbounded"| BG
+  PRF -->|"async_channel::unbounded"| BG
+  PRJ -->|"WorkspaceModel.update()"| WS["WorkspaceModel Tabs/Stacks"]
+
+  BG -->|"weak.update(cx) + cx.notify()"| NOTIFY["All 16 Observing Views Re-render"]
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 5: SUBSYSTEMS -->
+      <section id="sub-debugger">
+        <h2>5.1 Subsystem: Debugger (<code>tul-dap</code> + <code>debug_ops.rs</code> + <code>DebuggerPanel</code>)</h2>
+        <p>
+          <code>studio/debugger/mod.rs</code> is a 1-line re-export of <code>tul_dap::*</code>.
+          <code>DapClient</code> supports two transports: <strong>Stdio JSON-RPC</strong> (default for <code>lldb-dap</code>/<code>codelldb</code>)
+          and <strong>TCP Reverse-Connect</strong> (for Go's Delve <code>dlv --client-addr 127.0.0.1:&lt;port&gt;</code>, where Delve blocks the <code>launch</code>
+          response until <code>configurationDone</code>). In <code>launch_with_debugger</code>, TulStudio binds a <code>SandboxListener</code> for DevTools IPC
+          and injects its env vars into the debuggee so DAP debugging and live GPUI inspection work simultaneously.
+        </p>
+
+        <div class="diagram-card">
+          <div class="diagram-header">
+            <div class="diagram-title"><span class="pill rose">Sequence</span> DAP Launch, Dual-Attach &amp; Breakpoint Stop Flow</div>
+            <div class="diagram-actions"><button class="btn fs-btn" type="button">Expand</button></div>
+          </div>
+          <div class="diagram-body">
+            <div class="mermaid">
+sequenceDiagram
+  autonumber
+  participant UI as DebuggerPanel / Topbar
+  participant Ops as StudioState (debug_ops.rs)
+  participant BG as Background Executor
+  participant Sess as DebugSession (tul-dap)
+  participant DAP as DapClient (4 OS Threads)
+  participant Adapter as lldb-dap / dlv
+
+  UI->>Ops: debug_active_context() / launch_with_debugger()
+  Ops->>BG: build_cargo_target() + SandboxListener::bind()
+  BG->>Sess: DebugSession::launch / launch_with_adapter()
+  Sess->>DAP: spawn_with_args (Stdio) or spawn_tcp_client_addr (dlv TCP)
+  Note over DAP: Spawns dap-writer, dap-reader, dap-stderr, dap-event-router
+  DAP->>Adapter: initialize → launch (bg thread for dlv) → wait initialized
+  DAP->>Adapter: setBreakpoints (per file) → configurationDone
+  BG-->>Ops: weak.update(): store Arc&lt;DebugSession&gt;, status=Running
+  BG->>BG: Stage 2: sandbox_listener.accept(300s) + capture_frame()
+
+  Adapter-->>DAP: Event: stopped (threadId, reason)
+  DAP-->>Sess: event_tx → DebugEvent::Stopped
+  Ops->>Sess: poll_debug_events() [60ms timer] drains Stopped
+  Ops->>BG: refresh_stopped_state(): threads() + stack_trace() + scopes() + eval watches
+  BG-->>Ops: update debug_threads/frames/scopes/watches
+  Ops->>Ops: open_file_in_workspace(frame.source, line, col) + cx.notify()
+  Note over UI: DebuggerPanel updates tree · FileEditorPanel highlights active line
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="sub-lsp">
+        <h2>5.2 Subsystem: LSP &amp; Code Intelligence (<code>studio/lsp/*</code>)</h2>
+        <p>
+          <code>LspManager</code> (held as <code>Arc&lt;LspManager&gt;</code> on <code>StudioState</code>) manages three independent
+          <code>Mutex&lt;ServerSlot&gt;</code> instances (<code>Rust</code>, <code>TypeScript</code>, <code>Go</code>) with lazy startup,
+          <code>root_epoch: AtomicU64</code> invalidation on workspace switch, full-document sync replay on late startup,
+          and a 3-tier fuzzy completion merger.
+        </p>
+
+        <div class="diagram-card">
+          <div class="diagram-header">
+            <div class="diagram-title"><span class="pill blue">Flow</span> LSP Lifecycle, 3-Tier Completion Merger &amp; Diagnostics Sync</div>
+            <div class="diagram-actions"><button class="btn fs-btn" type="button">Expand</button></div>
+          </div>
+          <div class="diagram-body">
+            <div class="mermaid">
+flowchart TB
+  subgraph ED["Editors (UI Thread)"]
+    FE["FileEditorPanel / ScriptEditorPanel"]
+    PROV["Rc&lt;StudioLspProvider&gt;\n(Completion / Hover / Definition)"]
+  end
+
+  subgraph MGR["Arc&lt;LspManager&gt; (studio/lsp/manager.rs)"]
+    SLOTS["3 ServerSlots: Rust | TypeScript | Go\n+ plugin_lsp_specs + docs + root_epoch"]
+    MERGE["completions::build_merged_completions()\nTier 1: LSP (+10,000)\nTier 2: local_language_completions (+1,000)\nTier 3: buffer words ±128KiB (+0)\n-> fuzzy_score() -> Top 60"]
+    NOTIF["async_channel: notif_tx / notif_rx\n(Diagnostics | StatusChanged)"]
+  end
+
+  subgraph CLIENT["LspClient (3 OS Threads per Server)"]
+    W["lsp-writer: mpsc -> Content-Length stdin"]
+    R["lsp-reader: stdout -> pending SyncSender\nauto-replies server requests\npushes publishDiagnostics -> notif_tx"]
+    E["lsp-stderr: tails last 4 KiB"]
+  end
+
+  FE -->|"did_open / did_change / did_save / did_close"| SLOTS
+  FE --> PROV
+  PROV -->|"snapshot Rope + bg executor"| SLOTS
+  SLOTS -->|"ensure_started -> lsp-start thread"| W
+  W <-->|"JSON-RPC 2.0"| EXT["rust-analyzer / ts-ls / vtsls / deno / gopls"]
+  EXT --> R
+  R --> NOTIF
+  SLOTS --> MERGE -->|"Task&lt;CompletionResponse&gt;"| PROV
+  NOTIF -->|"poll_lsp_notifications (60/400ms)"| ST["StudioState.lsp_diagnostics\n+ lsp_diagnostics_rev++"]
+  ST -->|"cx.notify()"| FE
+  ST -->|"error dot badges"| PF["ProjectFilesPanel"]
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="sub-terminal">
+        <h2>5.3 Subsystem: Custom PTY &amp; VT100 Terminal (<code>terminal.rs</code> + <code>panels/terminal.rs</code>)</h2>
+        <div class="callout green">
+          <strong>In-House Emulator:</strong> TulStudio does <em>not</em> use <code>portable-pty</code> or <code>alacritty_terminal</code>.
+          <code>crates/tul-studio/src/studio/terminal.rs</code> (1,613 LOC) implements a complete Unix PTY manager
+          (<code>libc::openpty</code>, <code>setsid</code>, <code>TIOCSCTTY</code>, <code>TIOCSWINSZ</code>) and VT100/ANSI/SGR/OSC/DEC
+          parser with main &amp; alternate <code>ScreenBuffer</code>s and 2,000-line scrollback.
+        </div>
+
+        <div class="diagram-card">
+          <div class="diagram-header">
+            <div class="diagram-title"><span class="pill green">Flow</span> PTY I/O, Grid Mutation, 60ms Polling &amp; Dynamic Resize</div>
+            <div class="diagram-actions"><button class="btn fs-btn" type="button">Expand</button></div>
+          </div>
+          <div class="diagram-body">
+            <div class="mermaid">
+flowchart LR
+  subgraph UI["TerminalPanel (UI Thread)"]
+    KEYS["capture_key_down + TerminalTab/Backtab\nkeystroke_to_pty_bytes / Cmd+V"]
+    MOUSE["on_mouse_down/up/scroll\nSGR / X10 encode_mouse_event"]
+    CANVAS["Overlay canvas prepaint\nmeasures Bounds -> (cols, rows)"]
+    POLL["60ms cx.spawn timer\nguard.poll_dirty() -> cx.notify()"]
+    REND["render(): active.snapshot()\nPUA Powerline cell alignment + cursor"]
+  end
+
+  subgraph MGR["Arc&lt;Mutex&lt;TerminalManager&gt;&gt;"]
+    PTY["PtySession\nmaster_fd · child · exit_code\ngrid: Arc&lt;Mutex&lt;TerminalGrid&gt;&gt;\ndirty: Arc&lt;AtomicBool&gt;"]
+  end
+
+  subgraph BG["OS Thread: tul-pty-read-&lt;id&gt;"]
+    READ["Blocking File::read(reader_fd, 4096)\ngrid.lock().feed(bytes)\ndirty.store(true, Release)"]
+  end
+
+  KEYS -->|"libc::write(master_fd)"| PTY
+  MOUSE -->|"libc::write(master_fd)"| PTY
+  CANVAS -->|"resize_session + ioctl(TIOCSWINSZ)"| PTY
+  PTY <-->|"Unix PTY"| SHELL["$SHELL -l / RunConfig Shell Command"]
+  SHELL --> READ --> PTY
+  POLL -->|"try_wait() + take_dirty()"| PTY
+  POLL --> REND
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="sub-plugins">
+        <h2>5.4 Subsystem: WASM Plugin Host (<code>tul-plugin-host</code> + <code>PluginPanelView</code>)</h2>
+        <p>
+          Plugins run inside a sandboxed <code>wasmi</code> interpreter with fuel metering (<code>DEFAULT_CALL_FUEL = 50,000,000</code>)
+          and a 64 MiB memory ceiling. Plugins can contribute <strong>Panels</strong> (declarative <code>UiNode</code> JSON trees),
+          <strong>Themes</strong> (<code>ThemeContribution</code>), <strong>LSP Servers</strong> (e.g. <code>gopls</code>),
+          <strong>DAP Adapters</strong> (e.g. <code>dlv</code>), <strong>Languages</strong>, and <strong>Menus</strong>, and can spawn
+          allowlisted external tools via <code>ToolProcessManager</code> (2 OS threads per tool process).
+        </p>
+
+        <div class="diagram-card">
+          <div class="diagram-header">
+            <div class="diagram-title"><span class="pill purple">Sequence</span> WASM Plugin Render, Event Dispatch, Tick &amp; Host Side Effects</div>
+            <div class="diagram-actions"><button class="btn fs-btn" type="button">Expand</button></div>
+          </div>
+          <div class="diagram-body">
+            <div class="mermaid">
+sequenceDiagram
+  autonumber
+  participant PPV as PluginPanelView (UI Thread)
+  participant ST as Entity&lt;StudioState&gt;
+  participant PM as Mutex&lt;PluginManager&gt;
+  participant WASM as WasmPluginInstance (wasmi)
+  participant Tool as ToolProcessManager (2 OS threads/proc)
+
+  loop Every 150ms (cx.spawn timer)
+    PPV->>PM: lock() -> inst.poll_tick()
+    PM->>WASM: plugin_on_tick() (fuel-metered)
+    WASM->>Tool: host_tool_poll_read(handle)
+    Tool-->>WASM: buffered stdout/stderr bytes
+    WASM-->>PPV: rc > 0 (dirty) -> cx.notify()
+  end
+
+  Note over PPV: User clicks UiNode::Button or submits UiNode::TextInput
+  PPV->>ST: read project_root, active_file_path
+  PPV->>PM: lock() -> set_active_context() + dispatch_event(UiEvent JSON)
+  PM->>WASM: plugin_on_event(ptr, len)
+  WASM->>PM: host_kv_set() -> atomic write .tulstudio/plugins/&lt;id&gt;/kv.json
+  WASM->>PM: host_clipboard_write() / host_toast()
+  PPV->>PM: take_clipboard() + drain_toasts() -> drop lock
+  PPV->>ST: flush_host_side_effects(): cx.write_to_clipboard + status_text + cx.notify()
+
+  Note over PPV: Render Pass
+  PPV->>PM: lock() -> render_panel(panel_id) -> UiNode JSON (<= MAX_UI_NODES)
+  PPV->>PPV: render_ui_node() -> GPUI divs + persistent InputState map
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 6: LAYOUT, ROOT VIEW, COMMANDS & MENUS -->
+      <section id="layout-commands">
+        <h2>6. Root View, Docking Layout, Commands &amp; Menus</h2>
+        <p>
+          <code>StudioRootView</code> (<code>root.rs</code>) wraps <code>WorkspaceView</code> with a 34px IDE Topbar, a global Status Bar,
+          a Run Configuration popover, and the <code>CommandPaletteView</code> overlay. Docking geometry is defined declaratively in
+          <code>layout.rs</code> using <code>tul_core::LayoutConfig</code>. Keybindings and native menus are synchronized from
+          the 61-entry <code>COMMANDS</code> registry in <code>commands.rs</code> + user overrides in <code>StudioSettings.keybindings</code>.
+        </p>
+
+        <div class="diagram-card">
+          <div class="diagram-header">
+            <div class="diagram-title"><span class="pill cyan">Layout &amp; Actions</span> Default 3-Column Docking Tree &amp; Command Dispatch</div>
+            <div class="diagram-actions"><button class="btn fs-btn" type="button">Expand</button></div>
+          </div>
+          <div class="diagram-body">
+            <div class="mermaid">
+flowchart TB
+  subgraph ROOT["StudioRootView (root.rs)"]
+    TOP["Topbar (34px): Project Pill · Palette Search · RunConfig Popover · Run · Debug · Stop · Settings"]
+    subgraph WS["WorkspaceView (tul_core 3-Column Row)"]
+      LEFT["Left Stack (260px, TabPosition::Left)\n• project_files (non-closeable)\n• launcher (non-closeable)"]
+      subgraph CENTER["Center Column (Weight 68)"]
+        CTOP["Center-Top Stack (Weight 66)\n• file_editor tabs\n• settings · preview · script_editor · codegen"]
+        CBOT["Center-Bottom Stack (Weight 34, TabPosition::Bottom)\n• terminal (default)\n• console · debugger · trace · perf"]
+      end
+      RIGHT["Right Stack (Weight 32, min 280px, TabPosition::Right)\n• inspector\n• state_inspector\n• dynamic plugin:{pid}:{panel_id} panels"]
+    end
+    STAT["Global Status Bar: status_text | LSP(rust/ts/go) | active_file | Plugins: N | Theme"]
+    OVL["Overlays: RunConfig Popover + CommandPaletteView (>, @, fuzzy)"]
+  end
+
+  CMD["COMMANDS[61] + settings.keybindings\n+ BaseKeybindings Global"] -->|"apply_studio_keybindings_and_menus()"| MENU["8 Native Menus + cx.bind_keys"]
+  MENU -->|"cx.on_action (bind_studio_menu_handlers)"| STATE["StudioState methods"]
+  OVL -->|"window.dispatch_action()"| MENU
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 7: PANEL CALL GRAPH & COMPLETE MATRIX -->
+      <section id="panel-graph">
+        <h2>7. Complete Panel Call Graph &amp; 16-Panel State Matrix</h2>
+        <p>
+          Every panel reads and mutates through <code>Entity&lt;StudioState&gt;</code>, while certain panels also hold direct
+          <code>Arc</code> references to subsystems (<code>LspManager</code>, <code>TerminalManager</code>) or mutate
+          <code>WorkspaceModel</code> via <code>ComponentContext</code>.
+        </p>
+
+        <div class="diagram-card">
+          <div class="diagram-header">
+            <div class="diagram-title"><span class="pill purple">Call Graph</span> Cross-Panel Data &amp; Control Flow Web</div>
+            <div class="diagram-actions"><button class="btn fs-btn" type="button">Expand</button></div>
+          </div>
+          <div class="diagram-body">
+            <div class="mermaid">
+flowchart LR
+  PF["ProjectFilesPanel"] -->|"open_file_in_workspace"| FE["FileEditorPanel"]
+  FE <-->|"did_open/change/save/close\n+ intelligence"| LSP["LspManager"]
+  LSP -->|"lsp_diagnostics"| FE
+  LSP -->|"error badges"| PF
+  FE -->|"toggle_breakpoint"| DBG["DebuggerPanel / debug_ops"]
+  DBG -->|"active_debug_location\n+ open_file_in_workspace"| FE
+
+  LN["LauncherPanel"] -->|"launch / stop / resize\nagent_mode / open panels"| PRV["PreviewPanel"]
+  PRV <-->|"hover / select overlays\n+ click-through"| INS["InspectorPanel"]
+  INS -->|"append_step / run_single_step"| SCR["ScriptEditorPanel"]
+  INS -->|"selected_history ($0..$4)"| CON["ConsolePanel"]
+  SCR -->|"script_revision"| COD["CodegenPanel"]
+  SCR -->|"run_active_script / suite"| TRC["TracePanel"]
+  TRC -->|"selected_trace_step\n(screenshot override)"| PRV
+  STIN["StateInspectorPanel"] <-->|"focus_info / states IPC"| LN
+  PRF["PerfPanel"] <-->|"live samples / benchmark"| LN
+
+  SET["SettingsPanel"] -->|"settings / themes / keybindings\nrun_configs / reload_plugins"| ALL["StudioState (All Panels)"]
+  PAL["CommandPaletteView"] -->|"dispatch_action / open_file"| ALL
+  TRM["TerminalPanel"] <-->|"spawn_shell / run_configuration"| SET
+  PLG["PluginPanelView"] <-->|"UiNode / UiEvent / toasts"| ALL
+            </div>
+          </div>
+        </div>
+
+        <div class="filter-bar" id="panel-category-filters">
+          <button class="chip active" data-cat="all" type="button">All (16)</button>
+          <button class="chip" data-cat="ide" type="button">IDE &amp; Code (6)</button>
+          <button class="chip" data-cat="devtools" type="button">DevTools &amp; Testing (8)</button>
+          <button class="chip" data-cat="chrome" type="button">Settings &amp; Overlay (2)</button>
+        </div>
+
+        <div class="card-grid" id="panel-cards">
+          <!-- 1. FileEditorPanel -->
+          <div class="card searchable" data-cat="ide">
+            <div class="card-head">
+              <span class="card-title">FileEditorPanel</span>
+              <span><span class="pill blue">739L</span> <span class="pill amber">Drop</span></span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-k">File</div><div class="kv-v"><code>panels/file_editor.rs</code></div>
+              <div class="kv-k">Inner State</div><div class="kv-v"><code>path</code>, <code>file_name</code>, <code>lang</code>, <code>lsp_kind</code>, <code>editor_state: Entity&lt;EditorState&gt;</code>, <code>saved_content</code>, <code>dirty</code>, <code>soft_wrap</code>, <code>load_error</code>, 6 rev/seq cursors (<code>last_diag_rev</code>, <code>last_nav_seq</code>, <code>last_save_seq</code>, <code>last_bp_rev</code>, <code>synced_settings_rev</code>, <code>last_editor_cmd_seq</code>), <code>DebugLineDecorations</code>.</div>
+              <div class="kv-k">Shared Reads</div><div class="kv-v"><code>settings</code>, <code>lsp_diagnostics</code>, <code>lsp_*_status</code>, <code>pending_navigation</code>, <code>pending_editor_command</code>, <code>save_request_seq</code>, <code>debug_breakpoints</code>, <code>active_debug_location()</code>, <code>ctx.workspace</code>.</div>
+              <div class="kv-k">Mutations</div><div class="kv-v"><code>toggle_breakpoint()</code>; atomic file save + <code>lsp_manager.did_open/change/save/close</code>, <code>retry</code>, <code>install_rust_analyzer</code>; updates tab title via <code>ctx.set_title</code>.</div>
+            </div>
+          </div>
+
+          <!-- 2. ProjectFilesPanel -->
+          <div class="card searchable" data-cat="ide">
+            <div class="card-head">
+              <span class="card-title">ProjectFilesPanel</span>
+              <span><span class="pill blue">558L</span></span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-k">File</div><div class="kv-v"><code>panels/project_files.rs</code></div>
+              <div class="kv-k">Inner State</div><div class="kv-v"><code>filter_input</code>, <code>tree_state: Entity&lt;TreeState&gt;</code>, <code>h_scroll_handle</code>, <code>entries: Rc&lt;RefCell&lt;HashMap&gt;&gt;</code>, <code>filter_text</code>, <code>show_hidden</code>, <code>manual_refresh_gen</code>, <code>scan_epoch</code>, <code>last_sig</code>. Spawns bg tree walk (max depth 12, 3000 entries).</div>
+              <div class="kv-k">Shared Reads</div><div class="kv-v"><code>project_root</code>, <code>project_tree_revision</code>, <code>active_file_path</code>, <code>lsp_diagnostics</code> (error dot badges).</div>
+              <div class="kv-k">Mutations</div><div class="kv-v"><code>open_file_in_workspace(path, None, cx)</code>, <code>open_project_folder_dialog()</code>.</div>
+            </div>
+          </div>
+
+          <!-- 3. DebuggerPanel -->
+          <div class="card searchable" data-cat="ide">
+            <div class="card-head">
+              <span class="card-title">DebuggerPanel</span>
+              <span><span class="pill rose">1,617L</span></span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-k">File</div><div class="kv-v"><code>panels/debugger.rs</code></div>
+              <div class="kv-k">Inner State</div><div class="kv-v"><code>args_input</code>, <code>eval_input</code>, <code>repl_input</code>, <code>bp_cond_input</code> (all <code>Entity&lt;InputState&gt;</code>), <code>clear_repl_pending</code>, recursive <code>VarTreeTarget::{Scope, Watch}</code> renderer.</div>
+              <div class="kv-k">Shared Reads</div><div class="kv-v"><code>debug_status</code>, <code>debug_sub_tab</code>, <code>debug_active_target_label</code>, <code>debug_threads/frames/scopes/watches/console/breakpoints</code>, <code>debug_eval_result</code>, <code>debug_stop_on_entry</code>, <code>debug_breakpoints_muted</code>.</div>
+              <div class="kv-k">Mutations</div><div class="kv-v"><code>debug_active_context</code>, <code>debug_resume/pause/stop/restart</code>, <code>step_over/into/out</code>, <code>select_thread/frame</code>, <code>toggle_expand_variable/watch</code>, <code>add/remove_watch</code>, <code>evaluate_expression</code>, breakpoint CRUD.</div>
+            </div>
+          </div>
+
+          <!-- 4. TerminalPanel -->
+          <div class="card searchable" data-cat="ide">
+            <div class="card-head">
+              <span class="card-title">TerminalPanel</span>
+              <span><span class="pill green">997L</span> <span class="pill amber">Drop</span></span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-k">File</div><div class="kv-v"><code>panels/terminal.rs</code></div>
+              <div class="kv-k">Inner State</div><div class="kv-v"><code>terminal_manager: Arc&lt;Mutex&lt;TerminalManager&gt;&gt;</code>, <code>session_id</code>, <code>focus_handle</code>, <code>installed_fonts</code>, <code>viewport_bounds</code>, <code>last_grid_size</code>, <code>show_configs</code>, <code>last_error</code>. Spawns 60ms poll loop.</div>
+              <div class="kv-k">Shared Reads</div><div class="kv-v"><code>settings</code> (terminal font/size), <code>run_configs</code>, <code>terminal_manager</code> (via lock + <code>active.snapshot()</code>).</div>
+              <div class="kv-k">Mutations</div><div class="kv-v">Direct PTY <code>libc::write</code> &amp; <code>ioctl(TIOCSWINSZ)</code>, <code>spawn_terminal_shell</code>, <code>run_configuration</code>, <code>Drop</code> closes <code>session_id</code>.</div>
+            </div>
+          </div>
+
+          <!-- 5. PluginPanelView -->
+          <div class="card searchable" data-cat="ide">
+            <div class="card-head">
+              <span class="card-title">PluginPanelView</span>
+              <span><span class="pill purple">771L</span></span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-k">File</div><div class="kv-v"><code>panels/plugin_panel.rs</code></div>
+              <div class="kv-k">Inner State</div><div class="kv-v"><code>plugin_id</code>, <code>panel_id</code>, <code>inputs: HashMap&lt;String, Entity&lt;InputState&gt;&gt;</code>, <code>mcp_servers</code> (from <code>~/.gemini/config/mcp_config.json</code>), <code>last_error</code>. Spawns 150ms tick loop.</div>
+              <div class="kv-k">Shared Reads</div><div class="kv-v"><code>plugin_manager</code> (locked for <code>render_panel</code>, <code>poll_tick</code>, <code>dispatch_event</code>), <code>project_root</code>, <code>active_file_path</code>.</div>
+              <div class="kv-k">Mutations</div><div class="kv-v">Executes WASM guest events, flushes clipboard via <code>cx.write_to_clipboard</code> and toasts into <code>StudioState.status_text</code>.</div>
+            </div>
+          </div>
+
+          <!-- 6. SettingsPanel -->
+          <div class="card searchable" data-cat="chrome">
+            <div class="card-head">
+              <span class="card-title">SettingsPanel</span>
+              <span><span class="pill amber">2,398L</span></span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-k">File</div><div class="kv-v"><code>panels/settings.rs</code></div>
+              <div class="kv-k">Inner State</div><div class="kv-v"><code>active_category</code>, <code>last_category_seq</code>, <code>scroll_handle</code>, <code>focus_handle</code>, <code>keybinding_search</code>, <code>recording_command_id</code>, <code>editing_command_id</code>, <code>edit_shortcut_input</code>, <code>terminal_font_input</code>, <code>installed_terminal_fonts</code>, 5 RunConfig form inputs.</div>
+              <div class="kv-k">Shared Reads</div><div class="kv-v"><code>settings</code>, <code>lsp_*_status</code>, <code>settings_requested_category</code>, <code>plugin_manager</code> (themes/manifests/errors), <code>active_plugin_theme</code>, <code>run_configs</code>.</div>
+              <div class="kv-k">Mutations</div><div class="kv-v"><code>update_settings</code>, <code>apply_theme</code>, <code>apply_plugin_theme</code>, <code>set/reset_custom_keybinding</code>, <code>upsert/delete/run_config</code>, <code>reload_plugins</code>, <code>open_plugin_panel</code>, <code>lsp.retry/install</code>.</div>
+            </div>
+          </div>
+
+          <!-- 7. PreviewPanel -->
+          <div class="card searchable" data-cat="devtools">
+            <div class="card-head">
+              <span class="card-title">PreviewPanel</span>
+              <span><span class="pill cyan">936L</span> <span class="pill green">Focusable</span></span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-k">File</div><div class="kv-v"><code>panels/preview.rs</code></div>
+              <div class="kv-k">Inner State</div><div class="kv-v"><code>focus_handle</code>, <code>viewport_bounds</code>, <code>artboard_bounds</code> (<code>Rc&lt;Cell&gt;</code> updated in canvas prepaint), <code>zoom</code> (0.15–8.0), <code>pan</code>, <code>fit_mode</code>, <code>space_held</code>, <code>pan_drag_start</code>.</div>
+              <div class="kv-k">Shared Reads</div><div class="kv-v"><code>is_connected()</code>, <code>live_preview_enabled</code>, <code>paint_flashing</code>, <code>agent_mode</code>, <code>windows</code>, <code>active_preview_image()</code>, <code>hovered/selected_preview_overlay</code>, <code>snapshot</code>.</div>
+              <div class="kv-k">Mutations</div><div class="kv-v"><code>set_live_preview_enabled</code>, <code>refresh_snapshot_and_screenshot</code>, <code>take_screenshot</code>, <code>set_agent_mode</code>, <code>toggle_paint_flashing</code>, <code>forward_preview_click</code>, <code>select_trace_step(None)</code>, <code>launch</code>.</div>
+            </div>
+          </div>
+
+          <!-- 8. InspectorPanel -->
+          <div class="card searchable" data-cat="devtools">
+            <div class="card-head">
+              <span class="card-title">InspectorPanel</span>
+              <span><span class="pill cyan">1,017L</span></span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-k">File</div><div class="kv-v"><code>panels/inspector.rs</code></div>
+              <div class="kv-k">Inner State</div><div class="kv-v"><code>filter_input</code>, <code>fill_value_input</code>, <code>tree_state</code>, <code>render_nodes: Rc&lt;RefCell&lt;HashMap&gt;&gt;</code>, <code>expanded_states</code>, <code>last_tree_sig</code>, <code>tree_expand_gen</code>, <code>tree_default_expanded</code>, <code>copied_until_rev</code>.</div>
+              <div class="kv-k">Shared Reads</div><div class="kv-v"><code>snapshot</code>, <code>selected_element/locator/history</code>, <code>inspector_filter</code>, <code>inspector_tree_mode</code>, <code>agent_mode</code>, <code>find_parent_bounds</code>.</div>
+              <div class="kv-k">Mutations</div><div class="kv-v"><code>select_and_highlight_element</code>, <code>highlight_bounds_only</code>, <code>hover_highlight_node</code>, <code>clear_hover_highlight_if</code>, <code>append_step</code>, <code>run_single_step</code>, <code>set_agent_mode</code>.</div>
+            </div>
+          </div>
+
+          <!-- 9. StateInspectorPanel -->
+          <div class="card searchable" data-cat="devtools">
+            <div class="card-head">
+              <span class="card-title">StateInspectorPanel</span>
+              <span><span class="pill cyan">238L</span></span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-k">File</div><div class="kv-v"><code>panels/state_inspector.rs</code></div>
+              <div class="kv-k">Inner State</div><div class="kv-v">Stateless view (only <code>ctx</code> + <code>studio</code>).</div>
+              <div class="kv-k">Shared Reads</div><div class="kv-v"><code>is_connected()</code>, <code>focus_info</code> (focused element, KeyContext stack, actions), <code>registered_states</code>, <code>selected_state_name</code>, <code>selected_state_json</code>.</div>
+              <div class="kv-k">Mutations</div><div class="kv-v"><code>refresh_focus_and_states</code>, <code>select_state_name</code>, <code>launch</code>.</div>
+            </div>
+          </div>
+
+          <!-- 10. ConsolePanel -->
+          <div class="card searchable" data-cat="devtools">
+            <div class="card-head">
+              <span class="card-title">ConsolePanel</span>
+              <span><span class="pill cyan">433L</span></span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-k">File</div><div class="kv-v"><code>panels/console.rs</code></div>
+              <div class="kv-k">Inner State</div><div class="kv-v"><code>repl_input</code>, <code>search_input</code>, <code>last_recalled: Rc&lt;RefCell&lt;Option&lt;String&gt;&gt;&gt;</code>, <code>soft_wrap</code>.</div>
+              <div class="kv-k">Shared Reads</div><div class="kv-v"><code>logs</code>, <code>console_filter</code>, <code>console_search</code>, <code>event_monitor</code>, <code>repl_busy</code>, <code>repl_complete()</code>.</div>
+              <div class="kv-k">Mutations</div><div class="kv-v"><code>eval_repl</code>, <code>reset_repl</code>, <code>repl_history</code> navigation, <code>toggle_event_monitor</code>, <code>clear_logs</code>, filter/search updates.</div>
+            </div>
+          </div>
+
+          <!-- 11. ScriptEditorPanel -->
+          <div class="card searchable" data-cat="devtools">
+            <div class="card-head">
+              <span class="card-title">ScriptEditorPanel</span>
+              <span><span class="pill cyan">1,157L</span></span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-k">File</div><div class="kv-v"><code>panels/script_editor.rs</code></div>
+              <div class="kv-k">Inner State</div><div class="kv-v">Dual editors: <code>editor_state</code> (JSON) + <code>ts_editor_state</code> (TS/JS), <code>ts_doc_path</code> (<code>.tul_studio_script.ts</code>), <code>synced_revision</code>, <code>synced_ts_revision</code>, <code>synced_ts_lang</code>, <code>last_ts_diag_rev</code>, <code>json_error</code>, <code>soft_wrap</code>.</div>
+              <div class="kv-k">Shared Reads</div><div class="kv-v"><code>script</code>, <code>ts_source</code>, <code>script_mode</code>, <code>suite_*</code>, <code>lsp_diagnostics</code>, <code>lsp_ts_status</code>, <code>settings</code>, <code>pending_editor_command</code>.</div>
+              <div class="kv-k">Mutations</div><div class="kv-v"><code>set_ts_source</code>, <code>apply_script_json</code>, <code>run_active_script</code>, <code>run_suite_all</code>, <code>sync_steps_to_ts</code>, suite folder CRUD, <code>lsp.did_open/change/retry</code>.</div>
+            </div>
+          </div>
+
+          <!-- 12. CodegenPanel -->
+          <div class="card searchable" data-cat="devtools">
+            <div class="card-head">
+              <span class="card-title">CodegenPanel</span>
+              <span><span class="pill cyan">218L</span> <span class="pill">Read-Only</span></span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-k">File</div><div class="kv-v"><code>panels/codegen.rs</code></div>
+              <div class="kv-k">Inner State</div><div class="kv-v"><code>editor_state</code> (readonly Rust highlighter), <code>synced_code</code>, <code>last_copied_rev</code>, <code>soft_wrap</code>.</div>
+              <div class="kv-k">Shared Reads</div><div class="kv-v"><code>selected_preset</code>, <code>custom_program</code>, <code>script</code>, <code>script_revision</code>.</div>
+              <div class="kv-k">Mutations</div><div class="kv-v">None (strictly read-only; regenerates via <code>crate::codegen::generate_rust_test</code> + clipboard copy).</div>
+            </div>
+          </div>
+
+          <!-- 13. PerfPanel -->
+          <div class="card searchable" data-cat="devtools">
+            <div class="card-head">
+              <span class="card-title">PerfPanel</span>
+              <span><span class="pill cyan">483L</span></span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-k">File</div><div class="kv-v"><code>panels/perf.rs</code></div>
+              <div class="kv-k">Inner State</div><div class="kv-v"><code>last_copied_gen_ms: Option&lt;u64&gt;</code>.</div>
+              <div class="kv-k">Shared Reads</div><div class="kv-v"><code>is_connected()</code>, <code>is_profiling</code>, <code>is_benchmarking</code>, <code>perf_samples</code> (48-bar sparkline), <code>perf_report</code>.</div>
+              <div class="kv-k">Mutations</div><div class="kv-v"><code>start/stop_live_profiling</code>, <code>run_perf_benchmark(12)</code>, <code>export_perf_report_dialog</code>, <code>clear_perf_data</code>, <code>launch</code>.</div>
+            </div>
+          </div>
+
+          <!-- 14. TracePanel -->
+          <div class="card searchable" data-cat="devtools">
+            <div class="card-head">
+              <span class="card-title">TracePanel</span>
+              <span><span class="pill cyan">516L</span></span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-k">File</div><div class="kv-v"><code>panels/trace.rs</code></div>
+              <div class="kv-k">Inner State</div><div class="kv-v"><code>last_copied_trace_ms</code>, <code>last_copied_step</code>, <code>failed_only: bool</code>.</div>
+              <div class="kv-k">Shared Reads</div><div class="kv-v"><code>run_trace</code>, <code>selected_trace_step</code>, <code>is_running_script</code>.</div>
+              <div class="kv-k">Mutations</div><div class="kv-v"><code>select_trace_step(Some(idx) | None)</code> (updates <code>PreviewPanel</code> image), <code>run_active_script</code>.</div>
+            </div>
+          </div>
+
+          <!-- 15. LauncherPanel -->
+          <div class="card searchable" data-cat="devtools">
+            <div class="card-head">
+              <span class="card-title">LauncherPanel</span>
+              <span><span class="pill cyan">729L</span></span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-k">File</div><div class="kv-v"><code>panels/launcher.rs</code></div>
+              <div class="kv-k">Inner State</div><div class="kv-v"><code>program_input</code>, <code>args_input</code>, <code>cwd_input</code>, <code>width_input</code>, <code>height_input</code>, <code>synced_dims</code>, <code>synced_program_rev</code>, <code>show_advanced_target</code>.</div>
+              <div class="kv-k">Shared Reads</div><div class="kv-v"><code>custom_program/args/cwd</code>, <code>viewport_w/h</code>, <code>status_text</code>, <code>last_error</code>, <code>is_busy</code>, <code>launch_with_debugger</code>, <code>debug_stop_on_entry</code>, <code>agent_mode</code>, <code>session</code>.</div>
+              <div class="kv-k">Mutations</div><div class="kv-v"><code>launch/restart/stop</code>, <code>resize_viewport</code>, <code>set_agent_mode</code>, <code>open_target_app_dialog</code>, <code>open_center/bottom_panel</code>, persists debug flags to <code>workspace.json</code>.</div>
+            </div>
+          </div>
+
+          <!-- 16. CommandPaletteView -->
+          <div class="card searchable" data-cat="chrome">
+            <div class="card-head">
+              <span class="card-title">CommandPaletteView</span>
+              <span><span class="pill amber">612L</span> <span class="pill">Overlay</span></span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-k">File</div><div class="kv-v"><code>panels/command_palette.rs</code></div>
+              <div class="kv-k">Inner State</div><div class="kv-v"><code>query_input</code>, <code>selected_index</code>, <code>synced_open_seq</code>, <code>cached_files</code> (max 600), <code>cached_files_root</code>, <code>files_scan_epoch</code>, <code>scroll_handle</code>. No <code>ComponentContext</code>.</div>
+              <div class="kv-k">Shared Reads</div><div class="kv-v"><code>command_palette_open</code>, <code>command_palette_seq</code>, <code>project_root</code>, <code>settings</code>, <code>workspace_entity()</code> (theme).</div>
+              <div class="kv-k">Mutations</div><div class="kv-v"><code>close_command_palette</code>, <code>open_file_in_workspace</code>, <code>dispatch_editor_command(TriggerCompletions)</code>, <code>window.dispatch_action()</code> for all other commands.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 8: THREADING & POLLING -->
+      <section id="threading">
+        <h2>8. Threading, Concurrency &amp; Polling Topology</h2>
+        <p>
+          TulStudio combines GPUI's single-threaded UI actor model, GPUI's background executor pool for short-lived async tasks,
+          and dedicated blocking OS threads for streaming protocols (DAP, LSP, PTY, and plugin tool subprocesses).
+        </p>
+
+        <div class="diagram-card">
+          <div class="diagram-header">
+            <div class="diagram-title"><span class="pill amber">Concurrency</span> Threads, Locks, Channels &amp; Polling Cadences</div>
+            <div class="diagram-actions"><button class="btn fs-btn" type="button">Expand</button></div>
+          </div>
+          <div class="diagram-body">
+            <div class="mermaid">
+flowchart TB
+  subgraph UI["GPUI Main UI Thread"]
+    U1["StudioRootView + 15 Docked Panels + CommandPaletteView"]
+    U2["StudioState Poll Task: 60ms (active) / 400ms (idle)"]
+    U3["TerminalPanel Poll Task: 60ms per panel"]
+    U4["PluginPanelView Tick Task: 150ms per panel"]
+    U5["Synchronous WASM execution (wasmi, 50M fuel cap)"]
+  end
+
+  subgraph BGPOOL["GPUI Background Executor Pool"]
+    B1["Cargo target discovery &amp; build_cargo_target"]
+    B2["DAP RPCs: threads / stack_trace / scopes / variables / evaluate"]
+    B3["DevTools IPC: launch / capture_frame / highlight / JS REPL"]
+    B4["E2E Script &amp; Suite runner -> async_channel::unbounded"]
+    B5["Live Perf sampler (500ms) &amp; Benchmark -> async_channel"]
+    B6["LSP Completion / Hover / Definition &amp; Project File Tree Walk"]
+  end
+
+  subgraph OSTHREADS["Dedicated Blocking OS Threads"]
+    T1["DAP (4/session): dap-writer · dap-reader · dap-stderr · dap-event-router"]
+    T2["LSP (3/server + startup): lsp-writer-* · lsp-reader-* · lsp-stderr-* · lsp-start-*"]
+    T3["PTY (1/terminal): tul-pty-read-&lt;id&gt; (4KiB read -> grid Mutex -> dirty AtomicBool)"]
+    T4["Plugin Tools (2/proc): tul-plugin-tool-stdout-* · tul-plugin-tool-stderr-*"]
+  end
+
+  U2 -->|"drain_events / drain_notifications"| T1
+  U2 -->|"drain_notifications"| T2
+  U3 -->|"poll_dirty()"| T3
+  U4 --> U5 -->|"host_tool_poll_read"| T4
+  U1 -->|"spawn"| BGPOOL -->|"weak.update(cx) + cx.notify()"| U1
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 9: ARCHITECTURAL REVIEW & HOTSPOTS -->
+      <section id="design-notes">
+        <h2>9. Senior Architect Review: Strengths &amp; Coupling Hotspots</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Observation</th>
+                <th>Impact &amp; Location</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="pill green">Strength</span></td>
+                <td>Clean crate boundaries: <code>tul-dap</code>, <code>tul-plugin-host</code>, <code>tul-core</code>, and <code>libdevtuls</code> encapsulate protocol/runtime complexity outside <code>tul-studio</code>.</td>
+                <td>High testability &amp; CLI reuse (<code>tul-ctl</code>, <code>tul-mcp</code>).</td>
+              </tr>
+              <tr>
+                <td><span class="pill green">Strength</span></td>
+                <td>Atomic file writes (<code>.tmp</code> + rename) across settings, workspace state, run configs, plugin KV, and <code>FileEditorPanel</code> saves; bounded buffers everywhere (16 MiB DAP/LSP frames, 4 MiB tool output, 2000-line scrollback, 240 perf samples).</td>
+                <td>Prevents state corruption and unbounded memory growth.</td>
+              </tr>
+              <tr>
+                <td><span class="pill amber">Hotspot</span></td>
+                <td><strong>Central God-Entity:</strong> <code>StudioState</code> holds ~80 fields across 8 domains. Every <code>cx.notify()</code> wakes all 16 observing views, which must diff 13 manual <code>u64</code> revision counters inside <code>render()</code>.</td>
+                <td><code>studio/state/mod.rs</code> (1,595L). Splitting into domain sub-entities (e.g., <code>DebuggerStore</code>, <code>LspStore</code>, <code>DevToolsStore</code>) would reduce unnecessary re-renders.</td>
+              </tr>
+              <tr>
+                <td><span class="pill amber">Hotspot</span></td>
+                <td><strong>UI-Thread WASM Lock:</strong> <code>PluginPanelView</code> executes <code>plugin_render</code>, <code>plugin_on_event</code>, and <code>plugin_on_tick</code> synchronously on the UI thread while holding <code>StudioState.plugin_manager.lock()</code>.</td>
+                <td><code>panels/plugin_panel.rs</code>. Fuel limits bound worst-case stalls, but heavy plugins could still cause frame drops at 120fps.</td>
+              </tr>
+              <tr>
+                <td><span class="pill rose">Gap / Edge Case</span></td>
+                <td><code>ScriptEditorPanel</code> calls <code>lsp_manager.did_open(&amp;ts_doc_path, ...)</code> in <code>new()</code> but does <strong>not</strong> implement <code>Drop</code> to call <code>did_close()</code> (unlike <code>FileEditorPanel</code>).</td>
+                <td><code>panels/script_editor.rs</code>. Leaves stale virtual doc in <code>LspManager.docs</code> if panel is closed/recreated.</td>
+              </tr>
+              <tr>
+                <td><span class="pill rose">Gap / Edge Case</span></td>
+                <td><code>CommandPaletteView</code> only queries static <code>all_commands()</code> (61 entries) and does not yet surface dynamic plugin-contributed commands.</td>
+                <td><code>panels/command_palette.rs</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // Initialize Mermaid with theme awareness
+    function renderMermaid(theme) {
+      if (typeof mermaid === "undefined") return;
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: theme === "light" ? "default" : "dark",
+        securityLevel: "loose",
+        flowchart: { useMaxWidth: true, htmlLabels: true, curve: "basis" },
+        sequence: { useMaxWidth: true, showSequenceNumbers: true }
+      });
+      document.querySelectorAll(".mermaid").forEach((el) => {
+        if (!el.dataset.src) el.dataset.src = el.textContent;
+        el.removeAttribute("data-processed");
+        el.textContent = el.dataset.src;
+      });
+      mermaid.run({ querySelector: ".mermaid" });
+    }
+
+    renderMermaid("dark");
+
+    // Theme toggle
+    const themeBtn = document.getElementById("theme-toggle");
+    themeBtn.addEventListener("click", () => {
+      const html = document.documentElement;
+      const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      html.setAttribute("data-theme", next);
+      themeBtn.textContent = next === "dark" ? "Light Mode" : "Dark Mode";
+      renderMermaid(next);
+    });
+
+    // Fullscreen diagram toggle
+    document.querySelectorAll(".fs-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const card = btn.closest(".diagram-card");
+        const isFs = card.classList.toggle("fullscreen");
+        btn.textContent = isFs ? "Close" : "Expand";
+      });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        document.querySelectorAll(".diagram-card.fullscreen").forEach((c) => {
+          c.classList.remove("fullscreen");
+          const b = c.querySelector(".fs-btn");
+          if (b) b.textContent = "Expand";
+        });
+      }
+    });
+
+    // Panel category filter + global search
+    let activeCat = "all";
+    const searchInput = document.getElementById("global-filter");
+
+    function applyFilters() {
+      const q = (searchInput.value || "").trim().toLowerCase();
+      document.querySelectorAll("#panel-cards .searchable").forEach((card) => {
+        const catOk = activeCat === "all" || card.dataset.cat === activeCat;
+        const textOk = !q || card.textContent.toLowerCase().includes(q);
+        card.classList.toggle("hidden-by-filter", !(catOk && textOk));
+      });
+      document.querySelectorAll("tbody tr").forEach((row) => {
+        const textOk = !q || row.textContent.toLowerCase().includes(q);
+        row.classList.toggle("hidden-by-filter", !textOk);
+      });
+    }
+
+    document.querySelectorAll("#panel-category-filters .chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.querySelectorAll("#panel-category-filters .chip").forEach((c) => c.classList.remove("active"));
+        chip.classList.add("active");
+        activeCat = chip.dataset.cat;
+        applyFilters();
+      });
+    });
+    searchInput.addEventListener("input", applyFilters);
+
+    // Active sidebar link on scroll
+    const sections = Array.from(document.querySelectorAll("section[id]"));
+    const navLinks = Array.from(document.querySelectorAll(".nav-list a"));
+    window.addEventListener("scroll", () => {
+      let current = sections[0]?.id;
+      for (const s of sections) {
+        if (s.getBoundingClientRect().top <= 110) current = s.id;
+      }
+      navLinks.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + current));
+    }, { passive: true });
+  </script>
+</body>
+</html>

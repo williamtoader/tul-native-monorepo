@@ -286,5 +286,52 @@ impl Theme {
             },
         }
     }
+
+    pub fn with_accent(mut self, accent: Hsla, accent_hover: Hsla) -> Self {
+        self.accent = accent;
+        self.accent_hover = accent_hover;
+        self
+    }
+
+    pub fn with_surfaces(mut self, bg_base: Hsla, bg_panel: Hsla, border: Hsla) -> Self {
+        self.bg_base = bg_base;
+        self.bg_panel = bg_panel;
+        self.border = border;
+        self
+    }
+
+    pub fn with_fonts(
+        mut self,
+        font_family: impl Into<SharedString>,
+        mono_font_family: impl Into<SharedString>,
+    ) -> Self {
+        self.font_family = font_family.into();
+        self.mono_font_family = mono_font_family.into();
+        self
+    }
+
+    pub fn override_tokens(mut self, f: impl FnOnce(&mut Self)) -> Self {
+        f(&mut self);
+        self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn custom_theme_overrides_preserve_preset_and_apply_tokens() {
+        let custom = Theme::from_id(ThemeId::Orbit)
+            .with_accent(rgba(0xff6b00ff).into(), rgba(0xff8c33ff).into())
+            .with_fonts("IBM Plex Sans", "JetBrains Mono")
+            .override_tokens(|t| {
+                t.tab_height = 38.0;
+            });
+        assert_eq!(custom.id, ThemeId::Orbit);
+        assert_eq!(custom.tab_height, 38.0);
+        assert_eq!(custom.font_family.as_ref(), "IBM Plex Sans");
+        assert_eq!(custom.mono_font_family.as_ref(), "JetBrains Mono");
+    }
 }
 

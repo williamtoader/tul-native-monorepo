@@ -1,0 +1,11 @@
+[package]
+name = "tul-lint"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "tul-lint"
+path = "src/main.rs"
+
+[dependencies]

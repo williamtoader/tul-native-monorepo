@@ -567,12 +567,14 @@ fn studio_default_layout_loads_all_seven_panels() {
 
     for expected in [
         "launcher",
+        "project_files",
         "preview",
         "script_editor",
         "codegen",
         "trace",
         "perf",
         "console",
+        "debugger",
         "inspector",
         "state_inspector",
     ] {

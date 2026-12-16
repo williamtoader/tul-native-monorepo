@@ -16,7 +16,10 @@ use denoshim::deno_error::JsErrorBox;
 use denoshim::{ConsoleLevel, ConsoleOutput, EngineOptions, Error as DenoError, JsEngine};
 use serde::Deserialize;
 
-use crate::audit::{audit_snapshot, build_layout_tree, build_render_tree};
+use crate::audit::{
+    audit_snapshot, build_layout_tree, build_render_tree, format_geometry_summary, scope_snapshot,
+    verify_tree_nesting,
+};
 use crate::locator::LocatorQuery;
 use crate::protocol::{AgentMode, RectDto, StyleOverrideDto};
 use crate::runner::SandboxSession;
@@ -108,6 +111,27 @@ enum PageOpRequest {
     ListStates,
     GetState {
         name: String,
+    },
+    ListCommands,
+    InvokeCommand {
+        name: String,
+        #[serde(default)]
+        args: serde_json::Value,
+    },
+    AuditScope {
+        #[serde(default)]
+        scope_id: Option<String>,
+    },
+    GeometrySummary {
+        #[serde(default)]
+        scope_id: Option<String>,
+    },
+    VerifyNesting {
+        prefix: String,
+        #[serde(default)]
+        min_indent: Option<f32>,
+        #[serde(default)]
+        scope_id: Option<String>,
     },
     SetStyleOverride {
         id: String,
@@ -317,6 +341,49 @@ fn op_tul_page_op(
             serde_json::to_value(states).map_err(|e| JsErrorBox::generic(e.to_string()))?
         }
         PageOpRequest::GetState { name } => page.get_state(&name).map_err(JsErrorBox::generic)?,
+        PageOpRequest::ListCommands => {
+            let cmds = page.list_commands().map_err(JsErrorBox::generic)?;
+            serde_json::to_value(cmds).map_err(|e| JsErrorBox::generic(e.to_string()))?
+        }
+        PageOpRequest::InvokeCommand { name, args } => page
+            .invoke_command(&name, args)
+            .map_err(JsErrorBox::generic)?,
+        PageOpRequest::AuditScope { scope_id } => {
+            let snap = page.snapshot().map_err(JsErrorBox::generic)?;
+            let scoped = match scope_id {
+                Some(ref id) if !id.is_empty() => {
+                    scope_snapshot(&snap, id).map_err(JsErrorBox::generic)?
+                }
+                _ => snap,
+            };
+            let report = audit_snapshot(&scoped);
+            serde_json::to_value(report).map_err(|e| JsErrorBox::generic(e.to_string()))?
+        }
+        PageOpRequest::GeometrySummary { scope_id } => {
+            let snap = page.snapshot().map_err(JsErrorBox::generic)?;
+            let scoped = match scope_id {
+                Some(ref id) if !id.is_empty() => {
+                    scope_snapshot(&snap, id).map_err(JsErrorBox::generic)?
+                }
+                _ => snap,
+            };
+            serde_json::Value::String(format_geometry_summary(&scoped))
+        }
+        PageOpRequest::VerifyNesting {
+            prefix,
+            min_indent,
+            scope_id,
+        } => {
+            let snap = page.snapshot().map_err(JsErrorBox::generic)?;
+            let scoped = match scope_id {
+                Some(ref id) if !id.is_empty() => {
+                    scope_snapshot(&snap, id).map_err(JsErrorBox::generic)?
+                }
+                _ => snap,
+            };
+            let report = verify_tree_nesting(&scoped, &prefix, min_indent.unwrap_or(8.0));
+            serde_json::to_value(report).map_err(|e| JsErrorBox::generic(e.to_string()))?
+        }
         PageOpRequest::SetStyleOverride { id, style } => {
             page.set_style_override(&id, style)
                 .map_err(JsErrorBox::generic)?;

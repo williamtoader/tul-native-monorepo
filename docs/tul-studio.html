@@ -22,6 +22,9 @@
         <a class="active" href="tul-studio.html">TulStudio &amp; CLI</a>
         <a href="repl-guide.html">JS REPL</a>
         <a href="apps.html">Apps</a>
+        <a href="review-analysis.html">Review &amp; Analysis</a>
+        <a href="roadmap.html">Roadmap</a>
+        <a href="agent-tools.html">Aid Tools</a>
       </nav>
       <div class="topbar-actions">
         <input id="docs-search" class="search-box" type="search" placeholder="Filter sections..." />
@@ -34,10 +37,11 @@
     <aside class="sidebar">
       <div class="sidebar-label">TulStudio &amp; CLI</div>
       <ul class="toc">
-        <li><a href="#gui-panels">1. TulStudio 7-Panel Workbench</a></li>
+        <li><a href="#gui-panels">1. TulStudio Workbench Panels</a></li>
         <li><a href="#cli-sessions">2. Session &amp; Attach Commands</a></li>
         <li><a href="#cli-inspect">3. Inspect, Audit &amp; Diff Commands</a></li>
         <li><a href="#cli-input">4. Input &amp; REPL Commands</a></li>
+        <li><a href="#debugger-tooling">5. Debugger Observability &amp; Workflow</a></li>
       </ul>
     </aside>
 
@@ -45,21 +49,22 @@
       <header class="hero">
         <h1>TulStudio &amp; <code>tul-ctl</code> — DevTools GUI &amp; CLI</h1>
         <p>
-          <code>tul-studio</code> is a 7-panel GPUI visual debugger, while <code>tul-ctl</code> exposes the
+          <code>tul-studio</code> is a multi-panel GPUI visual debugger &amp; workbench, while <code>tul-ctl</code> exposes the
           same inspection, JS REPL, screenshot cropping, audit, and visual diff capabilities from the terminal and CI.
         </p>
       </header>
 
       <section id="gui-panels">
-        <h2>1. TulStudio 7-Panel Workbench</h2>
+        <h2>1. TulStudio Workbench Panels</h2>
         <table>
           <thead>
             <tr><th>Panel</th><th>Capabilities</th></tr>
           </thead>
           <tbody>
-            <tr><td><strong>Launcher</strong></td><td>Select preset (<code>DemoApp</code>, <code>TulDemo</code>, <code>TulPaint</code>, <code>Custom</code>), viewport preset, args/cwd, and Launch / Stop / Restart.</td></tr>
+            <tr><td><strong>Launcher</strong></td><td>Select preset (<code>DemoApp</code>, <code>TulDemo</code>, <code>TulPaint</code>, <code>Custom</code>), viewport preset, args/cwd, and Launch / Stop / Restart (including <em>Launch with Debugger</em>).</td></tr>
             <tr><td><strong>Live Preview</strong></td><td>Retina screenshot stream, interactive click-through (maps clicks via <code>ObjectFit::Contain</code>), <strong>Pick Locator</strong>, <strong>Record</strong>, and <strong>Paint Flash</strong> overlay toggle.</td></tr>
             <tr><td><strong>Inspector</strong></td><td>Native virtualized collapsible <strong>Render Tree</strong> (<code>View</code> / <code>Cmp</code> / <code>El</code> / <code>Txt</code> / <code>Src</code>) via <code>gpui_kit::component::tree</code> with <strong>Flat</strong> toggle, Expand/Collapse All, filter input, <code>$0</code>–<code>$4</code> selection badges synced to REPL, parent box-model insets, <strong>Focus &amp; App State</strong> drawer, and step builder buttons.</td></tr>
+            <tr><td><strong>Debugger</strong></td><td><code>lldb-dap</code> integration with bounded scrollable <strong>Threads</strong> list &amp; <strong>Call Stack</strong>, nested collapsible <strong>Locals / Scopes</strong> &amp; expandable <strong>Watches</strong> tree with vertical tree guides, Eval / LLDB REPL, Breakpoints manager, and <code>.test_support()</code> IDs on panes, threads, frames, variables, and watches.</td></tr>
             <tr><td><strong>Script Editor</strong></td><td>TypeScript &amp; JSON test editing, suite folder discovery, and single-script or full-suite execution.</td></tr>
             <tr><td><strong>Trace Viewer</strong></td><td>Step-by-step pass/fail timings, matched element bounds, and failure screenshot inspection.</td></tr>
             <tr><td><strong>Perf Profiler</strong></td><td>Live polling &amp; 12× burst benchmark with p50/p95 latency, FPS, RSS, and Markdown/JSON export.</td></tr>
@@ -91,9 +96,12 @@
             <tr><th>Command</th><th>Description</th></tr>
           </thead>
           <tbody>
-            <tr><td><code>tul-ctl layout [--tree | --render-tree] [--filter S] [--out F]</code></td><td>Dump live <code>UiSnapshot</code> JSON, nested <code>LayoutTreeNode</code>, or full GPUI <code>RenderTreeNode</code> hierarchy (<code>View</code>/<code>Component</code>/<code>Element</code>/<code>Text</code>/<code>Source</code>).</td></tr>
-            <tr><td><code>tul-ctl audit [--viewports WxH,...] [--contrast]</code></td><td>Run box-model, accessible-label, multi-viewport responsive, and WCAG AA contrast audits.</td></tr>
-            <tr><td><code>tul-ctl state [&lt;name&gt;]</code></td><td>List registered state slices or read a slice as JSON (e.g., <code>tools</code>, <code>document</code>).</td></tr>
+            <tr><td><code>tul-ctl layout [--scope ID] [--tree | --render-tree | --compact] [--filter S] [--out F]</code></td><td>Dump live <code>UiSnapshot</code> JSON, nested <code>LayoutTreeNode</code>, full GPUI <code>RenderTreeNode</code> hierarchy, or a <code>--compact</code> geometry/overflow text tree (optionally scoped to <code>#ID</code>).</td></tr>
+            <tr><td><code>tul-ctl audit [--scope ID] [--viewports WxH,...] [--contrast] [--annotate-out PNG] [--fail-on error|warning] [--out F]</code></td><td>Run overlap, cross-pane <code>text_overlap</code>, <code>text_overflow</code>/<code>ancestor_overflow</code>, accessible-label, multi-viewport, and WCAG AA contrast audits; draw color-coded boxes to <code>--annotate-out</code> and exit non-zero via <code>--fail-on</code>.</td></tr>
+            <tr><td><code>tul-ctl nesting [--scope ID] --prefix P [--min-indent 8] [--out F]</code></td><td>Verify parent-child rows matching <code>--prefix</code> are indented horizontally by at least <code>--min-indent</code> px and ordered vertically (exits non-zero on violations).</td></tr>
+            <tr><td><code>tul-ctl state [&lt;name&gt;]</code></td><td>List registered state slices or read a slice as JSON (e.g., TulStudio's <code>studio</code>, <code>debugger</code>, <code>dap_trace</code> or TulPaint's <code>tools</code>, <code>document</code>).</td></tr>
+            <tr><td><code>tul-ctl cmd [&lt;command_name&gt; [--args '&lt;json&gt;']]</code></td><td>List registered DevTools commands or invoke one with JSON arguments (e.g., <code>debugger.activate</code>, <code>debugger.load_mock_state</code>, <code>debugger.clear_state</code>; mock fixtures are planned to be gated behind <code>--features test-support</code> in <a href="roadmap.html#phase-1">Phase 1</a>).</td></tr>
+            <tr><td><code>tul-ctl dap-probe &lt;bin&gt; [--bp file:line]... [--stop-on-entry] [--depth 3] [--arg v]... [--cwd dir] [--timeout-ms 15000] [--out F]</code></td><td>Headlessly launch a binary under <code>lldb-dap</code>, wait for breakpoint/entry stop, expand nested scopes up to <code>--depth</code>, and output threads, frames, scopes, and <code>dap_trace</code> JSON.</td></tr>
             <tr><td><code>tul-ctl focus</code></td><td>Inspect focused element, GPUI <code>KeyContext</code> stack, and available actions.</td></tr>
             <tr><td><code>tul-ctl paint-flash &lt;on|off&gt;</code></td><td>Toggle the green repaint frame border &amp; <code>PAINT #N</code> counter overlay.</td></tr>
             <tr><td><code>tul-ctl shot [--id ID | --text T] [--pad px] [--annotate] --out F</code></td><td>Capture a full-window or HiDPI-cropped node screenshot with optional audit annotations.</td></tr>
@@ -116,6 +124,59 @@ tul-ctl resize    &lt;width&gt; &lt;height&gt;
 tul-ctl highlight [--id ID | --text T] [--label S] [--ms 1200]
 tul-ctl eval      [--json] [--reset] "&lt;js&gt;"
 tul-ctl repl      [--name default]</pre>
+        </div>
+      </section>
+
+      <section id="debugger-tooling">
+        <h2>5. Debugger Observability, Fixtures &amp; Workflow</h2>
+        <p>
+          <code>tul-studio</code> registers dedicated DevTools state slices and commands plus a bounded 200-entry
+          <code>DapTraceEntry</code> ring buffer in <code>DapClient</code>, making Debugger UI overflow and variable tree
+          nesting directly testable from the CLI without waiting on live breakpoints.
+        </p>
+
+        <table>
+          <thead>
+            <tr><th>Type</th><th>Name</th><th>Purpose</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>State Slice</td><td><code>studio</code></td><td>Project root, status text, last error, sandbox connection status, debug status, and active file path.</td></tr>
+            <tr><td>State Slice</td><td><code>debugger</code></td><td>Current status, active sub-tab, selected thread/frame, threads, stack frames, scopes, watches, muted flag, and last 50 console lines.</td></tr>
+            <tr><td>State Slice</td><td><code>dap_trace</code></td><td>Up to 200 recent DAP <code>req</code> / <code>res</code> / <code>event</code> frames recorded by <code>DapClient</code>.</td></tr>
+            <tr><td>Command</td><td><code>debugger.activate</code></td><td>Focuses the Debugger workspace tab and switches to the main Debugger sub-tab.</td></tr>
+            <tr><td>Command</td><td><code>debugger.load_mock_state</code></td><td>Seeds a realistic paused breakpoint fixture (11 macOS threads, 5 frames, 3-level nested structs in Locals, and an expandable Watch). Accepts <code>{"expand_all": true|false}</code>.</td></tr>
+            <tr><td>Command</td><td><code>debugger.clear_state</code></td><td>Clears the seeded debugger state and resets status to <code>Idle</code>.</td></tr>
+          </tbody>
+        </table>
+
+        <h3>Instrumented Debugger Element IDs</h3>
+        <ul>
+          <li><strong>Layout Panes:</strong> <code>tul-studio-debugger-root</code>, <code>dbg-left-pane</code>, <code>dbg-right-pane</code>, <code>dbg-threads-section</code>, <code>dbg-frames-section</code>, <code>dbg-vars-scroll</code></li>
+          <li><strong>Interactive Rows:</strong> <code>dbg-thread-&lt;tid&gt;</code>, <code>dbg-frame-&lt;idx&gt;</code>, <code>dbg-var-&lt;scope&gt;-&lt;path&gt;</code>, <code>dbg-watch-&lt;idx&gt;</code>, <code>dbg-watch-var-&lt;watch&gt;-&lt;path&gt;</code></li>
+        </ul>
+
+        <h3>End-to-End Debugger Layout &amp; DAP Verification Workflow</h3>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre># 1. Launch TulStudio under a broker session and seed paused debugger fixture
+./target/debug/tul-ctl start ./target/debug/tul-studio --name dbg
+./target/debug/tul-ctl cmd --name dbg debugger.load_mock_state --args '{"expand_all":true}'
+
+# 2. Print compact geometry tree &amp; fail CI on any overflow/text overlap inside Debugger
+./target/debug/tul-ctl layout --name dbg --scope tul-studio-debugger-root --compact
+./target/debug/tul-ctl audit --name dbg --scope tul-studio-debugger-root --annotate-out /tmp/dbg_audit.png --fail-on warning
+
+# 3. Verify Locals and Watch trees indent nested structs (&gt;= 8px per depth)
+./target/debug/tul-ctl nesting --name dbg --scope tul-studio-debugger-root --prefix dbg-var- --min-indent 8
+./target/debug/tul-ctl nesting --name dbg --scope tul-studio-debugger-root --prefix dbg-watch-var- --min-indent 8
+
+# 4. Inspect Debugger state, DAP trace, and stop session
+./target/debug/tul-ctl state --name dbg debugger
+./target/debug/tul-ctl state --name dbg dap_trace
+./target/debug/tul-ctl stop --name dbg
+
+# 5. Probe real lldb-dap nested struct payloads headlessly
+./target/debug/tul-ctl dap-probe ./target/debug/tul-demo --stop-on-entry --depth 3</pre>
         </div>
       </section>
     </main>

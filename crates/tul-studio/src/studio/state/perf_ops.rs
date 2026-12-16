@@ -71,6 +71,7 @@ impl StudioState {
         let win_idx = self.active_window_index;
         let session_bg = session.clone();
 
+        let bg = cx.background_executor().clone();
         cx.background_executor()
             .spawn(async move {
                 let started = Instant::now();
@@ -83,7 +84,7 @@ impl StudioState {
                         if stop_flag.load(Ordering::SeqCst) {
                             break;
                         }
-                        std::thread::sleep(Duration::from_millis(50));
+                        bg.timer(Duration::from_millis(50)).await;
                     }
                 }
             })

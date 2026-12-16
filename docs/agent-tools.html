@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent &amp; Dev Aid Tools — tul-rust</title>
+  <link rel="stylesheet" href="assets/docs.css" />
+  <script src="assets/docs.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span>tul-rust</span>
+        <span class="badge">Aid Tools</span>
+      </a>
+      <nav class="topnav">
+        <a href="index.html">Overview</a>
+        <a href="tul-core.html">tul-core</a>
+        <a href="tul-gpui.html">tul-gpui</a>
+        <a href="libdevtuls.html">libdevtuls</a>
+        <a href="tul-studio.html">TulStudio &amp; CLI</a>
+        <a href="repl-guide.html">JS REPL</a>
+        <a href="apps.html">Apps</a>
+        <a href="review-analysis.html">Review &amp; Analysis</a>
+        <a href="roadmap.html">Roadmap</a>
+        <a class="active" href="agent-tools.html">Aid Tools</a>
+      </nav>
+      <div class="topbar-actions">
+        <input id="docs-search" class="search-box" type="search" placeholder="Filter sections..." />
+        <button id="theme-toggle-btn" class="theme-btn" onclick="toggleDocsTheme()">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-label">On This Page</div>
+      <ul class="toc">
+        <li><a href="#session-evidence">1. Past Session Evidence</a></li>
+        <li><a href="#tools">2. Proposed Aid Tools (7)</a></li>
+        <li><a href="#roadmap-integration">3. Roadmap Integration</a></li>
+      </ul>
+      <div class="sidebar-label">Related Docs</div>
+      <ul class="toc">
+        <li><a href="review-analysis.html">Review &amp; Scenario Analysis</a></li>
+        <li><a href="roadmap.html">Engineering Roadmap</a></li>
+        <li><a href="tul-studio.html">TulStudio &amp; tul-ctl Reference</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <header class="hero">
+        <h1>Developer &amp; AI-Agent Aid Tools</h1>
+        <p>
+          Seven high-leverage tooling investments derived from auditing 3 past <code>tul-rust</code> engineering
+          conversations (3,070 transcript steps) — targeting the exact recurring bottlenecks in GPUI layout
+          debugging, <code>lldb-dap</code>/LSP diagnostics, E2E suite isolation, and cross-platform verification.
+        </p>
+      </header>
+
+      <div class="kpi-strip" aria-label="Past session analysis summary">
+        <div class="kpi-tile kpi-info">
+          <span class="kpi-num">3</span>
+          <span class="kpi-label">Deep Sessions Analyzed (3,070 steps)</span>
+        </div>
+        <div class="kpi-tile kpi-p1">
+          <span class="kpi-num">86+</span>
+          <span class="kpi-label">Screenshot Capture Loops</span>
+        </div>
+        <div class="kpi-tile kpi-p0">
+          <span class="kpi-num">23+</span>
+          <span class="kpi-label">Shell <code>sleep</code> &amp; Ad-Hoc Python Hacks</span>
+        </div>
+        <div class="kpi-tile kpi-p2">
+          <span class="kpi-num">7</span>
+          <span class="kpi-label">Proposed Aid Tools</span>
+        </div>
+      </div>
+
+      <section id="session-evidence">
+        <h2>1. Empirical Evidence from Past <code>tul-rust</code> Sessions</h2>
+        <p>
+          Reviewing the historical <code>tul-rust</code> transcripts in <code>brain/</code> reveals where human
+          developers and AI agents spent disproportionate time writing one-off scripts, polling with <code>sleep</code>,
+          and manually cross-checking screenshots or process trees:
+        </p>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Past Session</th><th>Scope &amp; Milestones</th><th>Observed Friction &amp; Time Sinks</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Session 1</strong><br /><code>44c571a8</code> (1,427 steps)</td>
+                <td>Fixed 14 resize/drag glitches across <code>tul-core</code> &amp; <code>tul-gpui</code>; created <code>tul-studio</code>, V8/TS E2E engine, <code>tul-paint</code> suite, and Perf Profiler.</td>
+                <td>45 screenshot loops &amp; 8 <code>sleep</code> waits; maximized-stack drag targeting hidden background stacks; <code>serde</code> internal-tag bug silently killing agent writer; sequential E2E state leakage (<code>02</code> &rarr; <code>03</code>); viewport-clipped <code>paper-dot-3</code> at <code>1100&times;760</code>; live preview slowing captures.</td>
+              </tr>
+              <tr>
+                <td><strong>Session 2</strong><br /><code>6067289a</code> (733 steps)</td>
+                <td>Initialized repo; built code editor, LSP, and IntelliJ-style <code>lldb-dap</code> debugger with &ldquo;Launch with Debugger&rdquo;.</td>
+                <td><code>rustup</code> proxy shim causing <code>rust-analyzer</code> restart loops; 6-turn root-cause hunt comparing sandbox-launched vs. debugger-launched breakpoints requiring 17 ad-hoc <code>python3</code> scripts and 13 <code>sleep</code> waits.</td>
+              </tr>
+              <tr>
+                <td><strong>Session 3</strong><br /><code>d9b89118</code> (910 steps)</td>
+                <td>Fixed debugger pane overflow, nested structs, settings crash, rounded stack corners, Orbit tab centering; verified <code>linux-fixes-to-be-merged</code> on macOS.</td>
+                <td>30 audit runs &amp; 20 screenshot loops; un-IDed <code>.test_support()</code> causing a non-unwinding <code>prepaint</code> panic in <code>settings.rs</code>; Taffy <code>.overflow_hidden()</code> without <code>.flex_none()</code> collapsing rows to <code>0</code>; rounded child spandrel leaks; manual macOS check of <code>linux-fixes-to-be-merged/</code> with <code>DEVELOPER_DIR</code> quirks.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="tools">
+        <h2>2. Proposed Developer &amp; Agent Aid Tools</h2>
+
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3>2.1 <code>tul-lint</code> — GPUI &amp; Taffy Static Footgun Analyzer</h3>
+            <span class="pill pill-nice">Quick Win &bull; Phase 1</span>
+          </div>
+          <p>
+            <strong>Observed Pain:</strong> Caught only at runtime in Session 3: anonymous <code>.test_support()</code> without
+            <code>.id(...)</code> triggering a non-unwinding <code>prepaint</code> panic (<code>settings.rs</code>), and
+            <code>.overflow_hidden()</code> on flex-column scroll children without <code>.flex_none()</code> collapsing row heights
+            to <code>0</code>. Also catches <code>window.remove_window()</code> or blocking FS I/O inside <code>Render::render()</code>.
+          </p>
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+            <pre>cargo xtask tul-lint --workspace
+# Flags:
+#  [E001] crates/tul-studio/.../settings.rs:142 — .test_support() called without .id(...)
+#  [W002] crates/tul-studio/.../debugger.rs:318 — .overflow_hidden() in flex_col scroll without .flex_none()
+#  [E003] crates/tul-gpui/.../workspace.rs:280  — window.remove_window() inside Render::render()</pre>
+          </div>
+        </div>
+
+        <div class="phase-card phase-p2">
+          <div class="phase-card-header">
+            <h3>2.2 <code>tul-matrix</code> — Multi-Theme &times; Multi-Viewport Visual &amp; Geometry Sweep</h3>
+            <span class="pill pill-info">High Value &bull; Phase 2–3</span>
+          </div>
+          <p>
+            <strong>Observed Pain:</strong> Bugs that surfaced only under specific theme/viewport combinations:
+            <code>Orbit</code> horizontal tab centering drift, <code>Retro</code> 2px minimized stack clip, <code>Light</code>
+            accent contrast, <code>1100&times;760</code> clipping <code>paper-dot-3</code>, and rounded-corner spandrel leaks that
+            box-model geometry audits could not see.
+          </p>
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+            <pre>tul-ctl matrix --bin tul-studio \
+  --themes orbit,executive,cyber,nordic,light,retro \
+  --viewports 1100x760,1280x800,1440x900 \
+  --corner-probe --contrast --out artifacts/matrix.html</pre>
+          </div>
+        </div>
+
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3>2.3 <code>tul-proto-lab</code> — DAP/LSP/IPC Flight Recorder, Doctor &amp; Replay Harness</h3>
+            <span class="pill pill-info">High Value &bull; Phase 1–2</span>
+          </div>
+          <p>
+            <strong>Observed Pain:</strong> Session 2 required 17 ad-hoc <code>python3</code> scripts and 13 <code>sleep</code> loops
+            to diagnose why sandbox-launched targets missed <code>lldb-dap</code> breakpoints while debugger-launched targets hit them,
+            plus <code>rustup</code> shim errors on <code>rust-analyzer</code> and silent <code>serde</code> tag failures.
+          </p>
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+            <pre># Preflight environment check (DWARF/.dSYM, lldb-dap, DEVELOPER_DIR, real rust-analyzer)
+tul-ctl doctor --dap --lsp --binary ./target/debug/tul-paint
+
+# Deterministic fault-injection replay over in-memory pipes (no host tools needed)
+tul-proto-lab replay --trace fixtures/dap_attach.ndjson --fault oversized-frame,slow-init,eof</pre>
+          </div>
+        </div>
+
+        <div class="phase-card phase-p2">
+          <div class="phase-card-header">
+            <h3>2.4 <code>tul-layout-fuzz</code> — Deterministic Layout Mutation Fuzzer &amp; Minimal Reproducer</h3>
+            <span class="pill pill-info">High Value &bull; Phase 2</span>
+          </div>
+          <p>
+            <strong>Observed Pain:</strong> Session 1 uncovered 14 resize/configuration glitches across <code>tul-core</code> and
+            <code>tul-gpui</code>, plus maximized-stack tab drags hitting stale cached bounds of hidden background stacks.
+          </p>
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+            <pre>cargo test -p tul-core --test layout_fuzz -- --seed 42 --steps 500
+# Fuzzes split / drag / maximize / minimize / popout / resize sequences,
+# checks weight, rect, and visibility invariants per step, and shrinks failures
+# into a minimal 3-step JSON + Rust regression test.</pre>
+          </div>
+        </div>
+
+        <div class="phase-card phase-p2">
+          <div class="phase-card-header">
+            <h3>2.5 <code>tul-e2e-runner</code> — Hermetic E2E Orchestrator &amp; Failure Diagnostic Bundle</h3>
+            <span class="pill pill-missing">Medium Effort &bull; Phase 2</span>
+          </div>
+          <p>
+            <strong>Observed Pain:</strong> Sequential E2E scripts (<code>02_drawing_and_history.ts</code> &rarr;
+            <code>03_layers_and_colors.ts</code>) leaked tab/tool state, <code>not_visible</code> timeouts hid <em>which</em>
+            ancestor clipped the element, and active live-preview polling slowed screenshot captures.
+          </p>
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+            <pre>tul-ctl run-suite crates/tul-paint/e2e \
+  --isolate --pause-preview --bundle-on-fail artifacts/fail_bundle/
+# Emits: ancestor clip-chain report, annotated PNG, console logs, and state slices.</pre>
+          </div>
+        </div>
+
+        <div class="phase-card phase-p2">
+          <div class="phase-card-header">
+            <h3>2.6 <code>tul-mcp</code> — Stateful MCP Server over <code>libdevtuls-client</code></h3>
+            <span class="pill pill-info">Agent Force-Multiplier &bull; Phase 2–3</span>
+          </div>
+          <p>
+            <strong>Observed Pain:</strong> Agents ran 86+ screenshot loops and 23+ <code>sleep</code> workarounds via shell
+            <code>tul-ctl</code> invocations, risking orphaned broker daemons on aborted turns. A stateful MCP server replaces
+            shell polling with typed tools and RAII session teardown on disconnect.
+          </p>
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+            <pre>tul-mcp --stdio
+# Exposes typed MCP tools:
+#   launch_or_attach, wait_for_ready, inspect_compact_tree,
+#   audit_and_annotate, eval_js, dap_probe
+# Automatically reaps child broker/target sessions when the MCP client disconnects.</pre>
+          </div>
+        </div>
+
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3>2.7 <code>tul-xcheck</code> — Cross-Platform Tree Diff &amp; Compatibility Gate</h3>
+            <span class="pill pill-nice">Quick Win &bull; Phase 1–2</span>
+          </div>
+          <p>
+            <strong>Observed Pain:</strong> Verifying uncommitted cross-OS drops like <code>linux-fixes-to-be-merged/</code> on
+            macOS without merging required manual tree comparisons, ignoring <code>.DS_Store</code>/<code>target/</code> noise,
+            and setting <code>DEVELOPER_DIR</code> manually.
+          </p>
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+            <pre>cargo xtask xcheck --baseline . --candidate linux-fixes-to-be-merged --out /tmp/xcheck.md
+# Filters .DS_Store/target noise, highlights #[cfg(...)] deltas, auto-resolves DEVELOPER_DIR,
+# and runs workspace tests + tul-ctl audit against the candidate tree.</pre>
+          </div>
+        </div>
+      </section>
+
+      <section id="roadmap-integration">
+        <h2>3. Priority &amp; Roadmap Integration</h2>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Tool</th><th>Target Phase</th><th>Effort</th><th>Primary Beneficiary</th><th>Dependency / Prerequisite</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>tul-lint</code></td>
+                <td><a href="roadmap.html#phase-1">Phase 1</a></td>
+                <td>S (3–4d)</td>
+                <td>Human Dev &amp; CI</td>
+                <td>None (<code>syn</code> / <code>ra_ap_syntax</code> or workspace <code>xtask</code>)</td>
+              </tr>
+              <tr>
+                <td><code>tul-xcheck</code></td>
+                <td><a href="roadmap.html#phase-1">Phase 1</a></td>
+                <td>XS (2d)</td>
+                <td>AI Agent &amp; Cross-OS Dev</td>
+                <td>None (workspace <code>xtask</code>)</td>
+              </tr>
+              <tr>
+                <td><code>tul-proto-lab</code> (Doctor + Replay)</td>
+                <td><a href="roadmap.html#phase-1">Phase 1–2</a></td>
+                <td>M (1–2w)</td>
+                <td>AI Agent &amp; Debugger Dev</td>
+                <td>Phase 0 bounded framing + Phase 2 <code>tul-rpc-dap</code></td>
+              </tr>
+              <tr>
+                <td><code>tul-layout-fuzz</code></td>
+                <td><a href="roadmap.html#phase-2">Phase 2</a></td>
+                <td>M (1w)</td>
+                <td><code>tul-core</code> / <code>tul-gpui</code> Dev</td>
+                <td>None (pure <code>tul-core</code> + <code>tul-gpui</code> test harness)</td>
+              </tr>
+              <tr>
+                <td><code>tul-e2e-runner</code></td>
+                <td><a href="roadmap.html#phase-2">Phase 2</a></td>
+                <td>M (1w)</td>
+                <td>QA &amp; AI Agent</td>
+                <td><code>TUL_CACHE_DIR</code> isolation + RAII viewport guard</td>
+              </tr>
+              <tr>
+                <td><code>tul-matrix</code></td>
+                <td><a href="roadmap.html#phase-2">Phase 2–3</a></td>
+                <td>M (1w)</td>
+                <td>UX, QA &amp; AI Agent</td>
+                <td>Phase 1 <code>cmd_audit</code> contrast &amp; RAII viewport fixes</td>
+              </tr>
+              <tr>
+                <td><code>tul-mcp</code></td>
+                <td><a href="roadmap.html#phase-2">Phase 2–3</a></td>
+                <td>M (1–2w)</td>
+                <td>AI Agent</td>
+                <td>Phase 2 <code>libdevtuls-client</code> extraction (zero-GUI deps)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

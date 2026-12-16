@@ -1,4 +1,5 @@
 mod commands;
+mod suite;
 mod tty;
 
 use std::env;
@@ -21,8 +22,8 @@ pub(crate) fn parse_viewport(spec: &str) -> Result<(f32, f32), String> {
         .trim()
         .parse()
         .map_err(|_| format!("Invalid viewport height in {spec:?}"))?;
-    if w < 100.0 || h < 100.0 {
-        return Err("Viewport dimensions must be >= 100×100".to_string());
+    if !w.is_finite() || !h.is_finite() || w < 100.0 || h < 100.0 {
+        return Err("Viewport dimensions must be finite and >= 100×100".to_string());
     }
     Ok((w, h))
 }
@@ -40,6 +41,9 @@ pub(crate) fn parse_point(spec: &str) -> Result<(f32, f32), String> {
         .trim()
         .parse()
         .map_err(|_| format!("Invalid y coordinate in {spec:?}"))?;
+    if !x.is_finite() || !y.is_finite() {
+        return Err("Point coordinates must be finite".to_string());
+    }
     Ok((x, y))
 }
 
@@ -162,9 +166,17 @@ USAGE:
   tul-ctl attach     [--pid <pid> | --app <name>] [--name default]
   tul-ctl stop       [--name default]
   tul-ctl list
-  tul-ctl layout     [--name default] [--win 0] [--tree | --render-tree] [--filter <needle>] [--out <path>]
-  tul-ctl audit      [--name default] [--win 0] [--viewports 1280x800,800x600] [--contrast] [--out <path>]
+  tul-ctl doctor     [--binary <path>] [--json]
+  tul-ctl replay     --trace <path.ndjson> [--fault none|oversized-frame|eof|corrupt-header] [--out <path>]
+  tul-ctl run-suite  <dir> [--name default] [--win 0] [--isolate] [--bundle-on-fail <dir>] [--out <path>]
+  tul-ctl matrix     [--name default] [--win 0] [--themes orbit,light] [--viewports 1280x800,1440x900] [--contrast] [--out <path.html>]
+  tul-ctl layout     [--name default] [--win 0] [--scope <id>] [--tree | --render-tree | --compact] [--filter <needle>] [--out <path>]
+  tul-ctl audit      [--name default] [--win 0] [--scope <id>] [--viewports 1280x800,800x600] [--contrast] [--annotate-out <path.png>] [--fail-on <error|warning>] [--format <json|sarif|junit>] [--out <path>]
+  tul-ctl nesting    [--name default] [--win 0] --prefix <id-prefix> [--scope <id>] [--min-indent 8] [--out <path>]
   tul-ctl state      [--name default] [<state_name>]
+  tul-ctl cmd        [--name default] [<command_name> [--args '<json>']]
+  tul-ctl reload-plugin [--name default] [<plugin_id>] [--reset-state]
+  tul-ctl dap-probe  (<binary> | --pid <pid>) [--bp <file:line>]... [--stop-on-entry] [--depth 3] [--arg <v>]... [--cwd <dir>] [--timeout-ms 15000] [--out <path.json>]
   tul-ctl focus      [--name default] [--win 0]
   tul-ctl paint-flash [--name default] <on|off>
   tul-ctl diff       <baseline.png> <current.png> [--out <diff.png>] [--threshold 8]
@@ -198,9 +210,17 @@ fn main() {
         "attach" => commands::cmd_attach(&args[1..]),
         "stop" => commands::cmd_stop(&args[1..]),
         "list" => commands::cmd_list(),
+        "doctor" => commands::cmd_doctor(&args[1..]),
+        "replay" => commands::cmd_replay(&args[1..]),
+        "run-suite" => suite::cmd_run_suite(&args[1..]),
+        "matrix" => suite::cmd_matrix(&args[1..]),
         "layout" => commands::cmd_layout(&args[1..]),
         "audit" => commands::cmd_audit(&args[1..]),
+        "nesting" => commands::cmd_nesting(&args[1..]),
         "state" => commands::cmd_state(&args[1..]),
+        "cmd" => commands::cmd_invoke_command(&args[1..]),
+        "reload-plugin" => commands::cmd_reload_plugin(&args[1..]),
+        "dap-probe" => commands::cmd_dap_probe(&args[1..]),
         "focus" => commands::cmd_focus(&args[1..]),
         "paint-flash" => commands::cmd_paint_flash(&args[1..]),
         "diff" => commands::cmd_diff(&args[1..]),
@@ -221,5 +241,40 @@ fn main() {
     if let Err(err) = res {
         eprintln!("tul-ctl error: {err}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_viewport_accepts_valid_and_rejects_non_finite_or_tiny() {
+        assert_eq!(parse_viewport("1440x900").unwrap(), (1440.0, 900.0));
+        assert!(parse_viewport("80x900").is_err());
+        assert!(parse_viewport("NaNx900").is_err());
+        assert!(parse_viewport("infx900").is_err());
+    }
+
+    #[test]
+    fn parse_point_accepts_valid_and_rejects_non_finite() {
+        assert_eq!(parse_point("12.5,34.0").unwrap(), (12.5, 34.0));
+        assert!(parse_point("NaN,10").is_err());
+        assert!(parse_point("10,inf").is_err());
+    }
+
+    #[test]
+    fn parse_common_flags_extracts_name_win_and_rest() {
+        let args: Vec<String> = vec![
+            "--name".into(),
+            "ci".into(),
+            "--win".into(),
+            "2".into(),
+            "--contrast".into(),
+        ];
+        let (name, win, rest) = parse_common_flags(&args).unwrap();
+        assert_eq!(name, "ci");
+        assert_eq!(win, 2);
+        assert_eq!(rest, vec!["--contrast"]);
     }
 }

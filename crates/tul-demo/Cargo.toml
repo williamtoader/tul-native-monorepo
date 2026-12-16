@@ -7,6 +7,9 @@ license.workspace = true
 [dependencies]
 tul-core.workspace = true
 tul-gpui.workspace = true
+tul-ui.workspace = true
+tul-style.workspace = true
+tul-store.workspace = true
 libdevtuls.workspace = true
 gpui-kit.workspace = true
 serde.workspace = true

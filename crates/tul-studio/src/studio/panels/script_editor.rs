@@ -1,30 +1,73 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Editor, EditorState, InputEvent};
+use gpui_kit::component::highlighter::{Diagnostic, DiagnosticSeverity};
+use gpui_kit::component::input::{
+    Editor, EditorState, InputEvent, Position, RopeExt as _, TabSize,
+};
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::{
-    div, px, rgb, rgba, AppContext, Context, CursorStyle, Entity, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    TestSupportExt as _, Window,
+    div, px, rgb, rgba, App, AppContext, Context, CursorStyle, Entity, Focusable as _, FontWeight,
+    InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, TestSupportExt as _, Window,
 };
 use tul_gpui::ComponentContext;
 
-use crate::script::TestStep;
+use crate::js_engine::SuiteScriptKind;
+use crate::script::{TestScript, TestStep};
+use crate::studio::commands::{effective_shortcut_by_id, format_shortcut_display};
+use crate::studio::lsp::{attach_editor_intelligence, LspKind, LspManager, LspServerStatus};
 use crate::studio::panels::{panel_toolbar, section_heading, segmented_item, segmented_track, v_divider};
-use crate::studio::state::{ScriptMode, StudioState};
+use crate::studio::state::{EditorCommand, ScriptMode, StudioState};
 
 pub struct ScriptEditorPanel {
     ctx: ComponentContext,
     studio: Entity<StudioState>,
+    lsp_manager: Arc<LspManager>,
     editor_state: Entity<EditorState>,
     ts_editor_state: Entity<EditorState>,
     synced_revision: u64,
     synced_ts_revision: u64,
+    synced_ts_lang: &'static str,
+    ts_doc_path: PathBuf,
+    last_ts_diag_rev: u64,
+    soft_wrap: bool,
     json_error: Option<String>,
+    synced_settings_rev: u64,
+    last_editor_cmd_seq: u64,
 }
 
 impl ScriptEditorPanel {
+    fn sync_json_diagnostics(editor: &mut EditorState, raw: &str) -> Option<String> {
+        if let Some(diags) = editor.diagnostics_mut() {
+            diags.clear();
+        }
+        match serde_json::from_str::<TestScript>(raw) {
+            Ok(_) => None,
+            Err(err) => {
+                let line_count = editor.text().lines_len();
+                if line_count > 0 {
+                    let max_line = line_count.saturating_sub(1);
+                    let line = err.line().saturating_sub(1).min(max_line) as u32;
+                    let col = err.column().saturating_sub(1) as u32;
+                    let start = Position::new(line, col);
+                    let end = Position::new(line, col.saturating_add(1));
+                    if let Some(diags) = editor.diagnostics_mut() {
+                        diags.push(
+                            Diagnostic::new(start..end, err.to_string())
+                                .with_severity(DiagnosticSeverity::Error)
+                                .with_source("json"),
+                        );
+                    }
+                }
+                Some(format!("Invalid script JSON: {err}"))
+            }
+        }
+    }
+
     pub fn new(
         ctx: ComponentContext,
         studio: Entity<StudioState>,
@@ -33,31 +76,116 @@ impl ScriptEditorPanel {
     ) -> Self {
         cx.observe(&studio, |_, _, cx| cx.notify()).detach();
 
-        let (initial_json, rev, initial_ts, ts_rev) = {
+        let (
+            initial_json,
+            rev,
+            initial_ts,
+            ts_rev,
+            ts_doc_path,
+            json_doc_path,
+            lsp_manager,
+            settings,
+            settings_rev,
+            editor_cmd_seq,
+        ) = {
             let s = studio.read(cx);
             let txt = serde_json::to_string_pretty(&s.script).unwrap_or_default();
-            (txt, s.script_revision, s.ts_source.clone(), s.ts_revision)
+            let doc_path = s.project_root.join(".tul_studio_script.ts");
+            let json_path = s.project_root.join(".tul_studio_script.json");
+            (
+                txt,
+                s.script_revision,
+                s.ts_source.clone(),
+                s.ts_revision,
+                doc_path,
+                json_path,
+                s.lsp_manager.clone(),
+                s.settings.clone(),
+                s.settings_revision,
+                s.editor_command_seq,
+            )
         };
 
+        lsp_manager.did_open(&ts_doc_path, initial_ts.clone());
+        let tab_size = settings.effective_tab_size("typescript");
+
+        let studio_for_json_lsp = studio.clone();
+        let lsp_for_json = lsp_manager.clone();
         let editor_state = cx.new(|cx| {
-            EditorState::new(window, cx)
+            let mut st = EditorState::new(window, cx)
                 .default_value(initial_json)
-                .line_number(true)
                 .language("json")
+                .line_number(settings.line_numbers)
+                .folding(settings.folding)
+                .indent_guides(settings.indent_guides)
+                .searchable(true)
+                .auto_close(settings.auto_close_brackets)
+                .smart_indent(settings.smart_indent)
+                .soft_wrap(settings.soft_wrap)
+                .tab_size(TabSize {
+                    tab_size,
+                    hard_tabs: settings.hard_tabs,
+                });
+            attach_editor_intelligence(
+                &mut st,
+                lsp_for_json,
+                studio_for_json_lsp,
+                json_doc_path,
+                "json",
+                None,
+            );
+            st
         });
 
+        let studio_for_ts_lsp = studio.clone();
+        let ts_path_for_lsp = ts_doc_path.clone();
         let ts_editor_state = cx.new(|cx| {
-            EditorState::new(window, cx)
+            let mut st = EditorState::new(window, cx)
                 .default_value(initial_ts)
-                .line_number(true)
                 .language("typescript")
+                .line_number(settings.line_numbers)
+                .folding(settings.folding)
+                .indent_guides(settings.indent_guides)
+                .searchable(true)
+                .auto_close(settings.auto_close_brackets)
+                .smart_indent(settings.smart_indent)
+                .soft_wrap(settings.soft_wrap)
+                .tab_size(TabSize {
+                    tab_size,
+                    hard_tabs: settings.hard_tabs,
+                });
+            attach_editor_intelligence(
+                &mut st,
+                lsp_manager.clone(),
+                studio_for_ts_lsp,
+                ts_path_for_lsp,
+                "typescript",
+                Some(LspKind::TypeScript),
+            );
+            st
         });
 
         let st_ts = studio.clone();
+        let ts_path_change = ts_doc_path.clone();
         cx.subscribe(&ts_editor_state, move |_, state, ev: &InputEvent, cx| {
             if matches!(ev, InputEvent::Change) {
                 let val = state.read(cx).value().to_string();
-                st_ts.update(cx, |s, _| s.set_ts_source(val));
+                st_ts.read(cx).lsp_manager.did_change(&ts_path_change, val.clone());
+                st_ts.update(cx, |s, _| {
+                    s.bump_buffer_rev(&ts_path_change);
+                    s.set_ts_source(val);
+                });
+                cx.notify();
+            }
+        })
+        .detach();
+
+        cx.subscribe(&editor_state, |this, state, ev: &InputEvent, cx| {
+            if matches!(ev, InputEvent::Change) {
+                let raw = state.read(cx).value().to_string();
+                let err = state.update(cx, |ed, _| Self::sync_json_diagnostics(ed, &raw));
+                this.json_error = err;
+                cx.notify();
             }
         })
         .detach();
@@ -65,16 +193,50 @@ impl ScriptEditorPanel {
         Self {
             ctx,
             studio,
+            lsp_manager,
             editor_state,
             ts_editor_state,
             synced_revision: rev,
             synced_ts_revision: ts_rev,
+            synced_ts_lang: "typescript",
+            ts_doc_path,
+            last_ts_diag_rev: 0,
+            soft_wrap: settings.soft_wrap,
             json_error: None,
+            synced_settings_rev: settings_rev,
+            last_editor_cmd_seq: editor_cmd_seq,
+        }
+    }
+
+    fn is_target_editor(&self, window: &Window, cx: &App) -> bool {
+        if self.ts_editor_state.read(cx).focus_handle(cx).is_focused(window)
+            || self.editor_state.read(cx).focus_handle(cx).is_focused(window)
+        {
+            return true;
+        }
+        let ws = self.ctx.workspace.read(cx);
+        let active_comp_id = ws
+            .engine
+            .active_stack()
+            .and_then(|sid| ws.engine.node(sid))
+            .and_then(|s| s.as_stack().and_then(|st| s.children.get(st.active_child_index)))
+            .cloned();
+        let active_comp_name = active_comp_id
+            .as_ref()
+            .and_then(|cid| ws.engine.get_component_by_id(cid))
+            .and_then(|n| n.as_component())
+            .map(|c| c.component_name.as_str());
+        match active_comp_name {
+            Some("script_editor") => active_comp_id.as_ref() == Some(&self.ctx.component_id),
+            Some("file_editor") => false,
+            _ => self.studio.read(cx).active_file_path.is_none(),
         }
     }
 
     fn apply_editor_json(&mut self, cx: &mut Context<Self>) {
         let raw = self.editor_state.read(cx).value().to_string();
+        self.editor_state
+            .update(cx, |ed, _| Self::sync_json_diagnostics(ed, &raw));
         let res = self.studio.update(cx, |s, cx| s.apply_script_json(&raw, cx));
         match res {
             Ok(()) => {
@@ -147,8 +309,122 @@ impl Render for ScriptEditorPanel {
 
         if let Some(ts) = next_ts {
             self.synced_ts_revision = ts_rev;
+            let mgr = self.studio.read(cx).lsp_manager.clone();
+            mgr.did_change(&self.ts_doc_path, ts.clone());
             self.ts_editor_state
                 .update(cx, |s, cx| s.set_value(ts, window, cx));
+        }
+
+        let (
+            ts_diag_rev,
+            ts_diags,
+            ts_lsp_status,
+            settings,
+            settings_rev,
+            editor_cmd_seq,
+            pending_editor_cmd,
+        ) = {
+            let s = self.studio.read(cx);
+            (
+                s.lsp_diagnostics_rev,
+                s.lsp_diagnostics
+                    .get(&self.ts_doc_path)
+                    .cloned()
+                    .unwrap_or_default(),
+                s.lsp_ts_status.clone(),
+                s.settings.clone(),
+                s.settings_revision,
+                s.editor_command_seq,
+                s.pending_editor_command,
+            )
+        };
+
+        if settings_rev != self.synced_settings_rev {
+            self.synced_settings_rev = settings_rev;
+            self.soft_wrap = settings.soft_wrap;
+            let tab_size = settings.effective_tab_size("typescript");
+            let hard_tabs = settings.hard_tabs;
+            let line_number = settings.line_numbers;
+            let folding = settings.folding;
+            let indent_guides = settings.indent_guides;
+            let auto_close = settings.auto_close_brackets;
+            let smart_indent = settings.smart_indent;
+            let wrap = settings.soft_wrap;
+            for ed_state in [&self.ts_editor_state, &self.editor_state] {
+                ed_state.update(cx, |ed, cx| {
+                    ed.set_soft_wrap(wrap, window, cx);
+                    ed.set_line_number(line_number, window, cx);
+                    ed.set_folding(folding, window, cx);
+                    ed.set_indent_guides(indent_guides, window, cx);
+                    ed.set_auto_close(auto_close, window, cx);
+                    ed.set_smart_indent(smart_indent, window, cx);
+                    ed.set_tab_size(
+                        TabSize {
+                            tab_size,
+                            hard_tabs,
+                        },
+                        cx,
+                    );
+                });
+            }
+        }
+
+        if editor_cmd_seq != self.last_editor_cmd_seq {
+            self.last_editor_cmd_seq = editor_cmd_seq;
+            if let Some(cmd) = pending_editor_cmd
+                && self.is_target_editor(window, cx)
+            {
+                let target = if mode == ScriptMode::TypeScript {
+                    &self.ts_editor_state
+                } else {
+                    &self.editor_state
+                };
+                target.update(cx, |ed, cx| match cmd {
+                    EditorCommand::TriggerCompletions => ed.show_completions(window, cx),
+                    EditorCommand::FoldAll => ed.fold_all(cx),
+                    EditorCommand::UnfoldAll => ed.unfold_all(cx),
+                    EditorCommand::OpenFind => {
+                        ed.focus(window, cx);
+                        ed.open_search(false, cx);
+                    }
+                    EditorCommand::OpenReplace => {
+                        ed.focus(window, cx);
+                        ed.open_search(true, cx);
+                    }
+                    EditorCommand::ToggleSoftWrap => {}
+                });
+            }
+        }
+        if ts_diag_rev != self.last_ts_diag_rev {
+            self.last_ts_diag_rev = ts_diag_rev;
+            self.ts_editor_state.update(cx, |ed, cx| {
+                let line_count = ed.text().lines_len();
+                if let Some(set) = ed.diagnostics_mut() {
+                    set.clear();
+                    if line_count > 0 {
+                        let max_line = line_count.saturating_sub(1) as u32;
+                        for mut d in ts_diags {
+                            d.range.start.line = d.range.start.line.min(max_line);
+                            d.range.end.line = d.range.end.line.min(max_line);
+                            set.push(Diagnostic::from(d));
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        }
+
+        let target_ts_lang = active_suite_idx
+            .and_then(|idx| suite_scripts.get(idx))
+            .map(|item| match item.kind {
+                SuiteScriptKind::JavaScript => "javascript",
+                _ => "typescript",
+            })
+            .unwrap_or("typescript");
+        if target_ts_lang != self.synced_ts_lang {
+            self.synced_ts_lang = target_ts_lang;
+            self.ts_editor_state
+                .update(cx, |ed, cx| ed.set_highlighter(target_ts_lang, cx));
         }
 
         let st_mode_ts = self.studio.clone();
@@ -356,13 +632,7 @@ impl Render for ScriptEditorPanel {
                     }),
             );
 
-        let mut templates_strip = div()
-            .flex_none()
-            .px(px(10.0))
-            .py(px(4.0))
-            .bg(theme.bg_panel)
-            .border_b_1()
-            .border_color(theme.border)
+        let mut templates_left = div()
             .flex()
             .flex_row()
             .flex_wrap()
@@ -378,7 +648,7 @@ impl Render for ScriptEditorPanel {
             );
 
         if mode == ScriptMode::TypeScript {
-            templates_strip = templates_strip
+            templates_left = templates_left
                 .child(
                     Button::new("ts-preset-0")
                         .ghost()
@@ -407,7 +677,7 @@ impl Render for ScriptEditorPanel {
                         }),
                 );
         } else {
-            templates_strip = templates_strip
+            templates_left = templates_left
                 .child(
                     Button::new("script-preset-0")
                         .ghost()
@@ -443,6 +713,118 @@ impl Render for ScriptEditorPanel {
                         .child(script_name),
                 );
         }
+
+        let wrap_btn = if self.soft_wrap {
+            Button::new("script-editor-wrap-btn").secondary()
+        } else {
+            Button::new("script-editor-wrap-btn").ghost()
+        }
+        .xsmall()
+        .label("Wrap")
+        .tooltip("Toggle Soft Wrap")
+        .on_click(cx.listener(|this, _, window, cx| {
+            this.soft_wrap = !this.soft_wrap;
+            let wrap = this.soft_wrap;
+            this.ts_editor_state
+                .update(cx, |ed, cx| ed.set_soft_wrap(wrap, window, cx));
+            this.editor_state
+                .update(cx, |ed, cx| ed.set_soft_wrap(wrap, window, cx));
+            cx.notify();
+        }));
+
+        let editor_utils = div()
+            .flex_none()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(2.0))
+            .child(
+                Button::new("script-editor-complete-btn")
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::Sparkles)
+                    .label("Complete")
+                    .tooltip(format!(
+                        "Trigger Code Completions ({})",
+                        effective_shortcut_by_id("editor.trigger_completions", &settings)
+                            .map(|s| format_shortcut_display(&s))
+                            .unwrap_or_else(|| "Unbound".to_string())
+                    ))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let target = if mode == ScriptMode::TypeScript {
+                            &this.ts_editor_state
+                        } else {
+                            &this.editor_state
+                        };
+                        target.update(cx, |ed, cx| ed.show_completions(window, cx));
+                    })),
+            )
+            .child(
+                Button::new("script-editor-find-btn")
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::Search)
+                    .label("Find")
+                    .tooltip("Find & Replace (⌘F)")
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let target = if mode == ScriptMode::TypeScript {
+                            &this.ts_editor_state
+                        } else {
+                            &this.editor_state
+                        };
+                        target.update(cx, |ed, cx| {
+                            ed.focus(window, cx);
+                            ed.open_search(false, cx);
+                        });
+                    })),
+            )
+            .child(wrap_btn)
+            .child(
+                Button::new("script-editor-fold-btn")
+                    .ghost()
+                    .xsmall()
+                    .label("Fold")
+                    .tooltip("Fold All Blocks")
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let target = if mode == ScriptMode::TypeScript {
+                            &this.ts_editor_state
+                        } else {
+                            &this.editor_state
+                        };
+                        target.update(cx, |ed, cx| ed.fold_all(cx));
+                    })),
+            )
+            .child(
+                Button::new("script-editor-unfold-btn")
+                    .ghost()
+                    .xsmall()
+                    .label("Unfold")
+                    .tooltip("Unfold All Blocks")
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let target = if mode == ScriptMode::TypeScript {
+                            &this.ts_editor_state
+                        } else {
+                            &this.editor_state
+                        };
+                        target.update(cx, |ed, cx| ed.unfold_all(cx));
+                    })),
+            );
+
+        let templates_strip = div()
+            .flex_none()
+            .px(px(10.0))
+            .py(px(4.0))
+            .bg(theme.bg_panel)
+            .border_b_1()
+            .border_color(theme.border)
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(px(6.0))
+            .child(templates_left)
+            .child(editor_utils);
 
         let mut root = div()
             .id("tul-studio-script-editor-root")
@@ -613,49 +995,175 @@ impl Render for ScriptEditorPanel {
                 .child(suite_tabs);
         }
 
+        let (cursor_pos, line_count, lang_label) = if mode == ScriptMode::TypeScript {
+            let ed = self.ts_editor_state.read(cx);
+            let lang = if self.synced_ts_lang == "javascript" {
+                "JavaScript"
+            } else {
+                "TypeScript"
+            };
+            (ed.cursor_position(), ed.text().lines_len(), lang)
+        } else {
+            let ed = self.editor_state.read(cx);
+            (ed.cursor_position(), ed.text().lines_len(), "JSON")
+        };
+
+        let mut status_left = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(8.0))
+            .child(Tag::secondary().outline().child(lang_label))
+            .child(format!("{line_count} lines"));
+
         if mode == ScriptMode::TypeScript {
-            return root.child(
+            let st_ts_retry = self.studio.clone();
+            match ts_lsp_status {
+                LspServerStatus::Unavailable(msg) | LspServerStatus::Error(msg) => {
+                    let short = if msg.contains("Fallback") || msg.contains("fallback") {
+                        "Fallback"
+                    } else {
+                        "Error"
+                    };
+                    status_left = status_left.child(
+                        Button::new("script-editor-lsp-retry-btn")
+                            .ghost()
+                            .xsmall()
+                            .label(format!("LSP: {short} (Retry)"))
+                            .tooltip(msg)
+                            .on_click(move |_, _, cx| {
+                                st_ts_retry
+                                    .read(cx)
+                                    .lsp_manager
+                                    .clone()
+                                    .retry(LspKind::TypeScript);
+                            }),
+                    );
+                }
+                other => {
+                    status_left = status_left.child(
+                        Tag::secondary()
+                            .outline()
+                            .child(format!("LSP: {}", other.short_label())),
+                    );
+                }
+            }
+        } else if self.json_error.is_some() {
+                status_left = status_left.child(
+                    div()
+                        .text_color(rgb(0xfca5a5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child("1 error"),
+                );
+        } else if mode == ScriptMode::Json {
+            status_left = status_left.child(
+                div()
+                    .text_color(rgb(0x4ade80))
+                    .child("Valid JSON"),
+            );
+        }
+
+        let editor_font_size = settings.clamped_font_size();
+        let tab_spaces = format!(
+            "{}: {}",
+            if settings.hard_tabs { "Tabs" } else { "Spaces" },
+            settings.effective_tab_size("typescript")
+        );
+        let status_bar = div()
+            .id("tul-studio-script-editor-statusbar")
+            .flex_none()
+            .px(px(10.0))
+            .py(px(3.0))
+            .bg(theme.bg_panel)
+            .border_t_1()
+            .border_color(theme.border)
+            .text_size(px(10.5))
+            .text_color(theme.text_secondary)
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .child(status_left)
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(10.0))
+                    .child(format!(
+                        "Ln {}, Col {}",
+                        cursor_pos.line + 1,
+                        cursor_pos.character + 1
+                    ))
+                    .child(tab_spaces)
+                    .child(if self.soft_wrap {
+                        "Wrap: On"
+                    } else {
+                        "Wrap: Off"
+                    }),
+            );
+
+        let root = if mode == ScriptMode::TypeScript {
+            root.child(
                 div()
                     .flex_1()
                     .min_h_0()
                     .size_full()
-                    .child(Editor::new(&self.ts_editor_state).h_full().bordered(false)),
-            );
-        }
-
-        root = root.child(
-            div()
-                .flex_none()
-                .p(px(10.0))
-                .border_b_1()
-                .border_color(theme.border)
-                .bg(theme.bg_panel)
-                .flex()
-                .flex_col()
-                .gap(px(6.0))
-                .child(section_heading("INTERACTIVE STEPS", &theme))
-                .child(step_list),
-        );
-
-        if let Some(ref err) = self.json_error {
+                    .child(
+                        Editor::new(&self.ts_editor_state)
+                            .h_full()
+                            .bordered(false)
+                            .text_size(px(editor_font_size)),
+                    ),
+            )
+        } else {
             root = root.child(
                 div()
                     .flex_none()
-                    .px(px(12.0))
-                    .py(px(6.0))
-                    .bg(rgba(0xef444422))
-                    .text_color(rgb(0xfca5a5))
-                    .text_size(px(11.5))
-                    .child(err.clone()),
+                    .p(px(10.0))
+                    .border_b_1()
+                    .border_color(theme.border)
+                    .bg(theme.bg_panel)
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .child(section_heading("INTERACTIVE STEPS", &theme))
+                    .child(step_list),
             );
-        }
 
-        root.child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .size_full()
-                .child(Editor::new(&self.editor_state).h_full().bordered(false)),
-        )
+            if let Some(ref err) = self.json_error {
+                root = root.child(
+                    div()
+                        .flex_none()
+                        .px(px(12.0))
+                        .py(px(6.0))
+                        .bg(rgba(0xef444422))
+                        .text_color(rgb(0xfca5a5))
+                        .text_size(px(11.5))
+                        .child(err.clone()),
+                );
+            }
+
+            root.child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .size_full()
+                    .child(
+                        Editor::new(&self.editor_state)
+                            .h_full()
+                            .bordered(false)
+                            .text_size(px(editor_font_size)),
+                    ),
+            )
+        };
+
+        root.child(status_bar)
+    }
+}
+
+impl Drop for ScriptEditorPanel {
+    fn drop(&mut self) {
+        self.lsp_manager.did_close(&self.ts_doc_path);
     }
 }

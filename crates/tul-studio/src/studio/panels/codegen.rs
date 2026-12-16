@@ -1,10 +1,11 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::{Editor, EditorState, RopeExt as _, TabSize};
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::{
-    div, px, ClipboardItem, Context, Entity, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Render, StatefulInteractiveElement, Styled, TestSupportExt as _, Window,
+    div, px, AppContext, ClipboardItem, Context, Entity, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, Render, Styled, TestSupportExt as _, Window,
 };
 use tul_gpui::ComponentContext;
 
@@ -15,71 +16,83 @@ use crate::studio::state::StudioState;
 pub struct CodegenPanel {
     ctx: ComponentContext,
     studio: Entity<StudioState>,
+    editor_state: Entity<EditorState>,
+    synced_code: String,
     last_copied_rev: Option<u64>,
+    soft_wrap: bool,
 }
 
 impl CodegenPanel {
     pub fn new(
         ctx: ComponentContext,
         studio: Entity<StudioState>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         cx.observe(&studio, |_, _, cx| cx.notify()).detach();
+        let initial_code = {
+            let s = studio.read(cx);
+            let bin_expr = s.selected_preset.binary_hint_expr(&s.custom_program);
+            generate_rust_test(&s.script, &bin_expr)
+        };
+        let editor_state = cx.new(|cx| {
+            EditorState::new(window, cx)
+                .default_value(initial_code.clone())
+                .language("rust")
+                .line_number(true)
+                .folding(true)
+                .indent_guides(true)
+                .searchable(true)
+                .soft_wrap(false)
+                .tab_size(TabSize {
+                    tab_size: 4,
+                    hard_tabs: false,
+                })
+        });
         Self {
             ctx,
             studio,
+            editor_state,
+            synced_code: initial_code,
             last_copied_rev: None,
+            soft_wrap: false,
         }
     }
 }
 
 impl Render for CodegenPanel {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.ctx.theme(cx);
         let (code, rev) = {
             let s = self.studio.read(cx);
             let bin_expr = s.selected_preset.binary_hint_expr(&s.custom_program);
             (generate_rust_test(&s.script, &bin_expr), s.script_revision)
         };
-        let is_copied = self.last_copied_rev == Some(rev);
-        let code_for_copy = code.clone();
-
-        let mut lines_col = div()
-            .id("tul-studio-codegen-scroll")
-            .flex_1()
-            .min_h_0()
-            .size_full()
-            .overflow_y_scroll()
-            .p(px(14.0))
-            .bg(theme.bg_editor)
-            .text_color(theme.text_editor)
-            .font_family(theme.mono_font_family.clone())
-            .text_size(px(12.0))
-            .flex()
-            .flex_col()
-            .gap(px(2.0));
-
-        for (idx, line) in code.lines().enumerate() {
-            lines_col = lines_col.child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .gap(px(12.0))
-                    .child(
-                        div()
-                            .w(px(30.0))
-                            .flex_none()
-                            .text_color(theme.text_secondary)
-                            .child(format!("{:>3}", idx + 1)),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .whitespace_nowrap()
-                            .child(line.to_string()),
-                    ),
-            );
+        if code != self.synced_code {
+            self.synced_code = code.clone();
+            self.editor_state
+                .update(cx, |ed, cx| ed.set_value(code.clone(), window, cx));
         }
+
+        let is_copied = self.last_copied_rev == Some(rev);
+        let code_for_copy = code;
+        let line_count = self.editor_state.read(cx).text().lines_len();
+
+        let wrap_btn = if self.soft_wrap {
+            Button::new("codegen-wrap-btn").secondary()
+        } else {
+            Button::new("codegen-wrap-btn").ghost()
+        }
+        .xsmall()
+        .label("Wrap")
+        .tooltip("Toggle Soft Wrap")
+        .on_click(cx.listener(|this, _, window, cx| {
+            this.soft_wrap = !this.soft_wrap;
+            let wrap = this.soft_wrap;
+            this.editor_state
+                .update(cx, |ed, cx| ed.set_soft_wrap(wrap, window, cx));
+            cx.notify();
+        }));
 
         div()
             .id("tul-studio-codegen-root")
@@ -106,28 +119,100 @@ impl Render for CodegenPanel {
                             .child(Tag::info().outline().child("tul-studio API")),
                     )
                     .child(
-                        Button::new("codegen-copy-btn")
-                            .primary()
-                            .xsmall()
-                            .icon(if is_copied {
-                                IconName::Check
-                            } else {
-                                IconName::Copy
-                            })
-                            .label(if is_copied {
-                                "Copied!"
-                            } else {
-                                "Copy Rust Test"
-                            })
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(
-                                    code_for_copy.clone(),
-                                ));
-                                this.last_copied_rev = Some(rev);
-                                cx.notify();
-                            })),
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(4.0))
+                            .child(
+                                Button::new("codegen-find-btn")
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(IconName::Search)
+                                    .label("Find")
+                                    .tooltip("Find (⌘F)")
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.editor_state.update(cx, |ed, cx| {
+                                            ed.focus(window, cx);
+                                            ed.open_search(false, cx);
+                                        });
+                                    })),
+                            )
+                            .child(wrap_btn)
+                            .child(
+                                Button::new("codegen-copy-btn")
+                                    .primary()
+                                    .xsmall()
+                                    .icon(if is_copied {
+                                        IconName::Check
+                                    } else {
+                                        IconName::Copy
+                                    })
+                                    .label(if is_copied {
+                                        "Copied!"
+                                    } else {
+                                        "Copy Rust Test"
+                                    })
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(
+                                            code_for_copy.clone(),
+                                        ));
+                                        this.last_copied_rev = Some(rev);
+                                        cx.notify();
+                                    })),
+                            ),
                     ),
             )
-            .child(lines_col)
+            .child(
+                div()
+                    .id("tul-studio-codegen-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .size_full()
+                    .child(
+                        Editor::new(&self.editor_state)
+                            .readonly(true)
+                            .h_full()
+                            .bordered(false),
+                    ),
+            )
+            .child(
+                div()
+                    .id("tul-studio-codegen-statusbar")
+                    .flex_none()
+                    .px(px(10.0))
+                    .py(px(3.0))
+                    .bg(theme.bg_panel)
+                    .border_t_1()
+                    .border_color(theme.border)
+                    .text_size(px(10.5))
+                    .text_color(theme.text_secondary)
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(8.0))
+                            .child(Tag::secondary().outline().child("Rust (Read-only)"))
+                            .child(format!("{line_count} lines")),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(10.0))
+                            .child("Spaces: 4")
+                            .child(if self.soft_wrap {
+                                "Wrap: On"
+                            } else {
+                                "Wrap: Off"
+                            }),
+                    ),
+            )
     }
 }

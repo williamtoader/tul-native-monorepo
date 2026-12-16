@@ -1,0 +1,80 @@
+id = "theme-pack-rs"
+name = "Aurora Theme Pack (Rust WASM)"
+version = "0.1.0"
+description = "Headless Rust WASM theme pack contributing 6 curated developer color themes."
+wasm_path = "plugin.wasm"
+
+[permissions]
+themes = true
+
+[[themes]]
+id = "tokyo-night-storm"
+name = "Tokyo Night Storm"
+base = "orbit"
+bg_base = "#1a1b26"
+bg_panel = "#24283b"
+bg_tab = "#1f2335"
+accent = "#7aa2f7"
+text_primary = "#c0caf5"
+text_secondary = "#7982a9"
+border = "#3b4261"
+
+[[themes]]
+id = "catppuccin-mocha"
+name = "Catppuccin Mocha"
+base = "orbit"
+bg_base = "#1e1e2e"
+bg_panel = "#181825"
+bg_tab = "#313244"
+accent = "#cba6f7"
+text_primary = "#cdd6f4"
+text_secondary = "#a6adc8"
+border = "#45475a"
+
+[[themes]]
+id = "gruvbox-dark-hard"
+name = "Gruvbox Dark Hard"
+base = "orbit"
+bg_base = "#1d2021"
+bg_panel = "#282828"
+bg_tab = "#32302f"
+accent = "#fabd2f"
+text_primary = "#ebdbb2"
+text_secondary = "#a89984"
+border = "#504945"
+
+[[themes]]
+id = "nord-aurora"
+name = "Nord Aurora"
+base = "orbit"
+bg_base = "#2e3440"
+bg_panel = "#3b4252"
+bg_tab = "#434c5e"
+accent = "#88c0d0"
+text_primary = "#eceff4"
+text_secondary = "#d8dee9"
+border = "#4c566a"
+
+[[themes]]
+id = "rose-pine-moon"
+name = "Rosé Pine Moon"
+base = "orbit"
+bg_base = "#232136"
+bg_panel = "#2a273f"
+bg_tab = "#393552"
+accent = "#ea9a97"
+text_primary = "#e0def4"
+text_secondary = "#908caa"
+border = "#44415a"
+
+[[themes]]
+id = "synthwave-84"
+name = "Synthwave '84"
+base = "orbit"
+bg_base = "#1b1429"
+bg_panel = "#241b35"
+bg_tab = "#2f2447"
+accent = "#ff7edb"
+text_primary = "#f4effa"
+text_secondary = "#b8a9d9"
+border = "#49366e"

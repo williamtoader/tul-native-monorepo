@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Review &amp; Analysis — tul-gpui, tul-ctl &amp; tul-studio</title>
+  <link rel="stylesheet" href="assets/docs.css" />
+  <script src="assets/docs.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span>tul-rust</span>
+        <span class="badge">Review &amp; Analysis</span>
+      </a>
+      <nav class="topnav">
+        <a href="index.html">Overview</a>
+        <a href="tul-core.html">tul-core</a>
+        <a href="tul-gpui.html">tul-gpui</a>
+        <a href="libdevtuls.html">libdevtuls</a>
+        <a href="tul-studio.html">TulStudio &amp; CLI</a>
+        <a href="repl-guide.html">JS REPL</a>
+        <a href="apps.html">Apps</a>
+        <a class="active" href="review-analysis.html">Review &amp; Analysis</a>
+        <a href="roadmap.html">Roadmap</a>
+        <a href="agent-tools.html">Aid Tools</a>
+      </nav>
+      <div class="topbar-actions">
+        <input id="docs-search" class="search-box" type="search" placeholder="Filter sections..." />
+        <button id="theme-toggle-btn" class="theme-btn" onclick="toggleDocsTheme()">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-label">On This Page</div>
+      <ul class="toc">
+        <li><a href="#positioning">1. Positioning &amp; Scope Charter</a></li>
+        <li><a href="#scenarios">2. Usage Scenarios &amp; Edge States</a></li>
+        <li><a href="#feature-audit">3. Feature Audit Matrix</a></li>
+        <li><a href="#prioritization">4. Value vs. Effort Matrix</a></li>
+        <li><a href="#threat-model">5. Threat Model &amp; Invariants</a></li>
+        <li><a href="#cross-platform">6. Platform &amp; Ecosystem Risks</a></li>
+        <li><a href="#technical-findings">7. Code Review Findings</a></li>
+      </ul>
+      <div class="sidebar-label">Related Docs</div>
+      <ul class="toc">
+        <li><a href="roadmap.html">Delivery Roadmap</a></li>
+        <li><a href="agent-tools.html">Agent &amp; Dev Aid Tools</a></li>
+        <li><a href="tul-gpui.html">tul-gpui Reference</a></li>
+        <li><a href="tul-studio.html">TulStudio &amp; tul-ctl Reference</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <header class="hero">
+        <h1>Architectural, Business &amp; UI Scenario Review</h1>
+        <p>
+          Multi-perspective assessment of <code>tul-gpui</code>, <code>tul-ctl</code>, and <code>tul-studio</code>
+          combining Business Analysis, UX &amp; Interaction Design, Systems &amp; Security Architecture, and QA/DevEx.
+        </p>
+      </header>
+
+      <div class="kpi-strip" aria-label="Audit summary">
+        <a class="kpi-tile kpi-p0" href="#technical-findings">
+          <span class="kpi-num">4</span>
+          <span class="kpi-label">P0 Security / Crash</span>
+        </a>
+        <a class="kpi-tile kpi-p1" href="#technical-findings">
+          <span class="kpi-num">4</span>
+          <span class="kpi-label">P1 High Priority</span>
+        </a>
+        <a class="kpi-tile kpi-p2" href="#technical-findings">
+          <span class="kpi-num">2</span>
+          <span class="kpi-label">P2 Reliability / Tests</span>
+        </a>
+        <a class="kpi-tile kpi-info" href="#feature-audit">
+          <span class="kpi-num">14</span>
+          <span class="kpi-label">Missing Capabilities</span>
+        </a>
+      </div>
+
+      <section id="positioning">
+        <h2>1. Product Positioning, Personas &amp; Scope Charter</h2>
+        <p>
+          Each component serves a distinct job-to-be-done (JTBD), though scope boundaries have blurred as features grew organically:
+        </p>
+        <ul>
+          <li><strong><code>tul-gpui</code>:</strong> Embeddable, deterministic dockable workspace framework for GPUI desktop apps (comparable to GoldenLayout / Dockview for Rust GPUI).</li>
+          <li><strong><code>tul-ctl</code>:</strong> Scriptable, CI-friendly headless and attach CLI for inspecting, auditing, automating, and debugging live GPUI apps (Playwright CLI + CDP CLI).</li>
+          <li><strong><code>tul-studio</code>:</strong> Visual DevTools workbench, E2E test runner, and <code>lldb-dap</code> debugger for GPUI applications.</li>
+        </ul>
+
+        <div class="callout warn">
+          <strong>Recommended Product Boundary:</strong> <code>tul-studio</code> is a dedicated <strong>GPUI DevTools, E2E Test Runner, and Native (<code>lldb-dap</code>) Debug Workbench</strong> — <em>not</em> a general-purpose code editor or IDE. Users author application code in Zed, VS Code, or Neovim, and use <code>tul-studio</code> to inspect, profile, test, and debug live GPUI apps.
+        </div>
+
+        <div class="scenario-grid">
+          <div class="card">
+            <h4>GPUI App Developer</h4>
+            <p>Embeds <code>tul-gpui</code> to get docking, splitters, popout windows, and themes without coupling to demo/studio assumptions.</p>
+          </div>
+          <div class="card">
+            <h4>QA / CI Automation Engineer</h4>
+            <p>Runs <code>tul-ctl</code> in headless CI pipelines to launch targets, audit layout/contrast, diff snapshots, and gate PRs.</p>
+          </div>
+          <div class="card">
+            <h4>Interactive UI &amp; Rust Debugger</h4>
+            <p>Uses <code>tul-studio</code> to inspect render trees, record E2E scripts, profile FPS/latency, and step through Rust via <code>lldb-dap</code>.</p>
+          </div>
+          <div class="card">
+            <h4>AI Agent / Tooling Integrator</h4>
+            <p>Drives live GPUI apps programmatically via <code>tul-ctl</code> JSON outputs, <code>--compact</code> trees, and V8 JS evaluation.</p>
+          </div>
+        </div>
+
+        <h3>1.1 <code>tul-studio</code> Scope Decision Framework (&ldquo;Keep / Slim / Cut&rdquo;)</h3>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Decision</th><th>Capability Area</th><th>Product Rationale</th><th>Trade-Off &amp; Escape Hatch</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="pill pill-nice">KEEP</span></td>
+                <td>Live Preview &amp; Locator Picker, Render Tree &amp; Box Model Inspector, State Slices &amp; Command Hooks, Perf Profiler, E2E Runner &amp; Trace/PNG Viewer, <code>lldb-dap</code> Debugger, V8 Console</td>
+                <td>Unique differentiation in the Rust/GPUI ecosystem; no general IDE provides GPUI render-tree inspection, layout/contrast auditing, or live V8 UI automation.</td>
+                <td>Requires high UI responsiveness (must split <code>StudioState</code> and move I/O off the UI thread in Phases 1–2).</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-missing">SLIM</span></td>
+                <td>Single unified <strong>Script &amp; Source Viewer/Editor</strong> (merge <code>ScriptEditorPanel</code> + <code>FileEditorPanel</code>), breakpoint gutter for <code>lldb-dap</code>, opt-in TS LSP (behind Trust Gate), async Quick-Open</td>
+                <td>Users need to tweak E2E scripts and set breakpoints in Rust source without constant context-switching, but do not need two duplicated editor implementations.</td>
+                <td>No multi-language refactoring or heavy indexing. <strong>Escape Hatch:</strong> Add <em>&ldquo;Open in External Editor (<code>$EDITOR</code> / Zed / VS Code)&rdquo;</em> on any file or stack frame.</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-useless">CUT / DEFER</span></td>
+                <td>Full repository file-manager IDE, multi-language LSP management beyond opt-in E2E TS, Git/SCM UI, terminal multiplexer, refactoring/code-actions engine</td>
+                <td>Eliminates ~30–40% of state/maintenance complexity, removes untrusted-repo RCE attack surface, and avoids competing head-on with Zed.</td>
+                <td>Users rely on their preferred IDE for day-to-day coding — aligned with target developer workflows.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="scenarios">
+        <h2>2. Business &amp; UI Usage Scenarios &amp; Edge-Case States</h2>
+
+        <h3>2.1 <code>tul-gpui</code> Usage Scenarios</h3>
+        <div class="scenario-grid">
+          <div class="card">
+            <h4>Scenario A: Embedding a Dockable Workspace</h4>
+            <p>
+              <strong>Goal:</strong> Register panels via <code>ComponentRegistry</code>, load JSON layouts, apply brand themes.<br />
+              <strong>Friction:</strong> Over-exposed <code>WorkspaceModel</code> fields allow invariant bypass; closed 6-variant <code>ThemeId</code> enum;
+              hardcoded <code>"TulRUST Popout"</code> and demo empty-state copy; global <code>Alt+Arrow</code> keybindings hijack text-input word navigation.
+            </p>
+          </div>
+          <div class="card">
+            <h4>Scenario B: Multi-Monitor Popout Workflow</h4>
+            <p>
+              <strong>Goal:</strong> Pop out a stack to a secondary display, use shortcuts, and open overflow menus.<br />
+              <strong>Friction:</strong> <code>PopoutWorkspaceView</code> registers no <code>.on_action(...)</code> handlers;
+              <code>OverflowMenuState</code> lacks <code>window_id</code> and renders in both windows simultaneously;
+              <code>window.remove_window()</code> runs synchronously inside <code>render()</code>.
+            </p>
+          </div>
+          <div class="card">
+            <h4>Scenario C: Keyboard-Driven Power-User Navigation</h4>
+            <p>
+              <strong>Goal:</strong> Switch stacks/tabs, resize splitters, and dismiss overlays with <code>Esc</code>.<br />
+              <strong>Friction:</strong> No <code>Esc</code> menu dismissal or drag cancellation; <code>navigate_focus</code> can focus
+              hidden stacks behind a maximized stack; no <code>Ctrl+Tab</code> cycling; no tooltips on icon-only buttons.
+            </p>
+          </div>
+          <div class="card">
+            <h4>Scenario D: High-Frequency Resize &amp; Drag-and-Drop</h4>
+            <p>
+              <strong>Goal:</strong> Smooth 60–120fps splitter and tab dragging across panes.<br />
+              <strong>Friction:</strong> <code>notify_all()</code> triggers global <code>cx.refresh_windows()</code> on every drag pixel
+              and 2–3× per tab click; <code>on_mouse_up_out</code> scans all windows even when no drag is active.
+            </p>
+          </div>
+        </div>
+
+        <h3>2.2 <code>tul-ctl</code> Usage Scenarios</h3>
+        <div class="scenario-grid">
+          <div class="card">
+            <h4>Scenario E: CI Visual &amp; Layout Regression Gate</h4>
+            <p>
+              <strong>Goal:</strong> Run <code>start</code> → <code>audit --viewports ... --contrast --annotate-out ... --fail-on warning</code> → <code>layout-diff</code> → <code>stop</code>.<br />
+              <strong>Friction:</strong> <code>--annotate-out</code> is silently ignored with <code>--viewports</code>; <code>--fail-on</code> ignores
+              contrast issues; window size leaks on error; <code>start</code>/<code>list</code> print raw bearer tokens to CI logs.
+            </p>
+          </div>
+          <div class="card">
+            <h4>Scenario F: Local Attach &amp; Live JS REPL Exploration</h4>
+            <p>
+              <strong>Goal:</strong> Attach to a running <code>TUL_DEVTOOLS=1</code> app and run <code>repl</code> or <code>eval</code>.<br />
+              <strong>Friction:</strong> <code>cmd_attach</code> exposes <code>--token</code> in process argv (<code>ps</code> / <code>/proc</code>);
+              <code>stty</code> raw mode corrupts the terminal on Ctrl-C/Ctrl-Z and fails on Windows; non-interactive <code>eval</code> mutates
+              <code>repl_history.txt</code>; <code>--timeout-ms &gt; 35000</code> hits a hardcoded 35s broker read timeout.
+            </p>
+          </div>
+          <div class="card">
+            <h4>Scenario G: AI Agent / Automated Verification Loop</h4>
+            <p>
+              <strong>Goal:</strong> Loop over <code>targets</code> → <code>attach</code> → <code>layout --compact</code> → <code>click</code>/<code>fill</code> → <code>shot</code> → <code>audit</code>.<br />
+              <strong>Friction:</strong> Polymorphic JSON schemas in <code>audit</code>; silent flag drops (<code>--win</code>, <code>--point</code>);
+              missing <code>--</code> delimiter in <code>eval</code>; swallowed daemon <code>stderr</code> on startup failure; heavy build pulling GPUI + 10 tree-sitter grammars.
+            </p>
+          </div>
+        </div>
+
+        <h3>2.3 <code>tul-studio</code> Usage Scenarios</h3>
+        <div class="scenario-grid">
+          <div class="card">
+            <h4>Scenario H: Visual Inspect &amp; Locator Picking</h4>
+            <p>
+              <strong>Goal:</strong> Launch target, click-through preview, pick locators, inspect render tree and box model.<br />
+              <strong>Friction:</strong> Any hover or log update notifies monolithic <code>StudioState</code>, re-rendering all 14 panels;
+              perpetual 60ms timer clones <code>session.logs()</code> 16×/sec; <code>stop()</code> leaks GPU <code>RenderImage</code> textures.
+            </p>
+          </div>
+          <div class="card">
+            <h4>Scenario I: E2E Script Authoring &amp; Trace Debugging</h4>
+            <p>
+              <strong>Goal:</strong> Edit <code>.ts</code> E2E scripts, run suites, inspect step timings and failure PNGs.<br />
+              <strong>Friction:</strong> <code>ScriptEditorPanel</code> and <code>FileEditorPanel</code> duplicate editor/LSP wiring;
+              synchronous PNG decoding and suite directory reads block the UI thread.
+            </p>
+          </div>
+          <div class="card">
+            <h4>Scenario J: Native Rust Debugging (<code>lldb-dap</code>)</h4>
+            <p>
+              <strong>Goal:</strong> Launch with debugger, toggle breakpoints across files, inspect threads, frames, locals, and watches.<br />
+              <strong>Friction:</strong> Breakpoint verification updates all files instead of <code>&amp;path</code>; <code>start_debug</code> blocks UI thread
+              on <code>disconnect()</code>; <code>initialized</code> polls 400ms max; <code>DebugSession</code> lacks <code>Drop</code>; unbounded <code>Content-Length</code> risks OOM.
+            </p>
+          </div>
+          <div class="card">
+            <h4>Scenario K: Opening an External Project &amp; Editing Files</h4>
+            <p>
+              <strong>Goal:</strong> Browse repo files, jump via Command Palette, use LSP completions, save edits safely.<br />
+              <strong>Friction:</strong> Auto-executes <code>node_modules/.bin/typescript-language-server</code> (untrusted repo RCE);
+              recursive <code>read_dir</code> inside <code>render()</code> freezes UI on filter keystrokes; <code>did_close</code> is never called;
+              UTF-16 vs UTF-8 offset mismatch corrupts non-BMP edits; <code>save_file()</code> is non-atomic.
+            </p>
+          </div>
+        </div>
+
+        <h3>2.4 Before vs. After Key User Flows</h3>
+        <div class="flow-compare">
+          <div class="flow-col flow-before">
+            <div class="flow-tag">Before — tul-ctl Attach &amp; Audit</div>
+            <p>
+              <code>attach</code> leaks bearer token in <code>ps</code> &amp; stdout → <code>Ctrl-C</code> in <code>repl</code> leaves TTY corrupted via <code>stty</code> →
+              <code>audit --viewports --contrast --annotate-out --fail-on</code> ignores annotations, ignores contrast failures, and leaves window resized on error.
+            </p>
+          </div>
+          <div class="flow-col flow-after">
+            <div class="flow-tag">After — tul-ctl Attach &amp; Audit</div>
+            <p>
+              Token stays in <code>0o600</code> file/pipe &amp; is redacted in logs → <code>rustyline</code>/<code>crossterm</code> restores TTY on signals &amp; works on Windows →
+              RAII viewport guard restores geometry on error, writes per-viewport PNGs, and fails CI strictly on contrast/layout thresholds.
+            </p>
+          </div>
+        </div>
+
+        <div class="flow-compare">
+          <div class="flow-col flow-before">
+            <div class="flow-tag">Before — tul-studio Inspect &amp; Debug</div>
+            <p>
+              Opening a repo auto-runs untrusted <code>node_modules/.bin</code> &amp; stalls UI on sync <code>read_dir</code> → hovering preview re-renders all 14 panels while a 60ms timer clones logs →
+              verifying <code>a.rs:10</code> mutates <code>b.rs:10</code> → quitting orphans child processes &amp; GPU textures.
+            </p>
+          </div>
+          <div class="flow-col flow-after">
+            <div class="flow-tag">After — tul-studio Inspect &amp; Debug</div>
+            <p>
+              Workspace Trust modal gates local binaries &amp; indexing runs async (&lt;16ms frame) → domain-scoped entities isolate hover updates to Preview/Inspector →
+              breakpoints verify strictly per <code>&amp;path</code> → target crash shows non-destructive recovery banner; quit cleans up all children &amp; textures.
+            </p>
+          </div>
+        </div>
+
+        <div class="flow-compare">
+          <div class="flow-col flow-before">
+            <div class="flow-tag">Before — tul-gpui Popouts &amp; Keyboard</div>
+            <p>
+              Popout windows lack action handlers → overflow menus render in both windows and clip off bottom tabs →
+              <code>Esc</code> does nothing → <code>Alt+Left</code> in text fields hijacks word-jump → focus jumps to hidden maximized stacks.
+            </p>
+          </div>
+          <div class="flow-col flow-after">
+            <div class="flow-tag">After — tul-gpui Popouts &amp; Keyboard</div>
+            <p>
+              Popouts share full action bindings &amp; clamp restored bounds to active displays → menus scope to <code>window_id</code> and flip inside viewport →
+              <code>Esc</code> dismisses menus/drags → focus-scoped shortcuts preserve text editing &amp; <code>navigate_focus</code> respects maximized panels.
+            </p>
+          </div>
+        </div>
+
+        <h3>2.5 Missing Interaction &amp; Edge-Case States</h3>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Edge-Case Domain</th><th>Affected</th><th>Required UX &amp; Recovery Contract</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Disconnected / Crashed Target Recovery</td>
+                <td><code>tul-studio</code>, <code>tul-ctl</code></td>
+                <td>Show a non-destructive <em>&ldquo;Target Disconnected (exit code N)&rdquo;</em> banner; <strong>preserve</strong> console logs, snapshot, and trace timeline for post-mortem inspection with one-click <strong>Relaunch / Re-attach</strong>.</td>
+              </tr>
+              <tr>
+                <td>Empty Workspace &amp; First-Run Onboarding</td>
+                <td><code>tul-gpui</code>, <code>tul-studio</code>, <code>tul-ctl</code></td>
+                <td><code>tul-gpui</code>: expose <code>empty_state_builder</code> slot. <code>tul-studio</code>: starter card (<em>Attach</em> / <em>Launch</em> / <em>Open E2E Suite</em>). <code>tul-ctl targets</code>: print actionable <code>TUL_DEVTOOLS=1</code> hint when 0 targets exist.</td>
+              </tr>
+              <tr>
+                <td>Keyboard-Only, A11y &amp; Reduced Motion</td>
+                <td><code>tul-gpui</code>, <code>tul-studio</code></td>
+                <td>Visible focus rings on tabs/splitters/buttons, accessible labels + shortcut hints in icon tooltips, WCAG AA token validation in extensible themes, and respect OS reduced-motion preferences.</td>
+              </tr>
+              <tr>
+                <td>High-DPI &amp; Multi-Monitor Disconnect</td>
+                <td><code>tul-gpui</code>, <code>tul-studio</code></td>
+                <td>Re-validate restored popout bounds against active displays (clamp onto primary if secondary unplugged); convert logical vs. physical coordinates cleanly across 1x/2x Retina displays.</td>
+              </tr>
+              <tr>
+                <td>Destructive-Action Safety Rails</td>
+                <td><code>tul-studio</code>, <code>tul-gpui</code></td>
+                <td>Separate safe <em>Detach</em> from destructive <em>Stop/Kill</em> (confirm before killing externally attached PID); dirty dot + <em>Save / Discard / Cancel</em> on unsaved tabs; 2-button <em>Trust Workspace</em> vs. <em>Restricted Mode</em> modal.</td>
+              </tr>
+              <tr>
+                <td>Long-Running Progress &amp; Cancel</td>
+                <td><code>tul-studio</code>, <code>tul-ctl</code></td>
+                <td>Inline progress + <strong>Cancel</strong> button for builds, <code>lldb-dap</code> symbol load, multi-viewport audits, and indexing; interactive TTY progress in <code>tul-ctl</code> (suppressed under <code>--json</code> / non-TTY).</td>
+              </tr>
+              <tr>
+                <td>External Edits &amp; Large/Binary Files</td>
+                <td><code>tul-studio</code></td>
+                <td>Non-blocking banner (<em>Reload from Disk / Keep Local / Diff</em>) when open files change on disk; lightweight placeholder card instead of loading binary or <code>&gt;5 MiB</code> files into the editor.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="feature-audit">
+        <h2>3. Feature Audit Matrix (Missing, Nice-to-Have, Redundant, Useless)</h2>
+
+        <div class="filter-bar" role="toolbar" aria-label="Filter audit items">
+          <span class="filter-label">Category:</span>
+          <button class="filter-btn active" data-filter="all" aria-pressed="true">All</button>
+          <button class="filter-btn" data-filter="missing" aria-pressed="false">Missing</button>
+          <button class="filter-btn" data-filter="nice" aria-pressed="false">Nice-to-Have</button>
+          <button class="filter-btn" data-filter="redundant" aria-pressed="false">Redundant</button>
+          <button class="filter-btn" data-filter="useless" aria-pressed="false">Useless / Misplaced</button>
+        </div>
+
+        <h3>3.1 <code>tul-gpui</code></h3>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Category</th><th>Item</th><th>Rationale &amp; Location</th></tr>
+            </thead>
+            <tbody>
+              <tr data-category="missing">
+                <td><span class="pill pill-missing">Missing</span></td>
+                <td>Extensible Theme API &amp; Token Overrides</td>
+                <td>Closed 6-variant <code>ThemeId</code> prevents host apps from registering custom themes (<code>theme.rs</code>).</td>
+              </tr>
+              <tr data-category="missing">
+                <td><span class="pill pill-missing">Missing</span></td>
+                <td>RAII Event Subscription Handle</td>
+                <td><code>add_event_listener</code> returns <code>()</code>, leaking closures when panels close (<code>model.rs:197</code>, <code>registry.rs:82</code>).</td>
+              </tr>
+              <tr data-category="missing">
+                <td><span class="pill pill-missing">Missing</span></td>
+                <td>Focus-Scoped Keybindings &amp; Popout Actions</td>
+                <td>Global <code>Alt+Arrow</code> hijacks text inputs (<code>actions.rs:15</code>); <code>PopoutWorkspaceView</code> has no action handlers.</td>
+              </tr>
+              <tr data-category="missing">
+                <td><span class="pill pill-missing">Missing</span></td>
+                <td>Menu <code>window_id</code> &amp; Viewport Clamping</td>
+                <td><code>OverflowMenuState</code> lacks <code>window_id</code>; context/overflow menus clip off-screen on edges and bottom tabs.</td>
+              </tr>
+              <tr data-category="missing">
+                <td><span class="pill pill-missing">Missing</span></td>
+                <td><code>Esc</code> Cancel/Dismiss, <code>Ctrl+Tab</code>, Tooltips &amp; Tests</td>
+                <td>No keyboard escape for menus/drags, no icon tooltips, and zero <code>#[gpui::test]</code> integration coverage.</td>
+              </tr>
+              <tr data-category="nice">
+                <td><span class="pill pill-nice">Nice-to-Have</span></td>
+                <td>Tab UX Polish &amp; Popout Persistence</td>
+                <td>Middle-click tab close, tab pinning/dirty badges, double-click header maximize, persisted popout geometry.</td>
+              </tr>
+              <tr data-category="redundant">
+                <td><span class="pill pill-redundant">Redundant</span></td>
+                <td><code>DragGhostView</code> / <code>drag_ghost</code> Stubs</td>
+                <td>Empty no-op stubs re-exported in <code>lib.rs:11</code> while <code>render_drag_ghost_pill</code> does the real work.</td>
+              </tr>
+              <tr data-category="redundant">
+                <td><span class="pill pill-redundant">Redundant</span></td>
+                <td>Duplicate Workspace/Popout Rendering &amp; Global Refresh</td>
+                <td><code>WorkspaceView</code> and <code>PopoutWorkspaceView</code> duplicate drag/overlay logic; <code>notify_all()</code> calls <code>cx.refresh_windows()</code> despite observers.</td>
+              </tr>
+              <tr data-category="useless">
+                <td><span class="pill pill-useless">Useless / Misplaced</span></td>
+                <td>Web Leftovers &amp; Dead Theme/Layout Fields</td>
+                <td><code>ThemeId::css_class</code>, unread <code>retro_bevel_light/dark</code>, dead <code>apply_node_sizing</code> (0px bug), app-specific <code>bg_editor</code>/<code>bg_console</code>.</td>
+              </tr>
+              <tr data-category="useless">
+                <td><span class="pill pill-useless">Useless / Misplaced</span></td>
+                <td>Hardcoded Demo Copy &amp; Always-On <code>test_support</code></td>
+                <td><code>find_canvas_target_stack</code>, <code>"TulRUST Popout"</code>, demo empty-state text, and unconditional <code>.test_support()</code> in release builds.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>3.2 <code>tul-ctl</code></h3>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Category</th><th>Item</th><th>Rationale &amp; Location</th></tr>
+            </thead>
+            <tbody>
+              <tr data-category="missing">
+                <td><span class="pill pill-missing">Missing</span></td>
+                <td><code>clap</code> CLI Parser &amp; Subcommand <code>--help</code></td>
+                <td>Hand-rolled loops lack <code>--help</code> per subcommand, <code>--</code> delimiter, and strict unknown-flag rejection.</td>
+              </tr>
+              <tr data-category="missing">
+                <td><span class="pill pill-missing">Missing</span></td>
+                <td>Secure Token Handoff &amp; Redacted Output</td>
+                <td>Remove <code>--token</code> from <code>_attach_daemon</code> argv; create <code>0o600</code> files atomically; redact tokens from stdout.</td>
+              </tr>
+              <tr data-category="missing">
+                <td><span class="pill pill-missing">Missing</span></td>
+                <td><code>rustyline</code> / <code>crossterm</code> TTY &amp; Signal Safety</td>
+                <td>Fix Ctrl-C/Ctrl-Z terminal corruption, escape/UTF-8 parsing, line wrapping, and Windows support (<code>tty.rs</code>).</td>
+              </tr>
+              <tr data-category="missing">
+                <td><span class="pill pill-missing">Missing</span></td>
+                <td>Daemon Diagnostics, PID Check &amp; Timeout Alignment</td>
+                <td>Capture daemon <code>stderr</code> on startup, verify <code>desc.broker_pid == child.id()</code>, align broker client read timeout with <code>--timeout-ms</code>.</td>
+              </tr>
+              <tr data-category="missing">
+                <td><span class="pill pill-missing">Missing</span></td>
+                <td>RAII Viewport Restore, Contrast Fail-On &amp; Tests</td>
+                <td>Restore viewport on error in multi-viewport <code>audit</code>, include contrast in <code>--fail-on</code>, validate <code>.is_finite()</code>, add CLI tests.</td>
+              </tr>
+              <tr data-category="nice">
+                <td><span class="pill pill-nice">Nice-to-Have</span></td>
+                <td>CI &amp; DX Enhancements</td>
+                <td>Shell completions (<code>bash</code>/<code>zsh</code>/<code>fish</code>), <code>--watch</code> mode, SARIF/JUnit output, <code>tul-ctl doctor</code>, interactive target picker.</td>
+              </tr>
+              <tr data-category="redundant">
+                <td><span class="pill pill-redundant">Redundant</span></td>
+                <td>Copy-Pasted Parsers, File Writes &amp; Screenshot RPCs</td>
+                <td>20+ arg loops, 5 dir+write blocks, ~21 <code>.unwrap()</code> JSON prints, <code>cmd_shot</code> duplicating <code>fetch_screenshot_png</code>, double PNG fetch in <code>audit</code>.</td>
+              </tr>
+              <tr data-category="useless">
+                <td><span class="pill pill-useless">Useless / Misplaced</span></td>
+                <td>GUI Crate Coupling &amp; <code>stty</code> Subprocess Shelling</td>
+                <td><code>tul-ctl</code> lives inside <code>tul-studio</code> (pulling GPUI + 10 tree-sitter grammars + <code>deno_core</code> via <code>libdevtuls</code>); <code>cmd_eval</code> pollutes <code>repl_history.txt</code>; silent no-op flags.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>3.3 <code>tul-studio</code></h3>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Category</th><th>Item</th><th>Rationale &amp; Location</th></tr>
+            </thead>
+            <tbody>
+              <tr data-category="missing">
+                <td><span class="pill pill-missing">Missing</span></td>
+                <td>Workspace Trust Gate &amp; Bounded DAP/LSP Framing</td>
+                <td>Prompt before running project <code>node_modules/.bin/*</code>; cap <code>Content-Length</code> (16 MiB) and header lines (8 KiB).</td>
+              </tr>
+              <tr data-category="missing">
+                <td><span class="pill pill-missing">Missing</span></td>
+                <td>Off-UI-Thread I/O &amp; Clean Shutdown Lifecycle</td>
+                <td>Move FS walks, file reads/writes, PNG decode, and LSP/DAP shutdowns off UI thread; hook <code>cx.on_app_quit</code> + <code>cx.drop_image</code>.</td>
+              </tr>
+              <tr data-category="missing">
+                <td><span class="pill pill-missing">Missing</span></td>
+                <td>LSP <code>did_close</code>, Root Epoch &amp; UTF-16 Offsets</td>
+                <td>Prevent doc RAM leaks, stale init races, and non-BMP edit corruption; fix per-file breakpoint verification in <code>debug_ops.rs</code>.</td>
+              </tr>
+              <tr data-category="missing">
+                <td><span class="pill pill-missing">Missing</span></td>
+                <td>Domain-Scoped State Entities &amp; Atomic File Saves</td>
+                <td>Split 105-field <code>StudioState</code> to stop 14-panel re-render storms; add atomic write + size/binary/external-edit guards.</td>
+              </tr>
+              <tr data-category="nice">
+                <td><span class="pill pill-nice">Nice-to-Have</span></td>
+                <td>Workbench Polish</td>
+                <td>Virtualized console, async-indexed command palette, visual regression diff viewer, session persistence, one-click debug bundle export.</td>
+              </tr>
+              <tr data-category="redundant">
+                <td><span class="pill pill-redundant">Redundant</span></td>
+                <td>Duplicated Editors, Framing &amp; Tree Walkers</td>
+                <td><code>ScriptEditorPanel</code> vs <code>FileEditorPanel</code>; DAP vs LSP framing &amp; <code>find_in_path</code>; variable vs watch expansion; duplicate dir walkers.</td>
+              </tr>
+              <tr data-category="useless">
+                <td><span class="pill pill-useless">Useless / Misplaced</span></td>
+                <td>Production Mock State, 60ms Poll &amp; IDE Scope Creep</td>
+                <td>~280 LOC of <code>debug_load_mock_state</code> &amp; <code>"test-support"</code> in prod; 16.7 Hz idle poll cloning <code>session.logs()</code>; full-IDE sprawl.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="prioritization">
+        <h2>4. Value vs. Effort Prioritization Matrix</h2>
+        <p>
+          Sequencing across the 12-week roadmap follows a strict Value-vs-Effort discipline: ship high-impact security
+          and crash fixes first, invest in architectural decoupling next, and explicitly cut low-ROI scope creep.
+        </p>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Quadrant</th><th>Component</th><th>Initiative</th><th>Business / User Value</th><th>Effort</th><th>Phase</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="pill pill-nice">Quick Win</span></td>
+                <td><code>tul-ctl</code></td>
+                <td>Remove <code>--token</code> argv leak, redact stdout, atomic <code>0o600</code> files</td>
+                <td>Unblocks enterprise &amp; CI security sign-off</td>
+                <td>S (2–3d)</td>
+                <td>Phase 0</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-nice">Quick Win</span></td>
+                <td><code>tul-studio</code></td>
+                <td>Workspace Trust Gate + 16 MiB DAP/LSP framing caps + per-file BP fix</td>
+                <td>Eliminates RCE, OOM crash, and broken multi-file debugging</td>
+                <td>S (3–4d)</td>
+                <td>Phase 0</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-nice">Quick Win</span></td>
+                <td><code>tul-gpui</code></td>
+                <td><code>OverflowMenuState.window_id</code>, viewport clamping, deferred <code>remove_window()</code></td>
+                <td>Fixes broken multi-monitor popouts immediately</td>
+                <td>S (2–3d)</td>
+                <td>Phase 0</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-nice">Quick Win</span></td>
+                <td><code>tul-ctl</code></td>
+                <td>RAII viewport restore, contrast in <code>--fail-on</code>, finite numeric checks</td>
+                <td>Makes CI visual/a11y gates trustworthy (no false greens)</td>
+                <td>S (2–3d)</td>
+                <td>Phase 1</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-nice">Quick Win</span></td>
+                <td><code>tul-gpui</code></td>
+                <td>Focus-scoped <code>Alt+Arrow</code> + <code>Esc</code> dismiss/cancel + RAII event handles</td>
+                <td>Stops hijacking host app text inputs &amp; listener leaks</td>
+                <td>S (3–4d)</td>
+                <td>Phase 1</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-info">Strategic Bet</span></td>
+                <td><code>tul-ctl</code></td>
+                <td>Replace <code>stty</code> shelling with <code>rustyline</code> / <code>crossterm</code></td>
+                <td>Unlocks Windows parity + safe Ctrl-C/Ctrl-Z interactive REPL</td>
+                <td>M (1w)</td>
+                <td>Phase 0</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-info">Strategic Bet</span></td>
+                <td><code>tul-ctl</code></td>
+                <td>Extract <code>libdevtuls-client</code> + standalone <code>crates/tul-ctl</code> + <code>clap</code></td>
+                <td>Cuts CI build times/binary size; zero GUI/V8/tree-sitter deps</td>
+                <td>M–L (2–3w)</td>
+                <td>Phase 1–2</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-info">Strategic Bet</span></td>
+                <td><code>tul-studio</code></td>
+                <td>Split 105-field <code>StudioState</code> into acyclic domain entities + async I/O</td>
+                <td>Eliminates 14-panel render storms &amp; &gt;1s UI freezes</td>
+                <td>L (3–4w)</td>
+                <td>Phase 1–2</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-info">Strategic Bet</span></td>
+                <td><code>tul-gpui</code></td>
+                <td>Encapsulate <code>WorkspaceModel</code> + extensible <code>Theme</code> token override API</td>
+                <td>Enables third-party embedder adoption in production</td>
+                <td>M (2w)</td>
+                <td>Phase 2</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-redundant">Fill-In</span></td>
+                <td>All</td>
+                <td>SARIF/JUnit, <code>--watch</code>, <code>doctor</code>, tab pinning, virtualized console, debug bundle</td>
+                <td>High-polish DX/CI &amp; DevTools workflow upgrades</td>
+                <td>S–M (1–2w)</td>
+                <td>Phase 3</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-useless">Cut / Defer</span></td>
+                <td><code>tul-studio</code></td>
+                <td>General-purpose IDE features (multi-lang LSP, Git UI, refactoring engine)</td>
+                <td>Competes with Zed/VS Code; high security &amp; maintenance drag</td>
+                <td>XL</td>
+                <td><strong>Cut</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="threat-model">
+        <h2>5. Threat Model &amp; Security Invariants (Phase 0 Gate)</h2>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Attack Surface</th><th>Exploit Path</th><th>Current Gap</th><th>Phase 0 Security Invariant</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Local Multi-User Process Table (<code>argv</code>)</td>
+                <td>Co-tenant reads bearer token via <code>ps</code> / <code>/proc/&lt;pid&gt;/cmdline</code> and hijacks live V8/UI DevTools session.</td>
+                <td><code>tul-ctl attach</code> spawns <code>_attach_daemon --token &lt;secret&gt;</code> and prints raw tokens to stdout.</td>
+                <td>Secrets <strong>never</strong> appear in <code>argv</code> or default <code>stdout</code>. Pass <code>--pid</code> (read <code>0o600</code> file) or pipe via <code>stdin</code>; redact tokens unless <code>--reveal-token</code>.</td>
+              </tr>
+              <tr>
+                <td>Local Multi-User <code>/tmp</code> &amp; File Perms</td>
+                <td>Symlink/pre-creation hijacking in <code>/tmp/tul-studio-*</code> when <code>HOME</code> is unset; TOCTOU read between write and <code>chmod</code>.</td>
+                <td><code>broker.rs</code> &amp; <code>runner.rs</code> fall back to <code>temp_dir()</code> and call <code>set_permissions(0o600)</code> after <code>fs::write</code>.</td>
+                <td>Resolve per-user dir (<code>XDG_RUNTIME_DIR</code> / <code>HOME/.cache</code> / <code>LOCALAPPDATA</code>) in <code>0o700</code> parent; create via <code>OpenOptions::create_new(true).mode(0o600)</code> + atomic <code>rename()</code>; verify UID &amp; <code>!is_symlink()</code>.</td>
+              </tr>
+              <tr>
+                <td>Untrusted Repo Execution (RCE)</td>
+                <td>Opening a cloned repo silently executes malicious <code>&lt;repo&gt;/node_modules/.bin/typescript-language-server</code>.</td>
+                <td><code>lsp/manager.rs:56-64</code> auto-spawns project-local binaries with zero consent.</td>
+                <td>Enforce <strong>Workspace Trust Gate</strong>. Untrusted repos run in <em>Restricted Mode</em> (no local <code>node_modules/.bin</code>, no auto-run scripts, no target launch without confirmation).</td>
+              </tr>
+              <tr>
+                <td>Hostile / Corrupt DAP, LSP &amp; NDJSON Framing</td>
+                <td>Malicious or crashed child sends <code>Content-Length: 999999999999</code> or unterminated header, causing immediate OOM.</td>
+                <td><code>dap.rs:87-116</code> and <code>lsp/client.rs:23-52</code> allocate unbounded buffers; NDJSON <code>read_line</code> uncapped.</td>
+                <td>Enforce hard caps: <code>MAX_HEADER_LINE = 8 KiB</code>, <code>MAX_HEADERS = 32</code>, <code>MAX_CONTENT_LENGTH = 16 MiB</code>, <code>MAX_NDJSON_LINE = 32 MiB</code>; fail cleanly without panicking.</td>
+              </tr>
+              <tr>
+                <td>IPC <code>app_name</code> Path Injection &amp; Socket Bind</td>
+                <td>Crafted <code>app_name</code> (<code>../../.bashrc</code>, ANSI escapes) traverses export paths or spoofs terminal output.</td>
+                <td><code>app_name</code> from <code>Hello</code> / env is unvalidated in perf export filenames and logs.</td>
+                <td>Sanitize <code>app_name</code> to <code>[a-zA-Z0-9._-]{1,64}</code> (no leading <code>.</code> or separators); strip ANSI control bytes; bind IPC strictly to <code>127.0.0.1</code> with constant-time token compare.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="cross-platform">
+        <h2>6. Cross-Platform, Concurrency &amp; Ecosystem Risks</h2>
+
+        <h3>6.1 Cross-Platform &amp; Concurrency Pitfalls</h3>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Domain</th><th>Current Pitfall (macOS / Linux / Windows)</th><th>Required Engineering Fix</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>TTY &amp; Signals (<code>tul-ctl repl</code>)</td>
+                <td><code>tty.rs</code> shells out to <code>stty</code> without <code>-isig</code> or signal handlers — broken on Windows, corrupts Unix TTY on Ctrl-C/Ctrl-Z.</td>
+                <td>Replace with <code>rustyline</code> (or <code>crossterm</code> + signal-safe restoration guard).</td>
+              </tr>
+              <tr>
+                <td>PID Liveness &amp; Cache Dirs</td>
+                <td><code>is_target_pid_alive</code> spawns <code>kill -0</code> on Unix and unconditionally returns <code>true</code> on Windows (leaking stale targets); checks <code>HOME</code> (unset on Windows).</td>
+                <td>Use native syscalls (<code>libc::kill(pid, 0)</code> on Unix; <code>OpenProcess</code> + <code>GetExitCodeProcess</code> on Windows) and platform-standard runtime/cache dirs.</td>
+              </tr>
+              <tr>
+                <td>Process Detachment &amp; Orphan Trees</td>
+                <td><code>tul-studio</code> spawns targets/DAP/LSP without <code>Drop</code> or <code>cx.on_app_quit</code>; <code>tul-ctl</code> daemons swallow <code>stderr</code> and skip PID verification.</td>
+                <td>Detach daemons via <code>setsid</code> / Win32 flags, pipe startup <code>stderr</code>, and use process groups (<code>setpgid</code>) / Win32 Job Objects with bounded teardown.</td>
+              </tr>
+              <tr>
+                <td>Window Bounds, DPI &amp; Titlebars</td>
+                <td>Popouts &amp; menus ignore work-area bounds, negative multi-monitor coordinates, scale factors, and platform titlebar geometry.</td>
+                <td>Scope menus to <code>window_id</code>, clamp to <code>viewport_size()</code>, defer <code>remove_window()</code>, and expose <code>PopoutChromeConfig</code>.</td>
+              </tr>
+              <tr>
+                <td>Async Executor &amp; Lock Discipline</td>
+                <td><code>std::thread::sleep</code> starves GPUI background pool; sync <code>shutdown()</code>/FS walks block UI; <code>.lock().unwrap()</code> cascades panics.</td>
+                <td>Use <code>background_executor().timer(...)</code>, offload I/O/shutdowns, use poison-safe locks, and replace 60ms log polling with <code>async_channel</code> push.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>6.2 Adoption &amp; Ecosystem Risk Register</h3>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Risk</th><th>Likelihood / Impact</th><th>Early Warning Signal</th><th>Concrete Mitigation</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Upstream GPUI API Churn</td>
+                <td>High / High</td>
+                <td>Breakage on <code>Cargo.lock</code> bumps across embedders</td>
+                <td>Pin &amp; document supported GPUI rev; keep <code>tul-core</code> 100% GPUI-free; isolate glue in <code>tul-gpui</code>.</td>
+              </tr>
+              <tr>
+                <td>Breaking Embedder Contracts (Phase 2)</td>
+                <td>Medium / High</td>
+                <td><code>tul-demo</code> / <code>tul-paint</code> fail to compile on <code>WorkspaceModel</code> / <code>Theme</code> changes</td>
+                <td>Publish migration guide; provide <code>#[deprecated]</code> shims &amp; <code>From&lt;ThemeId&gt; for Theme</code> for one minor cycle.</td>
+              </tr>
+              <tr>
+                <td>Headless CI GPU/Display Friction</td>
+                <td>High / High</td>
+                <td><code>tul-ctl start</code> fails on Linux runners without GPU/display</td>
+                <td>Document macOS &amp; Linux (<code>xvfb-run</code> + Lavapipe/SwiftShader) recipes; ship <code>tul-ctl doctor</code>.</td>
+              </tr>
+              <tr>
+                <td>JSON Schema Drift for Agents/CI</td>
+                <td>Medium / High</td>
+                <td><code>jq</code> / agent parsers break on polymorphic <code>audit</code> output</td>
+                <td>Version CLI JSON (<code>schema_version: 1</code>), unify <code>audit</code> schema, and lock with golden tests.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="technical-findings">
+        <h2>7. Code Review Findings Summary</h2>
+        <p>
+          Key codebase defects identified during the source audit, prioritized by severity. See the
+          <a href="roadmap.html">Delivery Roadmap</a> for the phased execution plan and DoD gates.
+        </p>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr><th>Severity</th><th>Component</th><th>Finding &amp; Source Location</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="pill pill-p0">P0</span></td>
+                <td><code>tul-ctl</code></td>
+                <td>Bearer token leaked via <code>--token</code> CLI argv in <code>cmd_attach</code> (<code>commands.rs:225-236</code>) and printed to stdout (<code>commands.rs:141-342</code>).</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-p0">P0</span></td>
+                <td><code>tul-ctl</code></td>
+                <td><code>stty -icanon -echo</code> without <code>-isig</code> or signal handlers corrupts TTY on Ctrl-C/Ctrl-Z and fails on Windows (<code>tty.rs:11-45</code>).</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-p0">P0</span></td>
+                <td><code>tul-studio</code></td>
+                <td>Auto-executes <code>&lt;project&gt;/node_modules/.bin/typescript-language-server</code> without trust check (<code>lsp/manager.rs:56-64</code>).</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-p0">P0</span></td>
+                <td><code>tul-studio</code></td>
+                <td>Unbounded <code>Content-Length</code> allocation (<code>vec![0u8; len]</code>) in DAP &amp; LSP readers (<code>dap.rs:87-116</code>, <code>lsp/client.rs:23-52</code>).</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-p1">P1</span></td>
+                <td><code>tul-gpui</code></td>
+                <td><code>OverflowMenuState</code> lacks <code>window_id</code> (renders in both windows); menus clip off-screen; <code>window.remove_window()</code> called inside <code>render()</code> (<code>workspace.rs:190-283, 464-550</code>).</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-p1">P1</span></td>
+                <td><code>tul-gpui</code></td>
+                <td><code>flush_events</code> drops re-entrant listeners (<code>model.rs:247-253</code>); <code>navigate_focus</code> can focus hidden stacks behind maximized stack (<code>model.rs:459-480</code>).</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-p1">P1</span></td>
+                <td><code>tul-studio</code></td>
+                <td>Breakpoint verification updates all files instead of <code>&amp;path</code> (<code>debug_ops.rs:204-214</code>); UTF-16 vs UTF-8 offset bug (<code>completions.rs:28-35</code>).</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-p1">P1</span></td>
+                <td><code>tul-studio</code></td>
+                <td>UI-thread blocking on LSP/DAP shutdown, FS walks inside <code>render()</code>, PNG decode, and <code>std::thread::sleep</code> on background executor.</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-p2">P2</span></td>
+                <td><code>tul-ctl</code></td>
+                <td><code>cmd_audit --viewports</code> leaks window size on error, ignores <code>--annotate-out</code>, and ignores contrast in <code>--fail-on</code> (<code>commands.rs:615-660</code>).</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-p2">P2</span></td>
+                <td>All</td>
+                <td>Severe test gaps: 0 tests in <code>tul-ctl</code>, 0 <code>#[gpui::test]</code> tests in <code>tul-gpui</code>, and no mock-pipe DAP/LSP protocol tests in <code>tul-studio</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

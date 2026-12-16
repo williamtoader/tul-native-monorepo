@@ -9,19 +9,22 @@ actions!(
         FocusRight,
         FocusUp,
         FocusDown,
+        CancelOverlay,
     ]
 );
 
 pub fn register_keybindings(cx: &mut App) {
+    let ctx = Some("TulWorkspace");
     cx.bind_keys([
-        KeyBinding::new("cmd-s", SaveLayout, None),
-        KeyBinding::new("ctrl-s", SaveLayout, None),
-        KeyBinding::new("cmd-w", CloseActiveTab, None),
-        KeyBinding::new("ctrl-w", CloseActiveTab, None),
-        KeyBinding::new("alt-left", FocusLeft, None),
-        KeyBinding::new("alt-right", FocusRight, None),
-        KeyBinding::new("alt-up", FocusUp, None),
-        KeyBinding::new("alt-down", FocusDown, None),
+        KeyBinding::new("cmd-s", SaveLayout, ctx),
+        KeyBinding::new("ctrl-s", SaveLayout, ctx),
+        KeyBinding::new("cmd-w", CloseActiveTab, ctx),
+        KeyBinding::new("ctrl-w", CloseActiveTab, ctx),
+        KeyBinding::new("alt-left", FocusLeft, ctx),
+        KeyBinding::new("alt-right", FocusRight, ctx),
+        KeyBinding::new("alt-up", FocusUp, ctx),
+        KeyBinding::new("alt-down", FocusDown, ctx),
+        KeyBinding::new("escape", CancelOverlay, ctx),
     ]);
 }
 

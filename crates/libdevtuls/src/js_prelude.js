@@ -273,6 +273,36 @@ const page = {
   async state(name) {
     return op_tul_page_op({ op: "get_state", name: String(name) });
   },
+  async commands() {
+    return op_tul_page_op({ op: "list_commands" });
+  },
+  async command(name, args = {}) {
+    return op_tul_page_op({
+      op: "invoke_command",
+      name: String(name),
+      args: args === undefined ? {} : args,
+    });
+  },
+  async auditScope(scopeId) {
+    return op_tul_page_op({
+      op: "audit_scope",
+      scope_id: scopeId == null ? null : String(scopeId),
+    });
+  },
+  async geometry(scopeId = null) {
+    return op_tul_page_op({
+      op: "geometry_summary",
+      scope_id: scopeId == null ? null : String(scopeId),
+    });
+  },
+  async verifyNesting(prefix, minIndent = 8, scopeId = null) {
+    return op_tul_page_op({
+      op: "verify_nesting",
+      prefix: String(prefix),
+      min_indent: Number(minIndent),
+      scope_id: scopeId == null ? null : String(scopeId),
+    });
+  },
   async setStyle(id, style = {}) {
     return op_tul_page_op({
       op: "set_style_override",
@@ -439,8 +469,27 @@ async function $$(query) {
   return page.locator(query).all();
 }
 
-async function audit() {
+async function audit(scopeId = null) {
+  if (scopeId != null) {
+    return page.auditScope(scopeId);
+  }
   return page.audit();
+}
+
+async function geometry(scopeId = null) {
+  return page.geometry(scopeId);
+}
+
+async function verifyNesting(prefix, minIndent = 8, scopeId = null) {
+  return page.verifyNesting(prefix, minIndent, scopeId);
+}
+
+async function commands() {
+  return page.commands();
+}
+
+async function cmd(name, args = {}) {
+  return page.command(name, args);
 }
 
 async function tree() {
@@ -562,10 +611,14 @@ function __tul_complete(prefix, snapshotIds = []) {
     "$3",
     "$4",
     "$_",
+    "audit(",
     "audit()",
     "clearStyle(",
+    "cmd(",
+    "commands()",
     "expect(",
     "focus()",
+    "geometry(",
     "help()",
     "inspect(",
     "monitorEvents(",
@@ -577,6 +630,7 @@ function __tul_complete(prefix, snapshotIds = []) {
     "states()",
     "styles()",
     "tree()",
+    "verifyNesting(",
   ];
   const extras = Object.keys(globalThis).filter(
     (k) => !k.startsWith("__tul_") && !base.some((b) => b === k || b.startsWith(`${k}(`))
@@ -594,11 +648,15 @@ function help() {
     "  await focus()          -> Focused element, KeyContext stack, available actions",
     "  await states()         -> List registered read-only app state slices",
     "  await state(name?)     -> Read one or all app state slices as JSON",
+    "  await commands()       -> List registered DevTools commands",
+    "  await cmd(name, args)  -> Invoke registered DevTools command",
     "  await paintFlashing(b) -> Toggle green render/paint flash overlay",
     "  await monitorEvents(b) -> Stream keystroke & mousedown events to console",
     "  await setStyle(id, o)  -> Apply live StyleOverrideDto (opt-in elements)",
     "  await clearStyle(id)   -> Clear live style override on id",
-    "  await audit()          -> Run layout & accessibility audit on live window",
+    "  await audit(scopeId?)  -> Run layout, text-overlap & overflow audit",
+    "  await geometry(scope?) -> Compact bounding-box & overflow tree summary",
+    "  await verifyNesting(p) -> Check horizontal tree nesting for prefix p",
     "  await tree()           -> Reconstructed nested layout tree with insets",
     "  await renderTree()     -> Full GPUI render tree (View/Component/Element/Text)",
     "  await page.snapshot()  -> Raw UiSnapshot (window, elements, texts)",
@@ -656,6 +714,10 @@ globalThis.test = test;
 globalThis.$ = $;
 globalThis.$$ = $$;
 globalThis.audit = audit;
+globalThis.geometry = geometry;
+globalThis.verifyNesting = verifyNesting;
+globalThis.commands = commands;
+globalThis.cmd = cmd;
 globalThis.tree = tree;
 globalThis.renderTree = renderTree;
 globalThis.inspect = inspect;

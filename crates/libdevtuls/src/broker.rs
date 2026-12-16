@@ -60,12 +60,24 @@ pub struct BrokerResponse {
     pub error: Option<String>,
 }
 
-pub fn sessions_dir() -> PathBuf {
-    if let Ok(home) = env::var("HOME") {
-        PathBuf::from(home).join(".cache/tul-studio/sessions")
-    } else {
-        env::temp_dir().join("tul-studio-sessions")
+fn cache_root_dir() -> PathBuf {
+    if let Ok(custom) = env::var("TUL_CACHE_DIR") {
+        let trimmed = custom.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
     }
+    if let Ok(home) = env::var("HOME") {
+        return PathBuf::from(home).join(".cache/tul-studio");
+    }
+    if let Ok(local_app_data) = env::var("LOCALAPPDATA") {
+        return PathBuf::from(local_app_data).join("tul-studio");
+    }
+    env::temp_dir().join("tul-studio")
+}
+
+pub fn sessions_dir() -> PathBuf {
+    cache_root_dir().join("sessions")
 }
 
 pub fn session_file_path(name: &str) -> Result<PathBuf, String> {
@@ -84,15 +96,33 @@ pub fn session_file_path(name: &str) -> Result<PathBuf, String> {
 pub fn write_session_file(desc: &SessionDescriptor) -> Result<PathBuf, String> {
     let dir = sessions_dir();
     fs::create_dir_all(&dir).map_err(|e| format!("Failed to create sessions dir: {e}"))?;
-    let path = session_file_path(&desc.name)?;
-    let bytes = serde_json::to_vec_pretty(desc)
-        .map_err(|e| format!("Failed to serialize session: {e}"))?;
-    fs::write(&path, bytes).map_err(|e| format!("Failed to write {}: {e}", path.display()))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+        let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
     }
+    let path = session_file_path(&desc.name)?;
+    let bytes = serde_json::to_vec_pretty(desc)
+        .map_err(|e| format!("Failed to serialize session: {e}"))?;
+    let tmp_path = dir.join(format!(".{}.tmp.{}", desc.name, std::process::id()));
+    let _ = fs::remove_file(&tmp_path);
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.mode(0o600);
+    }
+    {
+        let mut f = opts
+            .open(&tmp_path)
+            .map_err(|e| format!("Failed to create {}: {e}", tmp_path.display()))?;
+        f.write_all(&bytes)
+            .and_then(|_| f.sync_all())
+            .map_err(|e| format!("Failed to write {}: {e}", tmp_path.display()))?;
+    }
+    fs::rename(&tmp_path, &path)
+        .map_err(|e| format!("Failed to rename {} to {}: {e}", tmp_path.display(), path.display()))?;
     Ok(path)
 }
 
@@ -466,5 +496,42 @@ fn serve_broker_session(
     session.shutdown();
     let _ = fs::remove_file(session_path);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_session_file_respects_tul_cache_dir_and_0600_mode() {
+        let tmp = env::temp_dir().join(format!("tul-broker-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        unsafe {
+            env::set_var("TUL_CACHE_DIR", &tmp);
+        }
+        let desc = SessionDescriptor {
+            name: "unit-sec".into(),
+            broker_addr: "127.0.0.1:1".into(),
+            token: "tok".into(),
+            broker_pid: 1,
+            app_pid: 2,
+            app_name: "app".into(),
+            program: "app".into(),
+        };
+        let path = write_session_file(&desc).unwrap();
+        assert!(path.starts_with(&tmp));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        let loaded = read_session_file("unit-sec").unwrap();
+        assert_eq!(loaded.name, "unit-sec");
+        unsafe {
+            env::remove_var("TUL_CACHE_DIR");
+        }
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }
 

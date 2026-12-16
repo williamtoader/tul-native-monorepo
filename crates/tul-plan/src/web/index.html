@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>tul-plan — Unified Planning &amp; Problem Notebook</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --bg-elevated: #111622;
+      --bg-code: #080b10;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --green: #4ade80;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --purple: #c084fc;
+      --mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      --radius: 10px;
+    }
+    [data-theme="light"] {
+      --bg: #f8fafc;
+      --bg-elevated: #ffffff;
+      --bg-code: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --accent: #0284c7;
+      --accent-soft: rgba(2, 132, 199, 0.12);
+      --green: #16a34a;
+      --amber: #d97706;
+      --red: #dc2626;
+      --purple: #7e22ce;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.55;
+    }
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: inherit;
+      color: var(--text);
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .badge {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+    .sync-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .sync-dot::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn, .select, .input, .textarea {
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+    .btn {
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn-primary {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .btn-danger {
+      color: var(--red);
+      border-color: rgba(248, 113, 113, 0.35);
+    }
+    .container {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 18px 20px 48px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .kpi-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--accent);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+    }
+    .kpi-card.red { border-top-color: var(--red); }
+    .kpi-card.amber { border-top-color: var(--amber); }
+    .kpi-card.purple { border-top-color: var(--purple); }
+    .kpi-num {
+      font-family: var(--mono);
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+    .kpi-label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      padding: 8px 14px;
+      cursor: pointer;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .plans-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .plan-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .plan-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .progress-bar {
+      height: 6px;
+      background: var(--bg-code);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--green);
+    }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .col {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      min-height: 300px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .col-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .task-card {
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .task-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 11px;
+    }
+    .pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+    .pill-p0, .pill-critical { color: var(--red); border-color: rgba(248, 113, 113, 0.4); background: rgba(248, 113, 113, 0.12); }
+    .pill-p1, .pill-high { color: var(--amber); border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.12); }
+    .pill-p2, .pill-medium { color: var(--accent); border-color: rgba(56, 189, 248, 0.4); background: var(--accent-soft); }
+    .pill-p3, .pill-low { color: var(--text-muted); }
+    .pill-done, .pill-resolved { color: var(--green); border-color: rgba(74, 222, 128, 0.4); background: rgba(74, 222, 128, 0.12); }
+    .task-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 4px;
+    }
+    .list-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .item-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+    .composer {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .composer-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .textarea { width: 100%; min-height: 70px; resize: vertical; }
+    pre.md-box {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      white-space: pre-wrap;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.6);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .modal h3 { margin: 0 0 4px; }
+    .field-label { font-size: 12px; color: var(--text-muted); margin-bottom: 2px; display: block; }
+    .muted { color: var(--text-muted); font-size: 12.5px; }
+    .mono { font-family: var(--mono); }
+    @media (max-width: 960px) {
+      .board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 600px) {
+      .board { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>tul-plan</span>
+      <span class="badge" id="project-badge">tul-rust</span>
+      <span class="sync-dot" id="sync-status">Live Sync</span>
+    </div>
+    <div class="controls">
+      <select class="select" id="filter-plan"><option value="">All Plans</option></select>
+      <select class="select" id="filter-scope"><option value="">All Crates</option></select>
+      <button class="btn btn-primary" onclick="openPlanModal()">+ Plan</button>
+      <button class="btn btn-primary" onclick="openTaskModal()">+ Task</button>
+      <button class="btn btn-primary" onclick="openProblemModal()">+ Problem</button>
+      <button class="btn" id="theme-btn" onclick="toggleTheme()">Light Mode</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-num" id="kpi-plans">0</div><div class="kpi-label">Active Plans</div></div>
+      <div class="kpi-card amber"><div class="kpi-num" id="kpi-active-tasks">0</div><div class="kpi-label">In Progress / Blocked Tasks</div></div>
+      <div class="kpi-card red"><div class="kpi-num" id="kpi-problems">0</div><div class="kpi-label">Open Problems</div></div>
+      <div class="kpi-card purple"><div class="kpi-num" id="kpi-notes">0</div><div class="kpi-label">Notebook Entries</div></div>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="board" onclick="switchTab('board')">Unified Plans &amp; Board</button>
+      <button class="tab-btn" data-tab="problems" onclick="switchTab('problems')">Problems &amp; Blockers</button>
+      <button class="tab-btn" data-tab="notebook" onclick="switchTab('notebook')">Notebook &amp; Decisions</button>
+      <button class="tab-btn" data-tab="export" onclick="switchTab('export')">Markdown Export</button>
+    </div>
+
+    <section id="tab-board" class="tab-panel active">
+      <div class="plans-row" id="plans-row"></div>
+      <div class="board" id="kanban-board"></div>
+    </section>
+
+    <section id="tab-problems" class="tab-panel">
+      <div class="controls" style="margin-bottom: 12px;">
+        <select class="select" id="problem-status-filter" onchange="renderAll()">
+          <option value="">All Statuses</option>
+          <option value="open">Open</option>
+          <option value="investigating">Investigating</option>
+          <option value="resolved">Resolved</option>
+        </select>
+      </div>
+      <div class="list-stack" id="problems-list"></div>
+    </section>
+
+    <section id="tab-notebook" class="tab-panel">
+      <form class="composer" onsubmit="submitNote(event)">
+        <div class="composer-row">
+          <select class="select" id="note-author">
+            <option value="human">human</option>
+            <option value="agent">agent</option>
+          </select>
+          <select class="select" id="note-kind">
+            <option value="decision">decision</option>
+            <option value="handoff">handoff</option>
+            <option value="question">question</option>
+            <option value="discovery">discovery</option>
+            <option value="progress">progress</option>
+          </select>
+          <select class="select" id="note-plan"><option value="">No Plan Link</option></select>
+          <select class="select" id="note-task"><option value="">No Task Link</option></select>
+        </div>
+        <textarea class="textarea" id="note-body" placeholder="Write a decision, question, or handoff note for the agent..."></textarea>
+        <div><button class="btn btn-primary" type="submit">Add Notebook Entry</button></div>
+      </form>
+      <div class="list-stack" id="notes-list"></div>
+    </section>
+
+    <section id="tab-export" class="tab-panel">
+      <div class="controls" style="margin-bottom: 10px;">
+        <button class="btn btn-primary" onclick="copyMarkdown()">Copy Markdown</button>
+        <a class="btn" href="/api/export.md" download="tul-rust-notebook.md">Download .md</a>
+      </div>
+      <pre class="md-box" id="md-preview">Loading...</pre>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="modal-backdrop">
+    <div class="modal" id="modal-body"></div>
+  </div>
+
+  <script>
+    let notebook = { plans: [], tasks: [], problems: [], notes: [] };
+    let activeTab = "board";
+
+    function toggleTheme() {
+      const isLight = document.documentElement.getAttribute("data-theme") === "light";
+      if (isLight) document.documentElement.removeAttribute("data-theme");
+      else document.documentElement.setAttribute("data-theme", "light");
+      document.getElementById("theme-btn").textContent = isLight ? "Light Mode" : "Dark Mode";
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === "tab-" + tab));
+      if (tab === "export") loadMarkdown();
+    }
+
+    function esc(s) {
+      return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c]));
+    }
+
+    async function api(path, method = "GET", body = null) {
+      const opts = { method, headers: {} };
+      if (body !== null) {
+        opts.headers["Content-Type"] = "application/json";
+        opts.body = JSON.stringify(body);
+      }
+      const res = await fetch(path, opts);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: res.statusText }));
+        alert(err.error || "Request failed");
+        throw new Error(err.error);
+      }
+      return res.json();
+    }
+
+    async function refresh(force = false) {
+      if (!force) {
+        const ae = document.activeElement;
+        const editing = ae && ["INPUT", "TEXTAREA", "SELECT"].includes(ae.tagName);
+        const modalOpen = document.getElementById("modal-backdrop").classList.contains("open");
+        if (editing || modalOpen) return;
+      }
+      notebook = await api("/api/notebook");
+      document.getElementById("project-badge").textContent = notebook.project || "tul-rust";
+      populateFilters();
+      renderAll();
+      if (activeTab === "export") loadMarkdown();
+    }
+
+    async function loadMarkdown() {
+      const res = await fetch("/api/export.md");
+      document.getElementById("md-preview").textContent = await res.text();
+    }
+
+    function copyMarkdown() {
+      navigator.clipboard.writeText(document.getElementById("md-preview").textContent);
+    }
+
+    function populateFilters() {
+      const fp = document.getElementById("filter-plan");
+      const prevP = fp.value;
+      fp.innerHTML = `<option value="">All Plans</option>` +
+        notebook.plans.map(p => `<option value="${esc(p.id)}">${esc(p.id)}: ${esc(p.title)}</option>`).join("");
+      fp.value = prevP;
+
+      const scopes = new Set();
+      notebook.plans.forEach(p => p.crate_scope.split(",").map(s => s.trim()).filter(Boolean).forEach(s => scopes.add(s)));
+      notebook.tasks.forEach(t => t.crate_scope.split(",").map(s => s.trim()).filter(Boolean).forEach(s => scopes.add(s)));
+      const fs = document.getElementById("filter-scope");
+      const prevS = fs.value;
+      fs.innerHTML = `<option value="">All Crates</option>` +
+        [...scopes].sort().map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+      fs.value = prevS;
+
+      const np = document.getElementById("note-plan");
+      const prevNp = np.value;
+      np.innerHTML = `<option value="">No Plan Link</option>` +
+        notebook.plans.map(p => `<option value="${esc(p.id)}">${esc(p.id)}: ${esc(p.title)}</option>`).join("");
+      np.value = prevNp;
+
+      const nt = document.getElementById("note-task");
+      const prevNt = nt.value;
+      nt.innerHTML = `<option value="">No Task Link</option>` +
+        notebook.tasks.map(t => `<option value="${esc(t.id)}">${esc(t.id)}: ${esc(t.title)}</option>`).join("");
+      nt.value = prevNt;
+    }
+
+    function matchesFilters(item) {
+      const planFilter = document.getElementById("filter-plan").value;
+      const scopeFilter = document.getElementById("filter-scope").value;
+      if (planFilter && item.plan_id !== planFilter && item.id !== planFilter) return false;
+      if (scopeFilter && !(item.crate_scope || "").includes(scopeFilter)) return false;
+      return true;
+    }
+
+    function renderAll() {
+      document.getElementById("kpi-plans").textContent = notebook.plans.filter(p => p.status === "active").length;
+      document.getElementById("kpi-active-tasks").textContent = notebook.tasks.filter(t => t.status === "in_progress" || t.status === "blocked").length;
+      document.getElementById("kpi-problems").textContent = notebook.problems.filter(b => b.status !== "resolved").length;
+      document.getElementById("kpi-notes").textContent = notebook.notes.length;
+
+      // Plans
+      const plansRow = document.getElementById("plans-row");
+      plansRow.innerHTML = notebook.plans.filter(matchesFilters).map(p => {
+        const pTasks = notebook.tasks.filter(t => t.plan_id === p.id);
+        const done = pTasks.filter(t => t.status === "done").length;
+        const pct = pTasks.length ? Math.round((done / pTasks.length) * 100) : 0;
+        return `
+          <div class="plan-card">
+            <div class="plan-card-head">
+              <div>
+                <span class="pill">${esc(p.id)}</span>
+                <span class="pill">${esc(p.status)}</span>
+              </div>
+              <button class="btn" onclick="openPlanModal('${esc(p.id)}')">Edit</button>
+            </div>
+            <strong>${esc(p.title)}</strong>
+            <div class="muted">${esc(p.goal)}</div>
+            <div class="muted mono">${esc(p.crate_scope || "workspace")} &bull; ${done}/${pTasks.length} tasks done (${pct}%)</div>
+            <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+          </div>`;
+      }).join("") || `<div class="muted">No plans match filter.</div>`;
+
+      // Kanban Board
+      const cols = [
+        { key: "todo", label: "Todo" },
+        { key: "in_progress", label: "In Progress" },
+        { key: "blocked", label: "Blocked" },
+        { key: "done", label: "Done" }
+      ];
+      const board = document.getElementById("kanban-board");
+      board.innerHTML = cols.map(c => {
+        const items = notebook.tasks.filter(t => t.status === c.key && matchesFilters(t));
+        return `
+          <div class="col">
+            <div class="col-head"><span>${c.label}</span><span>${items.length}</span></div>
+            ${items.map(t => `
+              <div class="task-card">
+                <div class="task-meta">
+                  <span class="pill">${esc(t.id)}</span>
+                  <span class="pill pill-${esc(t.priority)}">${esc(t.priority.toUpperCase())}</span>
+                  <span class="pill">${esc(t.owner)}</span>
+                  ${t.plan_id ? `<span class="pill">${esc(t.plan_id)}</span>` : ""}
+                  ${t.crate_scope ? `<span class="pill">${esc(t.crate_scope)}</span>` : ""}
+                </div>
+                <strong>${esc(t.title)}</strong>
+                ${t.description ? `<div class="muted">${esc(t.description)}</div>` : ""}
+                <div class="task-actions">
+                  <select class="select" onchange="patchTaskStatus('${esc(t.id)}', this.value)">
+                    ${cols.map(o => `<option value="${o.key}" ${o.key === t.status ? "selected" : ""}>${o.label}</option>`).join("")}
+                  </select>
+                  <div>
+                    <button class="btn" onclick="openTaskModal('${esc(t.id)}')">Edit</button>
+                    <button class="btn btn-danger" onclick="deleteTask('${esc(t.id)}')">Del</button>
+                  </div>
+                </div>
+              </div>`).join("")}
+          </div>`;
+      }).join("");
+
+      // Problems
+      const planFilter = document.getElementById("filter-plan").value;
+      const pFilter = document.getElementById("problem-status-filter").value;
+      const problems = notebook.problems.filter(b =>
+        (!pFilter || b.status === pFilter) &&
+        (!planFilter || b.plan_id === planFilter)
+      );
+      document.getElementById("problems-list").innerHTML = problems.map(b => `
+        <div class="item-card">
+          <div class="composer-row" style="justify-content: space-between; margin-bottom: 6px;">
+            <div class="task-meta">
+              <span class="pill">${esc(b.id)}</span>
+              <span class="pill pill-${esc(b.severity)}">${esc(b.severity.toUpperCase())}</span>
+              <span class="pill pill-${esc(b.status)}">${esc(b.status)}</span>
+              ${b.plan_id ? `<span class="pill">${esc(b.plan_id)}</span>` : ""}
+              ${b.task_id ? `<span class="pill">${esc(b.task_id)}</span>` : ""}
+            </div>
+            <button class="btn" onclick="openProblemModal('${esc(b.id)}')">Edit / Resolve</button>
+          </div>
+          <strong>${esc(b.title)}</strong>
+          ${b.symptom ? `<div class="muted"><strong>Symptom:</strong> ${esc(b.symptom)}</div>` : ""}
+          ${b.root_cause ? `<div class="muted"><strong>Root Cause:</strong> ${esc(b.root_cause)}</div>` : ""}
+          ${b.workaround ? `<div class="muted"><strong>Workaround:</strong> ${esc(b.workaround)}</div>` : ""}
+          ${b.resolution ? `<div class="muted"><strong>Resolution:</strong> ${esc(b.resolution)}</div>` : ""}
+        </div>`).join("") || `<div class="muted">No problems logged.</div>`;
+
+      // Notes
+      const filteredNotes = notebook.notes.filter(n => !planFilter || n.plan_id === planFilter);
+      document.getElementById("notes-list").innerHTML = [...filteredNotes].reverse().map(n => `
+        <div class="item-card" ${n.author === "human" ? 'style="border-left: 3px solid var(--accent);"' : ""}>
+          <div class="task-meta" style="margin-bottom: 6px;">
+            <span class="pill">${esc(n.id)}</span>
+            <span class="pill">${esc(n.kind)}</span>
+            <span class="pill">${esc(n.author)}</span>
+            ${n.plan_id ? `<span class="pill">${esc(n.plan_id)}</span>` : ""}
+            ${n.task_id ? `<span class="pill">${esc(n.task_id)}</span>` : ""}
+            <span class="muted mono">${esc(n.created_at)}</span>
+          </div>
+          <div>${esc(n.body)}</div>
+        </div>`).join("") || `<div class="muted">No notebook entries yet.</div>`;
+    }
+
+    document.getElementById("filter-plan").addEventListener("change", renderAll);
+    document.getElementById("filter-scope").addEventListener("change", renderAll);
+
+    async function patchTaskStatus(id, status) {
+      await api(`/api/tasks/${id}`, "PATCH", { status });
+      await refresh(true);
+    }
+
+    async function deleteTask(id) {
+      if (!confirm(`Delete task ${id}?`)) return;
+      await api(`/api/tasks/${id}`, "DELETE");
+      await refresh(true);
+    }
+
+    async function submitNote(e) {
+      e.preventDefault();
+      const body = document.getElementById("note-body").value.trim();
+      if (!body) return;
+      await api("/api/notes", "POST", {
+        author: document.getElementById("note-author").value,
+        kind: document.getElementById("note-kind").value,
+        plan_id: document.getElementById("note-plan").value || null,
+        task_id: document.getElementById("note-task").value || null,
+        body
+      });
+      document.getElementById("note-body").value = "";
+      await refresh(true);
+    }
+
+    function openModal(html) {
+      document.getElementById("modal-body").innerHTML = html;
+      document.getElementById("modal-backdrop").classList.add("open");
+    }
+
+    function closeModal() {
+      document.getElementById("modal-backdrop").classList.remove("open");
+    }
+
+    function openPlanModal(id = null) {
+      const p = id ? notebook.plans.find(x => x.id === id) : { title:"", goal:"", status:"active", crate_scope:"" };
+      openModal(`
+        <h3>${id ? "Edit Plan " + esc(id) : "New Unified Plan"}</h3>
+        <label class="field-label">Title</label>
+        <input class="input" id="m-title" value="${esc(p.title)}" />
+        <label class="field-label">Goal</label>
+        <textarea class="textarea" id="m-goal">${esc(p.goal)}</textarea>
+        <div class="composer-row">
+          <select class="select" id="m-status">
+            ${["draft","active","completed","archived"].map(s => `<option value="${s}" ${s===p.status?"selected":""}>${s}</option>`).join("")}
+          </select>
+          <input class="input" id="m-scope" placeholder="Crate scope (e.g. tul-ctl)" value="${esc(p.crate_scope)}" />
+        </div>
+        <div class="composer-row" style="justify-content:flex-end">
+          <button class="btn" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-primary" onclick="savePlan('${esc(id || "")}')">Save</button>
+        </div>`);
+    }
+
+    async function savePlan(id) {
+      const payload = {
+        title: document.getElementById("m-title").value,
+        goal: document.getElementById("m-goal").value,
+        status: document.getElementById("m-status").value,
+        crate_scope: document.getElementById("m-scope").value
+      };
+      if (id) await api(`/api/plans/${id}`, "PATCH", payload);
+      else await api("/api/plans", "POST", payload);
+      closeModal();
+      await refresh(true);
+    }
+
+    function openTaskModal(id = null) {
+      const t = id ? notebook.tasks.find(x => x.id === id) : { plan_id:"", title:"", description:"", status:"todo", priority:"p1", owner:"both", crate_scope:"", verification:"" };
+      openModal(`
+        <h3>${id ? "Edit Task " + esc(id) : "New Task"}</h3>
+        <label class="field-label">Title</label>
+        <input class="input" id="m-title" value="${esc(t.title)}" />
+        <label class="field-label">Description</label>
+        <textarea class="textarea" id="m-desc">${esc(t.description)}</textarea>
+        <div class="composer-row">
+          <select class="select" id="m-plan">
+            <option value="">No Plan</option>
+            ${notebook.plans.map(p => `<option value="${esc(p.id)}" ${p.id===t.plan_id?"selected":""}>${esc(p.id)}: ${esc(p.title)}</option>`).join("")}
+          </select>
+          <select class="select" id="m-prio">
+            ${["p0","p1","p2","p3"].map(p => `<option value="${p}" ${p===t.priority?"selected":""}>${p.toUpperCase()}</option>`).join("")}
+          </select>
+          <select class="select" id="m-status">
+            ${["todo","in_progress","blocked","done"].map(s => `<option value="${s}" ${s===t.status?"selected":""}>${s}</option>`).join("")}
+          </select>
+          <select class="select" id="m-owner">
+            ${["agent","human","both"].map(o => `<option value="${o}" ${o===t.owner?"selected":""}>${o}</option>`).join("")}
+          </select>
+        </div>
+        <input class="input" id="m-scope" placeholder="Crate scope" value="${esc(t.crate_scope)}" />
+        <input class="input" id="m-verify" placeholder="Verification criteria" value="${esc(t.verification)}" />
+        <div class="composer-row" style="justify-content:flex-end">
+          <button class="btn" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-primary" onclick="saveTask('${esc(id || "")}')">Save</button>
+        </div>`);
+    }
+
+    async function saveTask(id) {
+      const payload = {
+        plan_id: document.getElementById("m-plan").value || null,
+        title: document.getElementById("m-title").value,
+        description: document.getElementById("m-desc").value,
+        priority: document.getElementById("m-prio").value,
+        status: document.getElementById("m-status").value,
+        owner: document.getElementById("m-owner").value,
+        crate_scope: document.getElementById("m-scope").value,
+        verification: document.getElementById("m-verify").value
+      };
+      if (id) await api(`/api/tasks/${id}`, "PATCH", payload);
+      else await api("/api/tasks", "POST", payload);
+      closeModal();
+      await refresh(true);
+    }
+
+    function openProblemModal(id = null) {
+      const b = id ? notebook.problems.find(x => x.id === id) : { plan_id:"", task_id:"", title:"", symptom:"", root_cause:"", workaround:"", resolution:"", severity:"high", status:"open" };
+      openModal(`
+        <h3>${id ? "Edit / Resolve Problem " + esc(id) : "Log Problem"}</h3>
+        <input class="input" id="m-title" placeholder="Title" value="${esc(b.title)}" />
+        <textarea class="textarea" id="m-symptom" placeholder="Symptom">${esc(b.symptom)}</textarea>
+        <textarea class="textarea" id="m-rc" placeholder="Root cause">${esc(b.root_cause)}</textarea>
+        <input class="input" id="m-work" placeholder="Workaround" value="${esc(b.workaround)}" />
+        <input class="input" id="m-res" placeholder="Resolution" value="${esc(b.resolution)}" />
+        <div class="composer-row">
+          <select class="select" id="m-sev">
+            ${["critical","high","medium","low"].map(s => `<option value="${s}" ${s===b.severity?"selected":""}>${s}</option>`).join("")}
+          </select>
+          <select class="select" id="m-status">
+            ${["open","investigating","resolved"].map(s => `<option value="${s}" ${s===b.status?"selected":""}>${s}</option>`).join("")}
+          </select>
+        </div>
+        <div class="composer-row" style="justify-content:flex-end">
+          <button class="btn" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-primary" onclick="saveProblem('${esc(id || "")}')">Save</button>
+        </div>`);
+    }
+
+    async function saveProblem(id) {
+      const payload = {
+        title: document.getElementById("m-title").value,
+        symptom: document.getElementById("m-symptom").value,
+        root_cause: document.getElementById("m-rc").value,
+        workaround: document.getElementById("m-work").value,
+        resolution: document.getElementById("m-res").value,
+        severity: document.getElementById("m-sev").value,
+        status: document.getElementById("m-status").value
+      };
+      if (id) await api(`/api/problems/${id}`, "PATCH", payload);
+      else await api("/api/problems", "POST", payload);
+      closeModal();
+      await refresh(true);
+    }
+
+    document.getElementById("modal-backdrop").addEventListener("click", (e) => {
+      if (e.target.id === "modal-backdrop") closeModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && document.getElementById("modal-backdrop").classList.contains("open")) {
+        closeModal();
+      }
+    });
+
+    refresh(true);
+    setInterval(() => refresh(false), 3000);
+  </script>
+</body>
+</html>

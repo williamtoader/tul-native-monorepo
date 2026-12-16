@@ -8,7 +8,7 @@ use gpui_kit::{
     px, rgb, size, App, AppContext, Bounds, Hsla, TitlebarOptions, WindowBounds, WindowOptions,
 };
 use tul_core::{LayoutEvent, LayoutSettings, ToastKind};
-use tul_gpui::{register_keybindings, ThemeId, WorkspaceModel, WorkspaceView};
+use tul_gpui::{register_keybindings, WorkspaceModel, WorkspaceView};
 
 use crate::components::console::{ConsoleLogStore, ConsoleView};
 use crate::components::datagrid::DataGridView;
@@ -16,17 +16,10 @@ use crate::components::editor::TextEditorView;
 use crate::components::generic::GenericPanelView;
 use crate::components::image_viewer::ImageViewerView;
 use crate::components::sidebar::SidebarView;
+use crate::components::ui_gallery::UiGalleryView;
 use crate::presets::ide_preset;
 
-/// Keep GPUI Kit's global component theme synchronized with TulRUST's active theme.
-pub fn sync_kit_theme(theme_id: ThemeId, cx: &mut App) {
-    let mode = if theme_id.is_light() {
-        ThemeMode::Light
-    } else {
-        ThemeMode::Dark
-    };
-    Theme::change(mode, None, cx);
-}
+pub use tul_ui::sync_kit_theme;
 
 fn main() {
     gpui_kit::application()
@@ -73,6 +66,9 @@ fn main() {
                 });
                 ws.register_component("image", |ctx, _w, cx| {
                     cx.new(|_| ImageViewerView::new(ctx)).into()
+                });
+                ws.register_component("ui_gallery", |ctx, _w, cx| {
+                    cx.new(|_| UiGalleryView::new(ctx)).into()
                 });
 
                 // Forward lifecycle events to console log & Cmd+S save

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Platform Features — tul-rust Documentation</title>
+  <link rel="stylesheet" href="assets/docs.css" />
+  <script src="assets/docs.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span>tul-rust</span>
+        <span class="badge">Features</span>
+      </a>
+      <nav class="topnav">
+        <a href="index.html">Overview</a>
+        <a class="active" href="features.html">Features</a>
+        <a href="manifesto.html">Manifesto</a>
+        <a href="tul-core.html">tul-core</a>
+        <a href="tul-gpui.html">tul-gpui</a>
+        <a href="libdevtuls.html">libdevtuls</a>
+        <a href="tul-studio.html">TulStudio &amp; CLI</a>
+        <a href="repl-guide.html">JS REPL</a>
+        <a href="apps.html">Apps</a>
+        <a href="review-analysis.html">Review &amp; Analysis</a>
+        <a href="roadmap.html">Roadmap</a>
+        <a href="agent-tools.html">Aid Tools</a>
+        <a href="web-dev-ux-translation.html">Web UX &rarr; Native</a>
+        <a href="desktop-ux-rules.html">Desktop UX Rules</a>
+      </nav>
+      <div class="topbar-actions">
+        <input id="docs-search" class="search-box" type="search" placeholder="Filter sections..." />
+        <button id="theme-toggle-btn" class="theme-btn" onclick="toggleDocsTheme()">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-label">On This Page</div>
+      <ul class="toc">
+        <li><a href="#foundation">1. Layout &amp; UI Foundation</a></li>
+        <li><a href="#plugins">2. WASM Plugin Platform &amp; Hot-Reload</a></li>
+        <li><a href="#acp-chat">3. ACP AI Chat Plugin</a></li>
+        <li><a href="#devtools">4. DevTools, Debugger, CLI &amp; MCP</a></li>
+        <li><a href="#quality">5. Engineering Quality &amp; Planning</a></li>
+        <li><a href="#apps">6. Reference Applications</a></li>
+      </ul>
+      <div class="sidebar-label">Documentation</div>
+      <ul class="toc">
+        <li><a href="index.html">Workspace Overview</a></li>
+        <li><a href="manifesto.html">Project Philosophy Manifesto</a></li>
+        <li><a href="tul-core.html">tul-core Layout Engine</a></li>
+        <li><a href="tul-gpui.html">tul-gpui Views &amp; Themes</a></li>
+        <li><a href="libdevtuls.html">libdevtuls DevTools SDK</a></li>
+        <li><a href="tul-studio.html">TulStudio &amp; tul-ctl</a></li>
+        <li><a href="repl-guide.html">JS DevTools REPL Guide</a></li>
+        <li><a href="apps.html">tul-demo &amp; tul-paint</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <header class="hero">
+        <h1>tul-rust Platform Features</h1>
+        <p>
+          Complete capability inventory across all 16 workspace crates and the Go WASM ACP plugin:
+          deterministic docking, CSS-cascade styling, Redux-style state, capability-sandboxed WASM
+          plugins with state-preserving hot-reload, DevTools/V8/DAP inspection, CLI &amp; MCP automation.
+        </p>
+      </header>
+
+      <section id="foundation">
+        <h2>1. Layout &amp; UI Foundation</h2>
+        <p>
+          The UI stack separates deterministic layout math from GPUI rendering, styling cascade,
+          reactive state management, and reusable enterprise controls.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Crate</th>
+              <th>Key Features</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>tul-core</code></td>
+              <td>Zero-UI layout arena (<code>LayoutEngine</code>), splitter drag resizing, drop-zone targeting, popout tracking, JSON layout persistence, and tree invariant verification.</td>
+            </tr>
+            <tr>
+              <td><code>tul-gpui</code></td>
+              <td><code>WorkspaceModel</code>, <code>ComponentRegistry</code>, 6 built-in themes (Orbit, Executive, Nordic, Cyber, Light, Retro), keybindings, and GPUI container/stack/splitter views.</td>
+            </tr>
+            <tr>
+              <td><code>tul-style</code></td>
+              <td>CSS-like cascading stylesheet engine with selector specificity, <code>var(--token)</code> inheritance, state pseudo-classes, and epoch-cached style resolution.</td>
+            </tr>
+            <tr>
+              <td><code>tul-store</code></td>
+              <td>Redux-style reactive state container with typed actions &amp; reducers, memoized slice selectors, middleware hooks, and time-travel debugging (<code>undo</code>, <code>redo</code>, <code>jump_to</code>).</td>
+            </tr>
+            <tr>
+              <td><code>tul-ui</code></td>
+              <td>Shared enterprise component library: <code>panel_toolbar</code>, <code>section</code>, <code>selectable_row</code>, <code>badge_pill</code>, <code>empty_state</code>, <code>status_bar</code>, <code>kbd_shortcut</code>, and density tokens.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="plugins">
+        <h2>2. WASM Plugin Platform &amp; Hot-Reload</h2>
+        <p>
+          <code>tul-plugin-abi</code> and <code>tul-plugin-host</code> execute third-party IDE extensions
+          inside a <code>wasmi</code> sandbox, rendered natively by <code>tul-studio</code>&rsquo;s
+          <code>PluginPanelView</code>.
+        </p>
+        <div class="grid-2">
+          <div class="card">
+            <h4>Sandboxing &amp; Permissions</h4>
+            <ul>
+              <li><strong>Fuel metering:</strong> 50,000,000 default fuel per call prevents infinite loops from freezing the IDE.</li>
+              <li><strong>Memory ceiling:</strong> 64 MiB per WASM instance, 5 MiB KV store limit.</li>
+              <li><strong>Manifest capability gates:</strong> Explicit opt-in for <code>themes</code>, <code>settings</code>, <code>menus</code>, <code>panels</code>, <code>storage</code>, and allowlisted <code>tool_runners</code>.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h4>Scoped GPUI Rendering (<code>UiNode</code>)</h4>
+            <ul>
+              <li><strong>Containers:</strong> <code>Column</code>, <code>Row</code>, <code>ScrollColumn</code>, <code>Toolbar</code>, <code>Section</code>, <code>Card</code>, <code>Collapsible</code>.</li>
+              <li><strong>Content:</strong> <code>Text</code>, native GPUI <code>Markdown</code> (<code>TextView::markdown</code>), copyable <code>CodeBlock</code>, <code>Badge</code>, <code>Divider</code>, <code>EmptyState</code>, <code>StatusBar</code>.</li>
+              <li><strong>Interactive:</strong> <code>Button</code>, <code>SelectableRow</code>, <code>Input</code> (submit &amp; live change), namespaced per plugin ID.</li>
+            </ul>
+          </div>
+        </div>
+        <h3>State-Preserving Hot-Reload</h3>
+        <p>
+          Plugins can be rebuilt and reloaded inside a live <code>tul-studio</code> process without restarting the IDE:
+        </p>
+        <ul>
+          <li><code>PluginManager::reload_plugin</code> / <code>reload_all</code> re-reads <code>plugin.toml</code> and <code>plugin.wasm</code>, restores KV &amp; settings (unless <code>--reset-state</code> is passed), drops old child processes via <code>ToolProcessManager::drop</code>, and retains the previous working instance if compilation/init fails.</li>
+          <li>Exposed via DevTools agent command <code>plugins.reload</code>, CLI <code>tul-ctl reload-plugin</code>, and MCP tool <code>reload_plugin</code>.</li>
+        </ul>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre># Rebuild Go WASM plugin and hot-reload in a running tul-studio session
+cd plugins/acp-chat-go &amp;&amp; GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o plugin.wasm .
+./target/debug/tul-ctl reload-plugin --name studio-manual acp-chat-go</pre>
+        </div>
+      </section>
+
+      <section id="acp-chat">
+        <h2>3. ACP AI Chat Plugin (<code>plugins/acp-chat-go</code>)</h2>
+        <p>
+          A full-featured Zed-style AI Agent Panel written in Go 1.25 (<code>wasip1/wasm</code>) communicating
+          over JSON-RPC with <code>agy acp --stdio</code> (Antigravity CLI ACP).
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Area</th>
+              <th>Capabilities</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Threads &amp; Persistence</strong></td>
+              <td>Multi-thread conversation history (<code>Threads</code>, <code>+ New</code>) persisted in host KV storage across sessions and hot-reloads.</td>
+            </tr>
+            <tr>
+              <td><strong>Streaming &amp; Rendering</strong></td>
+              <td>Live streaming of assistant text, collapsible reasoning thoughts, agent execution plans, tool call cards, inline permission approvals, native GPUI Markdown, and copyable code blocks.</td>
+            </tr>
+            <tr>
+              <td><strong>Context &amp; MCP Discovery</strong></td>
+              <td>Active-file context chip (<code>@ &lt;file&gt;</code> toggle), Stop/Cancel generation, and automatic discovery of Antigravity CLI MCP servers from <code>~/.gemini/config/mcp_config.json</code> into <code>session/new</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Settings &amp; Slash Commands</strong></td>
+              <td><code>Config</code> / <code>/model</code> overlay with Reasoning Effort (<code>Low</code>, <code>Medium</code>, <code>High</code>, <code>Xhigh</code>), ACP Models, Modes (<code>Default</code>, <code>Accept Edits</code>, <code>Auto</code>, <code>Plan</code>), dynamic <code>configOptions</code>, context usage meter, <code>Done</code> close button, and local + ACP <code>/ Cmds</code> palette (<code>/help</code>, <code>/model</code>, <code>/effort</code>, <code>/mode</code>, <code>/clear</code>, <code>/new</code>, <code>/connect</code>).</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="devtools">
+        <h2>4. DevTools, Debugger, CLI &amp; MCP</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Component</th>
+              <th>Capabilities</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>libdevtuls</code></td>
+              <td>In-app DevTools agent, NDJSON TCP protocol, <code>SandboxSession</code>, Playwright-style <code>Page</code>/<code>Locator</code>/<code>expect</code>, V8 JS/TS engine &amp; REPL, state slices, command registry, layout/contrast/text-overlap/nesting audits, PNG/layout diff, and perf profiler.</td>
+            </tr>
+            <tr>
+              <td><code>tul-studio</code></td>
+              <td>Visual DevTools workbench with Launcher, Live Preview, Element Inspector, App State Inspector, Script Editor, Codegen, Trace Viewer, Perf Profiler, Console, <code>lldb-dap</code> Debugger, Settings, Command Palette, and WASM Plugin Host.</td>
+            </tr>
+            <tr>
+              <td><code>tul-ctl</code></td>
+              <td>Headless CLI: <code>start</code>, <code>targets</code>, <code>attach</code>, <code>stop</code>, <code>list</code>, <code>doctor</code>, <code>layout</code>, <code>audit</code> (<code>--contrast</code>, <code>--format sarif|junit|json</code>, <code>--annotate-out</code>), <code>matrix</code>, <code>run-suite</code>, <code>nesting</code>, <code>state</code>, <code>cmd</code>, <code>reload-plugin</code>, <code>dap-probe</code>, <code>replay</code>, <code>eval</code>, <code>repl</code>, <code>shot</code>, and input actions (<code>click</code>, <code>hover</code>, <code>fill</code>, <code>press</code>, <code>scroll</code>, <code>resize</code>).</td>
+            </tr>
+            <tr>
+              <td><code>tul-mcp</code></td>
+              <td>Stdio MCP server with RAII session teardown exposing <code>doctor</code>, <code>list_sessions</code>, <code>launch_target</code>, <code>stop_session</code>, <code>audit_and_annotate</code>, <code>eval_js</code>, <code>replay_trace</code>, and <code>reload_plugin</code>.</td>
+            </tr>
+            <tr>
+              <td><code>tul-dap</code></td>
+              <td>Debug Adapter Protocol client for <code>lldb-dap</code> with NDJSON trace recording, deterministic replay, and fault injection (<code>oversized-frame</code>, <code>eof</code>, <code>corrupt-header</code>).</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="quality">
+        <h2>5. Engineering Quality &amp; Planning Tools</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h4><code>tul-lint</code></h4>
+            <p>
+              Workspace static linter scanning crates for layout, UI accessibility, and code hygiene violations
+              with zero-warning CI enforcement.
+            </p>
+          </div>
+          <div class="card">
+            <h4><code>tul-plan</code></h4>
+            <p>
+              Unified planning CLI and web UI (<code>tul-plan serve --port 7337</code>) storing plans,
+              prioritized tasks, tracked problems/root causes, and architectural notes in
+              <code>.tul-plan/notebook.json</code>.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="apps">
+        <h2>6. Reference Applications</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h4><code>tul-demo</code></h4>
+            <p>
+              Multi-preset dockable workspace showcase (IDE, Minimal, Split) integrating <code>tul-style</code>,
+              <code>tul-store</code>, and <code>tul-ui</code> with sidebar, editor, datagrid, console, and
+              TypeScript E2E tests.
+            </p>
+          </div>
+          <div class="card">
+            <h4><code>tul-paint</code></h4>
+            <p>
+              Layered raster paint studio with 8 tools, undo/redo history, <code>.tulpaint</code>/PNG/SVG
+              export, DevTools state slices, and box-model E2E verification.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

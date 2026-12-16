@@ -311,6 +311,33 @@ impl<'a> Page<'a> {
         }
     }
 
+    pub fn list_commands(&self) -> Result<Vec<String>, String> {
+        match self
+            .session
+            .send_request(AgentRequest::ListCommands, self.rpc_timeout())?
+        {
+            AgentResponse::CommandList(list) => Ok(list),
+            other => Err(format!("Unexpected ListCommands response: {other:?}")),
+        }
+    }
+
+    pub fn invoke_command(
+        &self,
+        name: &str,
+        args: serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        match self.session.send_request(
+            AgentRequest::InvokeCommand {
+                name: name.to_string(),
+                args,
+            },
+            self.rpc_timeout(),
+        )? {
+            AgentResponse::CommandResult(val) => Ok(val),
+            other => Err(format!("Unexpected InvokeCommand response: {other:?}")),
+        }
+    }
+
     pub fn set_style_override(
         &self,
         id: &str,

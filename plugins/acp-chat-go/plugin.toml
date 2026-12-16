@@ -1,0 +1,55 @@
+id = "acp-chat-go"
+name = "ACP AI Chat"
+version = "0.1.0"
+description = "Go 1.25 WASM proof-of-concept AI Chat plugin speaking Agent Client Protocol (agy acp --stdio)."
+wasm_path = "plugin.wasm"
+
+[permissions]
+themes = true
+settings = true
+menus = true
+panels = true
+storage = true
+clipboard = true
+workspace_read = true
+tool_runners = ["agy"]
+
+[[themes]]
+id = "acp-midnight"
+name = "ACP Midnight"
+base = "orbit"
+bg_base = "#0a1020"
+bg_panel = "#0f172a"
+accent = "#38bdf8"
+border = "#1e3a5f"
+
+[[settings]]
+key = "acp_binary"
+label = "ACP Binary"
+description = "Executable used to start the ACP stdio server."
+kind = { type = "string" }
+default = "agy"
+
+[[settings]]
+key = "acp_args"
+label = "ACP Arguments"
+description = "Space-separated arguments passed to the ACP binary."
+kind = { type = "string" }
+default = "acp --stdio"
+
+[[menus]]
+menu = "Tools"
+label = "Open ACP AI Chat"
+command = "acp.open_chat"
+shortcut = "Cmd+Shift+A"
+
+[[menus]]
+menu = "Tools"
+label = "New ACP Chat Session"
+command = "acp.new_session"
+
+[[panels]]
+id = "acp-chat"
+title = "AI Chat (ACP)"
+default_stack = "right"
+closeable = true

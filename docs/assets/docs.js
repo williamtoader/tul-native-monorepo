@@ -51,6 +51,30 @@
         });
       });
     }
+
+    const filterBtns = document.querySelectorAll(".filter-btn[data-filter]");
+    if (filterBtns.length > 0) {
+      filterBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const bar = btn.closest(".filter-bar");
+          const filter = btn.getAttribute("data-filter");
+          if (bar) {
+            bar.querySelectorAll(".filter-btn[data-filter]").forEach((b) => {
+              const isActive = b === btn;
+              b.classList.toggle("active", isActive);
+              b.setAttribute("aria-pressed", isActive ? "true" : "false");
+            });
+          }
+          const auditSection = document.getElementById("feature-audit");
+          if (!auditSection) return;
+          auditSection.querySelectorAll("tr[data-category]").forEach((row) => {
+            const cat = row.getAttribute("data-category");
+            const show = filter === "all" || cat === filter;
+            row.classList.toggle("hidden-by-filter", !show);
+          });
+        });
+      });
+    }
   });
 })();
 

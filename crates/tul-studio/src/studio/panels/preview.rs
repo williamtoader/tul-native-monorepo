@@ -428,6 +428,7 @@ impl Render for PreviewPanel {
                 Button::new("preview-zoom-out-btn")
                     .outline()
                     .xsmall()
+                    .min_w(px(22.0))
                     .label("-")
                     .tooltip("Zoom Out")
                     .on_click(cx.listener(move |this, _, _, cx| {

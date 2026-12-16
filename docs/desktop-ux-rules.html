@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pro Desktop UI/UX Written &amp; Unwritten Rules — tul-rust</title>
+  <link rel="stylesheet" href="assets/docs.css" />
+  <script src="assets/docs.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span>tul-rust</span>
+        <span class="badge">Desktop UX</span>
+      </a>
+      <nav class="topnav">
+        <a href="index.html">Overview</a>
+        <a href="tul-core.html">tul-core</a>
+        <a href="tul-gpui.html">tul-gpui</a>
+        <a href="libdevtuls.html">libdevtuls</a>
+        <a href="tul-studio.html">TulStudio &amp; CLI</a>
+        <a href="repl-guide.html">JS REPL</a>
+        <a href="apps.html">Apps</a>
+        <a href="review-analysis.html">Review &amp; Analysis</a>
+        <a href="roadmap.html">Roadmap</a>
+        <a href="agent-tools.html">Aid Tools</a>
+        <a href="web-dev-ux-translation.html">Web UX &rarr; Native</a>
+        <a class="active" href="desktop-ux-rules.html">Desktop UX Rules</a>
+      </nav>
+      <div class="topbar-actions">
+        <input id="docs-search" class="search-box" type="search" placeholder="Filter sections..." />
+        <button id="theme-toggle-btn" class="theme-btn" onclick="toggleDocsTheme()">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-label">On This Page</div>
+      <ul class="toc">
+        <li><a href="#written-rules">1. Written Rules (HIG / Fluent / WCAG)</a></li>
+        <li><a href="#unwritten-rules">2. Unwritten Rules of Pro Desktop Apps</a></li>
+        <li><a href="#platform-idioms">3. Cross-Platform Idioms</a></li>
+        <li><a href="#enforcement">4. Enforcement in tul-ui, tul-lint &amp; tul-ctl</a></li>
+      </ul>
+      <div class="sidebar-label">Related Docs</div>
+      <ul class="toc">
+        <li><a href="web-dev-ux-translation.html">Web-Dev UX Translation</a></li>
+        <li><a href="agent-tools.html">Agent &amp; Dev Aid Tools</a></li>
+        <li><a href="tul-gpui.html">tul-gpui Views &amp; Themes</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <header class="hero">
+        <h1>Pro Desktop UI/UX: Written &amp; Unwritten Rules</h1>
+        <p>
+          Distilling Apple HIG, Microsoft Fluent, WCAG, and battle-tested idioms from IntelliJ, VS Code,
+          Figma, Blender, and DaVinci Resolve into concrete defaults for <code>tul-ui</code>,
+          <code>tul-lint</code>, and <code>tul-ctl audit</code>.
+        </p>
+      </header>
+
+      <div class="kpi-strip" aria-label="Desktop UX standard summary">
+        <div class="kpi-tile kpi-info">
+          <span class="kpi-num">6</span>
+          <span class="kpi-label">Written Standards (HIG / WCAG)</span>
+        </div>
+        <div class="kpi-tile kpi-p1">
+          <span class="kpi-num">7</span>
+          <span class="kpi-label">Unwritten Pro-App Rules</span>
+        </div>
+        <div class="kpi-tile kpi-p2">
+          <span class="kpi-num">24px+</span>
+          <span class="kpi-label">Minimum Dense Hit Target</span>
+        </div>
+        <div class="kpi-tile kpi-p0">
+          <span class="kpi-num">100%</span>
+          <span class="kpi-label">Mapped to Code / Audits</span>
+        </div>
+      </div>
+
+      <section id="written-rules">
+        <h2>1. Written Rules (Apple HIG, Microsoft Fluent, WCAG)</h2>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Rule</th><th>Standard</th><th>Concrete Requirement</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Fitts's Law &amp; Hit Targets</strong></td>
+                <td>HIG / Fluent</td>
+                <td>Dense pro toolbars &ge; <code>24&times;24px</code>; primary actions &ge; <code>28&times;28px</code>; screen-edge/corner pinning for menus &amp; splitters.</td>
+              </tr>
+              <tr>
+                <td><strong>Contrast &amp; Legibility</strong></td>
+                <td>WCAG 2.1 AA</td>
+                <td>Body text &ge; <code>4.5:1</code>; large text &amp; UI chrome/icons &ge; <code>3.0:1</code>; never rely on color alone for status (pair with icon/label).</td>
+              </tr>
+              <tr>
+                <td><strong>Keyboard-First &amp; Focus Rings</strong></td>
+                <td>WCAG / HIG</td>
+                <td>Every interactive control reachable by Tab/Arrow keys; clear visible focus ring; <code>Cmd/Ctrl+K</code> palette for global discovery.</td>
+              </tr>
+              <tr>
+                <td><strong>Reversibility &amp; Undo</strong></td>
+                <td>HIG / Fluent</td>
+                <td>Prefer instant Undo (<code>Cmd/Ctrl+Z</code>) or toast-with-Undo over blocking "Are you sure?" modals for non-destructive edits.</td>
+              </tr>
+              <tr>
+                <td><strong>Modality Discipline</strong></td>
+                <td>HIG</td>
+                <td>Reserve modal dialogs strictly for destructive/irreversible actions; use inline validation, popovers, and non-blocking banners instead.</td>
+              </tr>
+              <tr>
+                <td><strong>Text Truncation &amp; Tooltips</strong></td>
+                <td>Fluent / HIG</td>
+                <td>Never clip labels mid-character without ellipsis; always expose full text + shortcut hint in a hover tooltip.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="unwritten-rules">
+        <h2>2. Unwritten Rules of Pro Desktop Software</h2>
+        <p>
+          Tools like <strong>IntelliJ IDEA, VS Code, Figma, Blender, and DaVinci Resolve</strong> feel "professional"
+          not because of flashy gradients, but because they obey subtle ergonomic contracts:
+        </p>
+
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3>2.1 Spatial Memory &amp; Zero Layout Shift</h3>
+            <span class="pill pill-info">Core Contract</span>
+          </div>
+          <p>
+            Buttons, tabs, and inspector fields must <strong>never jump horizontally</strong> when a badge appears, a
+            value changes from <code>9</code> to <code>100</code>, or a pane toggles. Use fixed-width icon slots,
+            tabular numerals for live counters/perf metrics, and reserve space for status indicators.
+          </p>
+        </div>
+
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3>2.2 Drag &amp; Modal Escape-Hatch Discipline</h3>
+            <span class="pill pill-info">Core Contract</span>
+          </div>
+          <p>
+            Every drag operation (tab reorder, splitter resize, canvas stroke) must cancel cleanly on
+            <code>Escape</code> or right-click, restoring pre-drag state. Every modal/popover must dismiss on
+            <code>Escape</code> and backdrop click.
+          </p>
+        </div>
+
+        <div class="phase-card phase-p2">
+          <div class="phase-card-header">
+            <h3>2.3 High-Information-Density Without Visual Noise</h3>
+            <span class="pill pill-info">Pro Tool Ergonomics</span>
+          </div>
+          <p>
+            Pro users want 2&ndash;3&times; more data visible than consumer web apps. Achieve clarity through
+            <strong>consistent 1px hairline borders, subtle surface elevation steps, and muted secondary labels</strong>
+            rather than oversized padding or heavy drop shadows.
+          </p>
+        </div>
+
+        <div class="phase-card phase-p2">
+          <div class="phase-card-header">
+            <h3>2.4 Muscle-Memory Mouse Idioms</h3>
+            <span class="pill pill-nice">Implemented in <code>tul-gpui</code></span>
+          </div>
+          <ul>
+            <li><strong>Middle-click tab</strong> &rarr; close tab (shipped in <code>T-20</code>).</li>
+            <li><strong>Double-click tab/header</strong> &rarr; toggle maximize stack; <strong>double-click splitter</strong> &rarr; reset 50/50 split.</li>
+            <li><strong>Right-click anywhere</strong> &rarr; contextual menu scoped to the clicked item.</li>
+            <li><strong>Scroll-wheel over numeric/tab strip</strong> &rarr; scrub value or scroll overflowed tabs.</li>
+          </ul>
+        </div>
+
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3>2.5 Non-Blocking Progress &amp; Honest Status Bars</h3>
+            <span class="pill pill-info">Core Contract</span>
+          </div>
+          <p>
+            Long operations (builds, indexing, LSP startup, target launch) live in a thin bottom <strong>status bar</strong>
+            with spinner/progress + cancel button — never freezing the UI thread or popping a blocking dialog.
+          </p>
+        </div>
+
+        <div class="phase-card phase-p2">
+          <div class="phase-card-header">
+            <h3>2.6 Session &amp; Workspace Persistence</h3>
+            <span class="pill pill-info">Core Contract</span>
+          </div>
+          <p>
+            Reopening a pro app must restore dock splits, active tabs, theme, and recent project state exactly where
+            the user left off.
+          </p>
+        </div>
+      </section>
+
+      <section id="platform-idioms">
+        <h2>3. Cross-Platform Idioms (macOS vs Windows / Linux)</h2>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>Dimension</th><th>macOS</th><th>Windows / Linux</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Primary Modifier</td>
+                <td><code>Cmd</code> (displayed as <code>&#8984;</code>)</td>
+                <td><code>Ctrl</code> (displayed as <code>Ctrl+</code>)</td>
+              </tr>
+              <tr>
+                <td>Dialog Button Order</td>
+                <td>Cancel (left) &bull; Primary Action (right)</td>
+                <td>Primary Action (left) &bull; Cancel (right)</td>
+              </tr>
+              <tr>
+                <td>Window Close vs App Quit</td>
+                <td>Closing last window keeps app alive (<code>Cmd+Q</code> quits)</td>
+                <td>Closing last main window exits application</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="enforcement">
+        <h2>4. Machine-Checkable Enforcement in <code>tul-rust</code></h2>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr><th>UX Rule</th><th>Where Enforced</th><th>Mechanism</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Hit target &ge; 24&times;24px</td>
+                <td><code>tul-ctl audit</code> + <code>tul-ui</code></td>
+                <td><code>tiny_target</code> layout check + <code>tul_ui::controls</code> min sizes</td>
+              </tr>
+              <tr>
+                <td>Contrast &ge; 4.5:1 / 3.0:1</td>
+                <td><code>tul-ctl audit --contrast</code></td>
+                <td>Pixel-sampled luminance audit + <code>tul_ui::contrast_text_color</code></td>
+              </tr>
+              <tr>
+                <td>Zero Taffy flex row collapse</td>
+                <td><code>tul-ui::lists</code> + <code>tul-lint</code></td>
+                <td><code>.flex_none()</code> baked into <code>tree_row</code> / <code>inspector_row</code></td>
+              </tr>
+              <tr>
+                <td>No UI-thread frame stalls</td>
+                <td><code>tul-lint</code> (<code>W001</code>, <code>W003</code>)</td>
+                <td>Flags blocking <code>std::fs</code> in <code>render()</code> &amp; <code>sleep</code> in background tasks</td>
+              </tr>
+              <tr>
+                <td>No overlapping / clipped controls</td>
+                <td><code>tul-ctl audit</code> + <code>tul-ctl matrix</code></td>
+                <td>Geometry overlap, bounds, and ancestor-overflow checks across viewports</td>
+              </tr>
+              <tr>
+                <td>Consistent spacing &amp; typography</td>
+                <td><code>tul-ui::tokens</code></td>
+                <td>Single <code>Tokens</code> scale shared by <code>tul-studio</code>, <code>tul-paint</code>, <code>tul-demo</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

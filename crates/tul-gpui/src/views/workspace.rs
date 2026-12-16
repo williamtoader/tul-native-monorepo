@@ -6,7 +6,9 @@ use gpui_kit::{
 };
 use tul_core::{FocusDirection, NodeId, ToastKind};
 
-use crate::actions::{CloseActiveTab, FocusDown, FocusLeft, FocusRight, FocusUp, SaveLayout};
+use crate::actions::{
+    CancelOverlay, CloseActiveTab, FocusDown, FocusLeft, FocusRight, FocusUp, SaveLayout,
+};
 use crate::drag::{render_drag_ghost_pill, TulDragPayload};
 use crate::model::WorkspaceModel;
 use crate::theme::Theme;
@@ -62,7 +64,12 @@ impl Render for WorkspaceView {
             .bg(theme.bg_base)
             .text_color(theme.text_primary)
             .font_family(theme.font_family.clone())
+            .key_context("TulWorkspace")
             .track_focus(&self.focus_handle)
+            .on_action(cx.listener(|this, _: &CancelOverlay, _w, cx| {
+                this.workspace
+                    .update(cx, |ws, cx| ws.cancel_overlays_and_drags(cx));
+            }))
             .on_action(cx.listener(|this, _: &SaveLayout, _w, cx| {
                 this.workspace.update(cx, |ws, cx| ws.request_save(cx));
             }))
@@ -104,6 +111,9 @@ impl Render for WorkspaceView {
         // Handle mouse release outside source window (e.g. dropping onto a popout or cancelling)
         let ws_up_out = self.workspace.clone();
         root = root.on_mouse_up_out(MouseButton::Left, move |ev, window, cx| {
+            if !ws_up_out.read(cx).has_active_drag_or_splitter() {
+                return;
+            }
             ws_up_out.update(cx, |ws, cx| ws.end_splitter_drag(cx));
             WorkspaceModel::finish_cross_window_drop(&ws_up_out, window, ev.position, None, cx);
         });
@@ -167,6 +177,11 @@ impl Render for WorkspaceView {
         }
 
         // Record root bounds
+        let (ox, oy) = bounds_cache
+            .borrow()
+            .root_bounds
+            .map(|r| (r.x, r.y))
+            .unwrap_or((0.0, 0.0));
         let cache_root = bounds_cache;
         root = root.child(
             canvas(
@@ -183,14 +198,25 @@ impl Render for WorkspaceView {
         if let Some(preview) = drop_preview
             && preview.window_id == win_id
         {
-            root = root.child(render_drop_overlay(&preview, &theme));
+            root = root.child(render_drop_overlay(&preview, (ox, oy), &theme));
         }
 
         // Overflow dropdown overlay
-        if let Some(ov) = overflow_menu {
+        let vp = window.viewport_size();
+        let viewport = (
+            (f32::from(vp.width) - ox).max(1.0),
+            (f32::from(vp.height) - oy).max(1.0),
+        );
+        if let Some(ov) = overflow_menu
+            && ov.window_id == win_id
+        {
+            let mut anchor = ov.anchor_rect;
+            anchor.x -= ox;
+            anchor.y -= oy;
             root = root.child(render_overflow_overlay(
                 &ov.stack_id,
-                ov.anchor_rect,
+                anchor,
+                viewport,
                 &theme,
                 &self.workspace,
                 cx,
@@ -201,10 +227,12 @@ impl Render for WorkspaceView {
         if let Some(menu) = context_menu
             && menu.window_id == win_id
         {
+            let pos = gpui_kit::point(menu.position.x - px(ox), menu.position.y - px(oy));
             root = root.child(render_context_menu_overlay(
                 &menu.stack_id,
                 &menu.component_id,
-                menu.position,
+                pos,
+                viewport,
                 &theme,
                 &self.workspace,
                 cx,
@@ -220,11 +248,8 @@ impl Render for WorkspaceView {
         if let Some(cursor) = drag_cursor
             && Some(cursor.window_id) == win_id
         {
-            root = root.child(render_drag_ghost_pill(
-                cursor.title,
-                cursor.position,
-                &theme,
-            ));
+            let pos = gpui_kit::point(cursor.position.x - px(ox), cursor.position.y - px(oy));
+            root = root.child(render_drag_ghost_pill(cursor.title, pos, &theme));
         }
 
         root.into_any_element()
@@ -278,7 +303,9 @@ impl Render for PopoutWorkspaceView {
         };
 
         if !stack_exists {
-            window.remove_window();
+            window.defer(cx, |window, _cx| {
+                window.remove_window();
+            });
             return div().into_any_element();
         }
 
@@ -294,8 +321,38 @@ impl Render for PopoutWorkspaceView {
             .bg(theme.bg_base)
             .text_color(theme.text_primary)
             .font_family(theme.font_family.clone())
+            .key_context("TulWorkspace")
             .track_focus(&self.focus_handle)
+            .on_action(cx.listener(|this, _: &CancelOverlay, _w, cx| {
+                this.workspace
+                    .update(cx, |ws, cx| ws.cancel_overlays_and_drags(cx));
+            }))
+            .on_action(cx.listener(|this, _: &SaveLayout, _w, cx| {
+                this.workspace.update(cx, |ws, cx| ws.request_save(cx));
+            }))
+            .on_action(cx.listener(|this, _: &CloseActiveTab, _w, cx| {
+                this.workspace.update(cx, |ws, cx| ws.close_active_tab(cx));
+            }))
+            .on_action(cx.listener(|this, _: &FocusLeft, _w, cx| {
+                this.workspace
+                    .update(cx, |ws, cx| ws.navigate_focus(FocusDirection::Left, cx));
+            }))
+            .on_action(cx.listener(|this, _: &FocusRight, _w, cx| {
+                this.workspace
+                    .update(cx, |ws, cx| ws.navigate_focus(FocusDirection::Right, cx));
+            }))
+            .on_action(cx.listener(|this, _: &FocusUp, _w, cx| {
+                this.workspace
+                    .update(cx, |ws, cx| ws.navigate_focus(FocusDirection::Up, cx));
+            }))
+            .on_action(cx.listener(|this, _: &FocusDown, _w, cx| {
+                this.workspace
+                    .update(cx, |ws, cx| ws.navigate_focus(FocusDirection::Down, cx));
+            }))
             .on_mouse_up_out(MouseButton::Left, move |ev, window, cx| {
+                if !ws_up_out.read(cx).has_active_drag_or_splitter() {
+                    return;
+                }
                 WorkspaceModel::finish_cross_window_drop(&ws_up_out, window, ev.position, None, cx);
             })
             .on_drag_move::<TulDragPayload>(move |ev, window, cx| {
@@ -325,15 +382,19 @@ impl Render for PopoutWorkspaceView {
         if let Some(preview) = drop_preview
             && preview.window_id == win_id
         {
-            root = root.child(render_drop_overlay(&preview, &theme));
+            root = root.child(render_drop_overlay(&preview, (0.0, 0.0), &theme));
         }
 
+        let vp = window.viewport_size();
+        let viewport = (f32::from(vp.width), f32::from(vp.height));
         if let Some(ov) = overflow_menu
+            && ov.window_id == win_id
             && ov.stack_id == self.stack_id
         {
             root = root.child(render_overflow_overlay(
                 &ov.stack_id,
                 ov.anchor_rect,
+                viewport,
                 &theme,
                 &self.workspace,
                 cx,
@@ -347,6 +408,7 @@ impl Render for PopoutWorkspaceView {
                 &menu.stack_id,
                 &menu.component_id,
                 menu.position,
+                viewport,
                 &theme,
                 &self.workspace,
                 cx,
@@ -403,21 +465,27 @@ fn render_empty_state(theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
-fn render_drop_overlay(preview: &crate::model::ActiveDropPreview, theme: &Theme) -> AnyElement {
+fn render_drop_overlay(
+    preview: &crate::model::ActiveDropPreview,
+    origin: (f32, f32),
+    theme: &Theme,
+) -> AnyElement {
     let r = preview.indicator_rect;
+    let x = r.x - origin.0;
+    let y = r.y - origin.1;
     let overlay = if preview.is_tab_insert {
         div()
             .absolute()
-            .left(px(r.x))
-            .top(px(r.y))
+            .left(px(x))
+            .top(px(y))
             .w(px(r.width.max(2.0)))
             .h(px(r.height.max(2.0)))
             .bg(theme.accent)
     } else {
         div()
             .absolute()
-            .left(px(r.x))
-            .top(px(r.y))
+            .left(px(x))
+            .top(px(y))
             .w(px(r.width))
             .h(px(r.height))
             .bg(theme.drop_zone)
@@ -432,6 +500,7 @@ fn render_drop_overlay(preview: &crate::model::ActiveDropPreview, theme: &Theme)
 fn render_overflow_overlay(
     stack_id: &NodeId,
     anchor: tul_core::Rect,
+    viewport: (f32, f32),
     theme: &Theme,
     workspace: &Entity<WorkspaceModel>,
     cx: &App,
@@ -461,8 +530,16 @@ fn render_overflow_overlay(
     };
 
     let ws_bg = workspace.clone();
-    let left_x = (anchor.right() - 170.0).max(8.0);
-    let top_y = anchor.bottom() + 4.0;
+    let vp_w = viewport.0.max(200.0);
+    let vp_h = viewport.1.max(160.0);
+    let est_h = (tabs.len() as f32 * 30.0 + 16.0).min(320.0);
+    let left_x = (anchor.right() - 170.0).clamp(8.0, (vp_w - 176.0).max(8.0));
+    let raw_top = anchor.bottom() + 4.0;
+    let top_y = if raw_top + est_h > vp_h - 8.0 && anchor.y > est_h + 8.0 {
+        (anchor.y - est_h - 4.0).max(8.0)
+    } else {
+        raw_top.clamp(8.0, (vp_h - est_h - 8.0).max(8.0))
+    };
 
     let mut menu = div()
         .id("overflow-dropdown-menu")
@@ -510,6 +587,7 @@ fn render_overflow_overlay(
             ws_bg.update(cx, |ws, cx| {
                 ws.overflow_menu = None;
                 cx.notify();
+                cx.refresh_windows();
             });
         })
         .child(menu);
@@ -521,6 +599,7 @@ fn render_context_menu_overlay(
     stack_id: &NodeId,
     comp_id: &NodeId,
     pos: Point<Pixels>,
+    viewport: (f32, f32),
     theme: &Theme,
     workspace: &Entity<WorkspaceModel>,
     cx: &App,
@@ -541,11 +620,16 @@ fn render_context_menu_overlay(
         (closeable, popout)
     };
 
+    let vp_w = viewport.0.max(200.0);
+    let vp_h = viewport.1.max(160.0);
+    let clamped_x = f32::from(pos.x).clamp(8.0, (vp_w - 176.0).max(8.0));
+    let clamped_y = f32::from(pos.y).clamp(8.0, (vp_h - 140.0).max(8.0));
+
     let mut menu = div()
         .id("tul-context-menu")
         .absolute()
-        .left(pos.x)
-        .top(pos.y)
+        .left(px(clamped_x))
+        .top(px(clamped_y))
         .min_w(px(160.0))
         .p(px(4.0))
         .bg(theme.bg_panel)
@@ -628,6 +712,7 @@ fn context_menu_item(
     theme: &Theme,
     on_click: impl Fn(&mut App) + 'static,
 ) -> impl IntoElement {
+    let hover_bg = theme.bg_tab_active;
     let accent = theme.accent;
     div()
         .id(id)
@@ -638,8 +723,8 @@ fn context_menu_item(
         .text_color(theme.text_primary)
         .cursor(CursorStyle::PointingHand)
         .hover(move |s| {
-            s.bg(accent)
-                .text_color(rgb(0x000000))
+            s.bg(hover_bg)
+                .text_color(accent)
                 .font_weight(FontWeight::SEMIBOLD)
         })
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -671,14 +756,19 @@ fn render_toasts_overlay(toasts: &[crate::model::ActiveToast], theme: &Theme) ->
         };
         stack = stack.child(
             div()
-                .px(px(16.0))
-                .py(px(12.0))
                 .bg(theme.bg_panel)
                 .border_1()
                 .border_color(theme.border)
-                .border_l_4()
-                .border_color(border_col)
                 .rounded(px(theme.radius_inner))
+                .overflow_hidden()
+                .flex()
+                .flex_row()
+                .items_stretch()
+                .child(div().w(px(4.0)).flex_none().bg(border_col))
+                .child(
+                    div()
+                        .px(px(14.0))
+                        .py(px(12.0))
                 .text_color(theme.text_primary)
                 .text_size(px(13.5))
                 .flex()
@@ -691,6 +781,7 @@ fn render_toasts_overlay(toasts: &[crate::model::ActiveToast], theme: &Theme) ->
                         .child(icon),
                 )
                 .child(toast.message.clone()),
+            ),
         );
     }
 

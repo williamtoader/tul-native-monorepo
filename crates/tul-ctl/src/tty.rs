@@ -1,5 +1,4 @@
 use std::io::{self, BufRead, IsTerminal as _, Read, Write};
-use std::process::{Command, Stdio};
 
 use libdevtuls::{
     broker_complete, broker_eval, broker_repl_reset, read_session_file, send_broker, BrokerCmd,
@@ -8,41 +7,88 @@ use libdevtuls::{
 
 use crate::{parse_common_flags, print_repl_result};
 
-struct RawModeGuard {
-    saved_stty: String,
-}
+#[cfg(unix)]
+mod raw_tty {
+    use std::mem::MaybeUninit;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
-impl RawModeGuard {
-    fn enter() -> Result<Self, String> {
-        let out = Command::new("stty")
-            .arg("-g")
-            .stdin(Stdio::inherit())
-            .output()
-            .map_err(|e| format!("stty -g failed: {e}"))?;
-        if !out.status.success() {
-            return Err("stty -g returned non-zero".to_string());
+    static RAW_ACTIVE: AtomicBool = AtomicBool::new(false);
+    static mut SAVED_TERMIOS: MaybeUninit<libc::termios> = MaybeUninit::uninit();
+
+    extern "C" fn restore_on_signal(sig: libc::c_int) {
+        if RAW_ACTIVE.swap(false, Ordering::SeqCst) {
+            unsafe {
+                let ptr = std::ptr::addr_of!(SAVED_TERMIOS);
+                let orig = (*ptr).as_ptr();
+                libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, orig);
+            }
         }
-        let saved_stty = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        let status = Command::new("stty")
-            .args(["-icanon", "-echo", "min", "1", "time", "0"])
-            .stdin(Stdio::inherit())
-            .status()
-            .map_err(|e| format!("stty raw failed: {e}"))?;
-        if !status.success() {
-            return Err("stty raw returned non-zero".to_string());
+        unsafe {
+            libc::signal(sig, libc::SIG_DFL);
+            libc::raise(sig);
         }
-        Ok(Self { saved_stty })
+    }
+
+    pub struct RawModeGuard {
+        orig: libc::termios,
+    }
+
+    impl RawModeGuard {
+        pub fn enter() -> Result<Self, String> {
+            let mut orig = MaybeUninit::<libc::termios>::uninit();
+            let rc = unsafe { libc::tcgetattr(libc::STDIN_FILENO, orig.as_mut_ptr()) };
+            if rc != 0 {
+                return Err(format!("tcgetattr failed: {}", std::io::Error::last_os_error()));
+            }
+            let orig = unsafe { orig.assume_init() };
+            let mut raw = orig;
+            raw.c_lflag &= !(libc::ICANON | libc::ECHO | libc::ISIG);
+            raw.c_cc[libc::VMIN] = 1;
+            raw.c_cc[libc::VTIME] = 0;
+
+            unsafe {
+                let ptr = std::ptr::addr_of_mut!(SAVED_TERMIOS);
+                (*ptr).write(orig);
+            }
+            RAW_ACTIVE.store(true, Ordering::SeqCst);
+
+            unsafe {
+                libc::signal(libc::SIGTERM, restore_on_signal as *const () as libc::sighandler_t);
+                libc::signal(libc::SIGHUP, restore_on_signal as *const () as libc::sighandler_t);
+            }
+
+            let rc = unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &raw) };
+            if rc != 0 {
+                RAW_ACTIVE.store(false, Ordering::SeqCst);
+                return Err(format!("tcsetattr failed: {}", std::io::Error::last_os_error()));
+            }
+            Ok(Self { orig })
+        }
+    }
+
+    impl Drop for RawModeGuard {
+        fn drop(&mut self) {
+            if RAW_ACTIVE.swap(false, Ordering::SeqCst) {
+                unsafe {
+                    libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &self.orig);
+                }
+            }
+        }
     }
 }
 
-impl Drop for RawModeGuard {
-    fn drop(&mut self) {
-        let _ = Command::new("stty")
-            .arg(&self.saved_stty)
-            .stdin(Stdio::inherit())
-            .status();
+#[cfg(not(unix))]
+mod raw_tty {
+    pub struct RawModeGuard;
+
+    impl RawModeGuard {
+        pub fn enter() -> Result<Self, String> {
+            Err("Raw TTY mode is only supported on Unix platforms".to_string())
+        }
     }
 }
+
+use raw_tty::RawModeGuard;
 
 fn redraw_tty_line(prompt: &str, chars: &[char], cursor: usize) {
     let text: String = chars.iter().collect();
@@ -70,6 +116,16 @@ fn longest_common_prefix(items: &[String]) -> String {
         prefix.truncate(common);
     }
     prefix.into_iter().collect()
+}
+
+fn utf8_char_width(first_byte: u8) -> Option<usize> {
+    match first_byte {
+        0x00..=0x7F => Some(1),
+        0xC2..=0xDF => Some(2),
+        0xE0..=0xEF => Some(3),
+        0xF0..=0xF4 => Some(4),
+        _ => None,
+    }
 }
 
 fn read_tty_line(
@@ -123,7 +179,7 @@ fn read_tty_line(
                 return Ok(Some(chars.into_iter().collect()));
             }
             0x03 => {
-                // Ctrl-C: cancel current line
+                // Ctrl-C: cancel current line cleanly (ISIG cleared in raw mode)
                 println!("^C");
                 history.reset_cursor();
                 return Ok(Some(String::new()));
@@ -162,17 +218,27 @@ fn read_tty_line(
                 }
             }
             0x1b => {
-                // Escape sequence (arrows, Home/End)
-                let mut seq = [0u8; 2];
-                if stdin.read(&mut seq[0..1]).unwrap_or(0) == 0 {
+                // Escape / CSI sequence (arrows, Home/End, Delete, multi-byte CSI)
+                let mut lead = [0u8; 1];
+                if stdin.read(&mut lead).unwrap_or(0) == 0 {
                     continue;
                 }
-                if seq[0] == b'[' {
-                    if stdin.read(&mut seq[1..2]).unwrap_or(0) == 0 {
-                        continue;
+                if lead[0] == b'[' {
+                    let mut params = Vec::with_capacity(8);
+                    let mut final_byte = None;
+                    for _ in 0..16 {
+                        let mut b = [0u8; 1];
+                        if stdin.read(&mut b).unwrap_or(0) == 0 {
+                            break;
+                        }
+                        if (0x40..=0x7E).contains(&b[0]) {
+                            final_byte = Some(b[0]);
+                            break;
+                        }
+                        params.push(b[0]);
                     }
-                    match seq[1] {
-                        b'A' => {
+                    match (params.as_slice(), final_byte) {
+                        ([], Some(b'A')) => {
                             let cur_str: String = chars.iter().collect();
                             if let Some(recalled) = history.prev_entry(&cur_str) {
                                 chars = recalled.chars().collect();
@@ -180,38 +246,35 @@ fn read_tty_line(
                                 redraw_tty_line(prompt, &chars, cursor);
                             }
                         }
-                        b'B' => {
+                        ([], Some(b'B')) => {
                             if let Some(recalled) = history.next_entry() {
                                 chars = recalled.chars().collect();
                                 cursor = chars.len();
                                 redraw_tty_line(prompt, &chars, cursor);
                             }
                         }
-                        b'C' => {
+                        ([], Some(b'C')) => {
                             if cursor < chars.len() {
                                 cursor += 1;
                                 redraw_tty_line(prompt, &chars, cursor);
                             }
                         }
-                        b'D' => {
+                        ([], Some(b'D')) => {
                             if cursor > 0 {
                                 cursor -= 1;
                                 redraw_tty_line(prompt, &chars, cursor);
                             }
                         }
-                        b'H' => {
+                        ([], Some(b'H')) => {
                             cursor = 0;
                             redraw_tty_line(prompt, &chars, cursor);
                         }
-                        b'F' => {
+                        ([], Some(b'F')) => {
                             cursor = chars.len();
                             redraw_tty_line(prompt, &chars, cursor);
                         }
-                        b'0'..=b'9' => {
-                            // Consume tilde-terminated CSI sequences like Delete (\x1b[3~)
-                            let mut extra = [0u8; 1];
-                            let _ = stdin.read(&mut extra);
-                            if seq[1] == b'3' && extra[0] == b'~' && cursor < chars.len() {
+                        (b"3", Some(b'~')) => {
+                            if cursor < chars.len() {
                                 chars.remove(cursor);
                                 history.reset_cursor();
                                 redraw_tty_line(prompt, &chars, cursor);
@@ -222,20 +285,13 @@ fn read_tty_line(
                 }
             }
             b if b >= 0x20 => {
-                // UTF-8 character assembly
-                let width = if b < 0x80 {
-                    1
-                } else if b & 0xE0 == 0xC0 {
-                    2
-                } else if b & 0xF0 == 0xE0 {
-                    3
-                } else {
-                    4
+                let Some(width) = utf8_char_width(b) else {
+                    continue;
                 };
                 let mut buf = [0u8; 4];
                 buf[0] = b;
-                if width > 1 {
-                    let _ = stdin.read_exact(&mut buf[1..width]);
+                if width > 1 && stdin.read_exact(&mut buf[1..width]).is_err() {
+                    continue;
                 }
                 if let Ok(s) = std::str::from_utf8(&buf[..width]) {
                     for ch in s.chars() {
@@ -268,7 +324,7 @@ pub(crate) fn cmd_repl(args: &[String]) -> Result<(), String> {
     let is_tty = io::stdin().is_terminal();
 
     loop {
-        let maybe_line = if is_tty {
+        let maybe_line = if cfg!(unix) && is_tty {
             read_tty_line("tul> ", &mut history, &name)?
         } else {
             print!("tul> ");
@@ -304,14 +360,19 @@ pub(crate) fn cmd_repl(args: &[String]) -> Result<(), String> {
                 Ok(()) => println!("REPL context reset."),
                 Err(e) => eprintln!("✗ {e}"),
             },
-            ".help" => {
-                let res = broker_eval(&name, "help()", None)?;
-                println!("{}", res.formatted.trim_matches('"').replace("\\n", "\n"));
-            }
+            ".help" => match broker_eval(&name, "help()", None) {
+                Ok(res) if !res.ok => {
+                    eprintln!("✗ {}", res.error.unwrap_or_else(|| "help() failed".into()));
+                }
+                Ok(res) => println!("{}", res.formatted.trim_matches('"').replace("\\n", "\n")),
+                Err(e) => eprintln!("✗ {e}"),
+            },
             ".audit" => {
                 history.push(trimmed);
-                let res = broker_eval(&name, "await audit()", Some(15_000))?;
-                print_repl_result(&res);
+                match broker_eval(&name, "await audit()", Some(15_000)) {
+                    Ok(res) => print_repl_result(&res),
+                    Err(e) => eprintln!("✗ {e}"),
+                }
             }
             code => {
                 history.push(code);
@@ -325,3 +386,31 @@ pub(crate) fn cmd_repl(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn utf8_char_width_validates_lead_bytes() {
+        assert_eq!(utf8_char_width(b'a'), Some(1));
+        assert_eq!(utf8_char_width(0xC3), Some(2));
+        assert_eq!(utf8_char_width(0xE2), Some(3));
+        assert_eq!(utf8_char_width(0xF0), Some(4));
+        // Continuation / overlong / invalid bytes must be rejected
+        assert_eq!(utf8_char_width(0x80), None);
+        assert_eq!(utf8_char_width(0xBF), None);
+        assert_eq!(utf8_char_width(0xC0), None);
+        assert_eq!(utf8_char_width(0xF5), None);
+    }
+
+    #[test]
+    fn longest_common_prefix_handles_empty_and_shared() {
+        assert_eq!(longest_common_prefix(&[]), "");
+        let items = vec![
+            "page.getById".to_string(),
+            "page.getByText".to_string(),
+            "page.getBounds".to_string(),
+        ];
+        assert_eq!(longest_common_prefix(&items), "page.getB");
+    }
+}

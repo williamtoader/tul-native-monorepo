@@ -1,0 +1,23 @@
+id = "tul-plan-rs"
+name = "TulPlan Notebook"
+version = "0.1.0"
+description = "Displays and manages .tul-plan/notebook.json (plans, tasks, problems, notes) in a live TulStudio tab."
+wasm_path = "plugin.wasm"
+
+[permissions]
+panels = true
+menus = true
+storage = true
+workspace_read = true
+tool_runners = ["tul-plan"]
+
+[[panels]]
+id = "tul-plan"
+title = "TulPlan"
+default_stack = "right"
+closeable = true
+
+[[menus]]
+menu = "Tools"
+label = "Open TulPlan Notebook"
+command = "tul_plan.open"

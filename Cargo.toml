@@ -3,10 +3,21 @@ resolver = "2"
 members = [
     "crates/tul-core",
     "crates/tul-gpui",
+    "crates/tul-style",
+    "crates/tul-store",
+    "crates/tul-ui",
     "crates/tul-demo",
     "crates/tul-paint",
     "crates/libdevtuls",
     "crates/tul-studio",
+    "crates/tul-plan",
+    "crates/tul-dap",
+    "crates/tul-ctl",
+    "crates/tul-lint",
+    "crates/tul-mcp",
+    "crates/tul-plugin-abi",
+    "crates/tul-plugin-host",
+    "crates/tul-plugin-sdk",
 ]
 
 [workspace.package]
@@ -17,7 +28,13 @@ license = "MIT"
 [workspace.dependencies]
 tul-core = { path = "crates/tul-core" }
 tul-gpui = { path = "crates/tul-gpui" }
+tul-style = { path = "crates/tul-style" }
+tul-store = { path = "crates/tul-store" }
+tul-ui = { path = "crates/tul-ui" }
 libdevtuls = { path = "crates/libdevtuls" }
+tul-dap = { path = "crates/tul-dap" }
+tul-plugin-abi = { path = "crates/tul-plugin-abi" }
+tul-plugin-host = { path = "crates/tul-plugin-host" }
 gpui-kit = "0.12.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

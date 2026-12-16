@@ -79,13 +79,12 @@ impl ComponentContext {
             .update(cx, |ws, cx| ws.add_component(None, config, cx))
     }
 
-    pub fn subscribe_events<F>(&self, listener: F, cx: &mut App)
+    pub fn subscribe_events<F>(&self, listener: F, cx: &mut App) -> u64
     where
         F: Fn(&LayoutEvent, &WorkspaceModel, &mut App) + 'static,
     {
-        self.workspace.update(cx, |ws, _| {
-            ws.add_event_listener(listener);
-        });
+        self.workspace
+            .update(cx, |ws, _| ws.add_event_listener(listener))
     }
 }
 

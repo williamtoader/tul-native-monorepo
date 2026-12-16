@@ -1,6 +1,7 @@
 //! **libdevtuls** — Shared GPUI DevTools runtime, IPC broker, layout auditor,
 //! Playwright-style automation API, and persistent JS/TS REPL engine.
 
+#[cfg(feature = "agent")]
 pub mod agent;
 pub mod audit;
 pub mod broker;
@@ -17,9 +18,10 @@ pub mod script;
 pub mod trace;
 
 pub use audit::{
-    audit_contrast_from_png, audit_snapshot, build_layout_tree, build_render_tree,
-    crop_node_screenshot, AuditIssue, AuditSeverity, InsetsDto, LayoutAuditReport, LayoutTreeNode,
-    RenderNodeKind, RenderTreeNode,
+    annotate_audit_screenshot, audit_contrast_from_png, audit_snapshot, build_layout_tree,
+    build_render_tree, crop_node_screenshot, format_geometry_summary, scope_snapshot,
+    verify_tree_nesting, AuditIssue, AuditSeverity, InsetsDto, LayoutAuditReport, LayoutTreeNode,
+    RenderNodeKind, RenderTreeNode, TreeNestingEdge, TreeNestingReport,
 };
 pub use broker::{
     broker_complete, broker_eval, broker_repl_reset, broker_rpc, fetch_snapshot,
@@ -50,7 +52,8 @@ pub use protocol::{
 pub use repl::{JsReplSession, ReplEvalResult, ReplHistory};
 pub use runner::{
     list_discoverable_targets, remove_target_file, resolve_workspace_binary, target_file_path,
-    targets_dir, write_target_file, LaunchConfig, LogEntry, LogSource, SandboxSession,
+    targets_dir, write_target_file, LaunchConfig, LogEntry, LogSource, SandboxListener,
+    SandboxSession,
 };
 pub use script::{
     append_recorded_step, demo_form_script, demo_tasks_and_resize_script, evaluate_assertion,

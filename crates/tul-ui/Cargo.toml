@@ -1,0 +1,11 @@
+[package]
+name = "tul-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tul-gpui.workspace = true
+tul-style.workspace = true
+tul-store.workspace = true
+gpui-kit.workspace = true

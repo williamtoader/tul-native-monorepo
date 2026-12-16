@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  fast-checks:
+    name: Hermetic Core, CLI, DAP & Lint Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run tul-lint static checks
+        run: cargo run -p tul-lint -- --strict
+      - name: Run zero-GUI dependency guard for tul-ctl
+        run: |
+          ! cargo tree -p tul-ctl -e normal | grep -qE '(gpui|tree-sitter)'
+      - name: Run pure Rust & CLI tests
+        run: |
+          cargo test -p tul-core -p tul-dap -p tul-ctl -p tul-plan -p tul-lint
+
+  macos-gpui-tests:
+    name: GPUI & TulStudio Tests
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run tul-gpui & tul-studio tests
+        run: |
+          cargo test -p tul-gpui --features gpui-kit/gpui-pre
+          cargo test -p tul-studio --lib

@@ -1,0 +1,113 @@
+{
+  "active_id": "debug-demo",
+  "configs": [
+    {
+      "id": "tul-lint",
+      "name": "Workspace Lint (tul-lint)",
+      "kind": {
+        "type": "shell",
+        "program": "cargo",
+        "args": [
+          "run",
+          "-p",
+          "tul-lint"
+        ],
+        "cwd": "/Users/madnerd/tul-rust",
+        "env": {
+          "DEVELOPER_DIR": "/Applications/Xcode.app/Contents/Developer"
+        }
+      },
+      "before_launch": []
+    },
+    {
+      "id": "cargo-check",
+      "name": "Cargo Check (tul-studio)",
+      "kind": {
+        "type": "shell",
+        "program": "cargo",
+        "args": [
+          "check",
+          "-p",
+          "tul-studio"
+        ],
+        "cwd": "/Users/madnerd/tul-rust",
+        "env": {
+          "DEVELOPER_DIR": "/Applications/Xcode.app/Contents/Developer"
+        }
+      },
+      "before_launch": []
+    },
+    {
+      "id": "cargo-test-core",
+      "name": "Test Core & Plugin Host",
+      "kind": {
+        "type": "shell",
+        "program": "cargo",
+        "args": [
+          "test",
+          "-p",
+          "tul-core",
+          "-p",
+          "tul-plugin-host"
+        ],
+        "cwd": "/Users/madnerd/tul-rust",
+        "env": {
+          "DEVELOPER_DIR": "/Applications/Xcode.app/Contents/Developer"
+        }
+      },
+      "before_launch": []
+    },
+    {
+      "id": "debug-demo",
+      "name": "Debug tul-studio-demo-app",
+      "kind": {
+        "type": "debug",
+        "binary": "/Users/madnerd/tul-rust/target/debug/tul-studio-demo-app",
+        "args": [],
+        "cwd": "/Users/madnerd/tul-rust",
+        "stop_on_entry": false
+      },
+      "before_launch": []
+    },
+    {
+      "id": "verify-workspace",
+      "name": "Compound: Lint + Check",
+      "kind": {
+        "type": "compound",
+        "configs": [
+          "tul-lint",
+          "cargo-check"
+        ],
+        "parallel": true
+      },
+      "before_launch": []
+    },
+    {
+      "id": "go-debug-examples-go-add",
+      "name": "Debug Go (examples/go-add)",
+      "kind": {
+        "type": "debug",
+        "binary": "/Users/madnerd/tul-rust/examples/go-add/main.go",
+        "args": [],
+        "cwd": "/Users/madnerd/tul-rust/examples/go-add",
+        "stop_on_entry": false
+      },
+      "before_launch": []
+    },
+    {
+      "id": "go-run-examples-go-add",
+      "name": "Run Go (examples/go-add)",
+      "kind": {
+        "type": "shell",
+        "program": "go",
+        "args": [
+          "run",
+          "."
+        ],
+        "cwd": "/Users/madnerd/tul-rust/examples/go-add",
+        "env": {}
+      },
+      "before_launch": []
+    }
+  ]
+}

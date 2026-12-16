@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Modern Web-Dev Tooling UX &rarr; tul-rust — Research &amp; Translation</title>
+  <link rel="stylesheet" href="assets/docs.css" />
+  <script src="assets/docs.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span>tul-rust</span>
+        <span class="badge">UX Research</span>
+      </a>
+      <nav class="topnav">
+        <a href="index.html">Overview</a>
+        <a href="tul-core.html">tul-core</a>
+        <a href="tul-gpui.html">tul-gpui</a>
+        <a href="libdevtuls.html">libdevtuls</a>
+        <a href="tul-studio.html">TulStudio &amp; CLI</a>
+        <a href="repl-guide.html">JS REPL</a>
+        <a href="apps.html">Apps</a>
+        <a href="review-analysis.html">Review &amp; Analysis</a>
+        <a href="roadmap.html">Roadmap</a>
+        <a href="agent-tools.html">Aid Tools</a>
+        <a class="active" href="web-dev-ux-translation.html">Web UX &rarr; Native</a>
+        <a href="desktop-ux-rules.html">Desktop UX Rules</a>
+      </nav>
+      <div class="topbar-actions">
+        <input id="docs-search" class="search-box" type="search" placeholder="Filter sections..." />
+        <button id="theme-toggle-btn" class="theme-btn" onclick="toggleDocsTheme()">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-label">On This Page</div>
+      <ul class="toc">
+        <li><a href="#why-web-ux">1. Why Web-Dev Tooling Feels Effortless</a></li>
+        <li><a href="#tools-studied">2. Six Tools &amp; Their UX Superpowers</a></li>
+        <li><a href="#translation-matrix">3. Feature-to-tul-rust Translation Matrix</a></li>
+        <li><a href="#blueprints">4. Concrete Native Blueprints</a></li>
+      </ul>
+      <div class="sidebar-label">Related Docs</div>
+      <ul class="toc">
+        <li><a href="desktop-ux-rules.html">Pro Desktop UI/UX Rules</a></li>
+        <li><a href="agent-tools.html">Agent &amp; Dev Aid Tools</a></li>
+        <li><a href="roadmap.html">Engineering Roadmap</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <header class="hero">
+        <h1>Modern Web-Dev Tooling UX &rarr; <code>tul-rust</code></h1>
+        <p>
+          Web developers enjoy sub-second feedback loops, isolated component sandboxes, time-travel failure
+          traces, and command-first interfaces. This research maps those exact UX superpowers onto native
+          GPUI and <code>libdevtuls</code> without dragging in browser bloat.
+        </p>
+      </header>
+
+      <div class="kpi-strip" aria-label="Research summary">
+        <div class="kpi-tile kpi-info">
+          <span class="kpi-num">6</span>
+          <span class="kpi-label">Web-Dev Tools Analyzed</span>
+        </div>
+        <div class="kpi-tile kpi-p1">
+          <span class="kpi-num">3</span>
+          <span class="kpi-label">High-ROI Native Blueprints</span>
+        </div>
+        <div class="kpi-tile kpi-p2">
+          <span class="kpi-num">0</span>
+          <span class="kpi-label">Browser / Electron Dependencies</span>
+        </div>
+        <div class="kpi-tile kpi-p0">
+          <span class="kpi-num">P-6</span>
+          <span class="kpi-label">Feeds Directly Into <code>tul-ui</code></span>
+        </div>
+      </div>
+
+      <section id="why-web-ux">
+        <h2>1. Why Modern Web-Dev Tooling Feels Effortless</h2>
+        <p>
+          Web tooling converged on four UX invariants that native desktop frameworks rarely ship out of the box:
+          <strong>(1) Isolation</strong> (develop a widget without booting the whole app),
+          <strong>(2) Instantaneous Feedback</strong> (see token, layout, and state changes live),
+          <strong>(3) Post-Mortem Time Travel</strong> (inspect what happened before a failure without re-running), and
+          <strong>(4) Keyboard-First Discoverability</strong> (every action reachable via <code>Cmd+K</code>).
+        </p>
+      </section>
+
+      <section id="tools-studied">
+        <h2>2. Six Modern Web Tools &amp; Their UX Superpowers</h2>
+
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3>2.1 Storybook — Isolated Component Workbench &amp; State Knobs</h3>
+            <span class="pill pill-info">Maps to <code>tul-ui</code> + <code>tul-demo</code></span>
+          </div>
+          <p>
+            <strong>Web Superpower:</strong> Render every button, toolbar, empty state, and modal across all themes,
+            densities, and edge-case states (empty, loading, error, long text) without navigating deep app flows.
+          </p>
+          <p>
+            <strong>Native Gap in <code>tul-rust</code>:</strong> Today, verifying a shared UI change requires launching
+            <code>tul-studio</code> or <code>tul-paint</code> and clicking into a specific panel.
+          </p>
+        </div>
+
+        <div class="phase-card phase-p2">
+          <div class="phase-card-header">
+            <h3>2.2 Playwright Trace Viewer — Time-Travel Failure Bundles</h3>
+            <span class="pill pill-info">Maps to <code>tul-ctl run-suite</code> &amp; <code>matrix</code></span>
+          </div>
+          <p>
+            <strong>Web Superpower:</strong> When an E2E test fails in CI, a single self-contained trace shows the
+            timeline of actions, before/after screenshots, DOM snapshot, console errors, and exact failing assertion.
+          </p>
+          <p>
+            <strong>Native Adaptation:</strong> <code>tul-ctl run-suite --bundle-on-fail</code> and
+            <code>tul-ctl matrix</code> emit static self-contained HTML reports pairing annotated PNGs, ancestor
+            clip-chains, and V8 REPL/console logs.
+          </p>
+        </div>
+
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3>2.3 Chrome &amp; React DevTools — Box Model Overlay + State Diffing</h3>
+            <span class="pill pill-nice">Already Partially Live in <code>tul-studio</code></span>
+          </div>
+          <p>
+            <strong>Web Superpower:</strong> Hovering any element highlights padding/margin/bounds in the live
+            viewport; inspecting state highlights <em>what changed</em> since the last render.
+          </p>
+          <p>
+            <strong>Native Adaptation:</strong> Extend <code>tul-studio</code>'s Inspector and State Inspector with
+            Taffy flex-constraint badges (<code>flex_none</code>, <code>overflow_hidden</code>, clipped bounds) and
+            previous-vs-current state diffs.
+          </p>
+        </div>
+
+        <div class="phase-card phase-p2">
+          <div class="phase-card-header">
+            <h3>2.4 Vite HMR — Sub-100ms Design &amp; Script Iteration</h3>
+            <span class="pill pill-info">Maps to <code>tul-studio</code> JS REPL + Theme Reload</span>
+          </div>
+          <p>
+            <strong>Web Superpower:</strong> Edit a style or script and see the change immediately without losing
+            application state or window position.
+          </p>
+          <p>
+            <strong>Native Adaptation:</strong> Rust code still recompiles, but <strong>theme tokens</strong>
+            (<code>Theme</code> overrides JSON), <strong>layout configs</strong>, and <strong>V8 JS automation
+            scripts</strong> can hot-reload instantaneously over <code>libdevtuls</code> IPC without restarting the target.
+          </p>
+        </div>
+
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3>2.5 Tailwind Inspector &amp; Design Token Pickers</h3>
+            <span class="pill pill-info">Maps to <code>tul-ui::tokens</code></span>
+          </div>
+          <p>
+            <strong>Web Superpower:</strong> Constrained spacing, radius, and typography scales prevent ad-hoc
+            <code>11px</code> vs <code>10.5px</code> drift and make density toggles (compact/comfortable) trivial.
+          </p>
+          <p>
+            <strong>Native Adaptation:</strong> Centralize <code>Tokens</code> in <code>crates/tul-ui</code> so every
+            panel across <code>tul-studio</code>, <code>tul-paint</code>, and <code>tul-demo</code> shares one scale.
+          </p>
+        </div>
+
+        <div class="phase-card phase-p1">
+          <div class="phase-card-header">
+            <h3>2.6 Linear &amp; Raycast — Command-First Keyboard Choreography</h3>
+            <span class="pill pill-nice">Maps to <code>tul-ui::CommandPalette</code></span>
+          </div>
+          <p>
+            <strong>Web Superpower:</strong> Fuzzy <code>Cmd+K</code> palette with inline keycap hints, instant
+            filtering, and zero modal friction.
+          </p>
+          <p>
+            <strong>Native Adaptation:</strong> Extract <code>tul-studio</code>'s command palette into a reusable
+            <code>tul-ui</code> overlay so <code>tul-paint</code> and <code>tul-demo</code> gain <code>Cmd+K</code>
+            command execution and shortcut discoverability for free.
+          </p>
+        </div>
+      </section>
+
+      <section id="translation-matrix">
+        <h2>3. Feature-to-<code>tul-rust</code> Translation Matrix</h2>
+        <div class="table-scroll">
+          <table class="table-wrap-first">
+            <thead>
+              <tr>
+                <th>Web Tool</th>
+                <th>Core UX Superpower</th>
+                <th><code>tul-rust</code> Equivalent</th>
+                <th>Target Crate</th>
+                <th>Priority</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Storybook</td>
+                <td>Isolated component gallery &amp; theme/state toggles</td>
+                <td><code>tul-ui</code> Gallery tab inside <code>tul-demo</code></td>
+                <td><code>tul-ui</code> + <code>tul-demo</code></td>
+                <td>P1 (Sprint 2)</td>
+              </tr>
+              <tr>
+                <td>Playwright Trace Viewer</td>
+                <td>Self-contained failure bundle + before/after PNG</td>
+                <td><code>tul-ctl run-suite --bundle-on-fail</code> &amp; <code>matrix</code> HTML</td>
+                <td><code>tul-ctl</code></td>
+                <td>P2 (Sprint 3)</td>
+              </tr>
+              <tr>
+                <td>Tailwind Design Tokens</td>
+                <td>Single spacing/type/radius scale + density modes</td>
+                <td><code>tul_ui::tokens</code> (Compact / Comfortable)</td>
+                <td><code>tul-ui</code></td>
+                <td>P1 (Sprint 2)</td>
+              </tr>
+              <tr>
+                <td>Linear / Raycast</td>
+                <td>Universal fuzzy <code>Cmd+K</code> command palette + keycaps</td>
+                <td><code>tul_ui::overlay::CommandPalette</code> + <code>kbd_shortcut</code></td>
+                <td><code>tul-ui</code></td>
+                <td>P1 (Sprint 2)</td>
+              </tr>
+              <tr>
+                <td>Vite HMR</td>
+                <td>Live reload without losing app state</td>
+                <td>Live <code>Theme</code> JSON + V8 script hot-eval via <code>libdevtuls</code></td>
+                <td><code>tul-gpui</code> + <code>tul-studio</code></td>
+                <td>P2 (Phase 3)</td>
+              </tr>
+              <tr>
+                <td>React DevTools</td>
+                <td>State diffing &amp; Taffy constraint diagnostics</td>
+                <td><code>tul-studio</code> Inspector constraint &amp; state-diff badges</td>
+                <td><code>tul-studio</code></td>
+                <td>P2 (Phase 3)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="blueprints">
+        <h2>4. Concrete Native Blueprints</h2>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
+          <pre>// 1. Storybook-in-tul-demo: live component workbench inside existing dockable shell
+//    Launch: cargo run -p tul-demo
+//    Tab "UI Gallery": previews every tul-ui primitive (toolbars, segmented controls,
+//    empty states, keycaps, inspector rows, tree rows, swatches) under live ThemeId switches.
+
+// 2. Playwright-style Failure Bundle (tul-ctl run-suite --bundle-on-fail artifacts/fail/)
+//    artifacts/fail/
+//      ├── report.html       (self-contained viewer: timeline, clip-chain, console)
+//      ├── annotated.png     (bounding boxes for failing/clipped elements)
+//      └── audit.sarif       (CI-ingestible SARIF 2.1.0 diagnostics)</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
