@@ -24,7 +24,11 @@ jobs:
           ! cargo tree -p tul-ctl -e normal | grep -qE '(gpui|tree-sitter)'
       - name: Run pure Rust & CLI tests
         run: |
-          cargo test -p tul-core -p tul-dap -p tul-ctl -p tul-plan -p tul-lint
+          cargo test -p tul-core -p tul-dap -p tul-ctl -p tul-plan -p tul-lint -p tul-plugin-host --lib
+      - name: Build git-studio-rs WASM plugin
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo build --manifest-path plugins/git-studio-rs/Cargo.toml --target wasm32-unknown-unknown --release
 
   macos-gpui-tests:
     name: GPUI & TulStudio Tests

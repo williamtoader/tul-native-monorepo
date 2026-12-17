@@ -15,7 +15,7 @@ impl StudioState {
     pub fn clear_perf_data(&mut self, cx: &mut Context<Self>) {
         self.perf_samples.clear();
         self.perf_report = None;
-        cx.notify();
+        self.notify_devtools(cx);
     }
 
     pub fn rebuild_perf_report(&mut self) {
@@ -41,7 +41,7 @@ impl StudioState {
         }
         if self.is_profiling {
             self.is_profiling = false;
-            cx.notify();
+            self.notify_devtools(cx);
         }
     }
 
@@ -51,12 +51,12 @@ impl StudioState {
         }
         let Some(session) = self.session.clone() else {
             self.last_error = Some("Launch a target app before starting profiling".to_string());
-            cx.notify();
+            self.notify_devtools(cx);
             return;
         };
         if !session.is_connected() {
             self.last_error = Some("Sandbox session is disconnected".to_string());
-            cx.notify();
+            self.notify_devtools(cx);
             return;
         }
 
@@ -65,7 +65,7 @@ impl StudioState {
         self.is_profiling = true;
         self.last_error = None;
         self.status_text = "Live profiling active".to_string();
-        cx.notify();
+        self.notify_devtools(cx);
 
         let (tx, rx) = async_channel::unbounded::<(PerfSample, Option<UiSnapshot>)>();
         let win_idx = self.active_window_index;
@@ -103,7 +103,7 @@ impl StudioState {
                             this.snapshot = Some(s);
                         }
                         this.rebuild_perf_report();
-                        cx.notify();
+                        this.notify_devtools(cx);
                     })
                     .is_err()
                 {
@@ -113,7 +113,7 @@ impl StudioState {
             let _ = weak.update(cx, |this, cx| {
                 this.is_profiling = false;
                 this.perf_stop_flag = None;
-                cx.notify();
+                this.notify_devtools(cx);
             });
         })
         .detach();
@@ -126,12 +126,12 @@ impl StudioState {
         self.stop_live_profiling(cx);
         let Some(session) = self.session.clone() else {
             self.last_error = Some("Launch a target app before running benchmark".to_string());
-            cx.notify();
+            self.notify_devtools(cx);
             return;
         };
         if !session.is_connected() {
             self.last_error = Some("Sandbox session is disconnected".to_string());
-            cx.notify();
+            self.notify_devtools(cx);
             return;
         }
 
@@ -140,7 +140,7 @@ impl StudioState {
         self.perf_report = None;
         self.last_error = None;
         self.status_text = format!("Running {sample_count}× perf benchmark...");
-        cx.notify();
+        self.notify_devtools(cx);
 
         let (tx, rx) = async_channel::unbounded::<PerfSample>();
         let win_idx = self.active_window_index;
@@ -166,7 +166,7 @@ impl StudioState {
                     .update(cx, |this, cx| {
                         this.perf_samples.push(sample);
                         this.rebuild_perf_report();
-                        cx.notify();
+                        this.notify_devtools(cx);
                     })
                     .is_err()
                 {
@@ -194,7 +194,7 @@ impl StudioState {
                         ));
                     }
                 }
-                cx.notify();
+                this.notify_devtools(cx);
             });
         })
         .detach();
@@ -210,7 +210,7 @@ impl StudioState {
         let Some(report) = report_opt else {
             studio.update(cx, |s, cx| {
                 s.last_error = Some("No performance data yet — run a benchmark or live profile first".to_string());
-                cx.notify();
+                s.notify_devtools(cx);
             });
             return;
         };
@@ -253,7 +253,7 @@ impl StudioState {
                             s.status_text = format!("Export failed: {err}");
                         }
                     }
-                    cx.notify();
+                    s.notify_devtools(cx);
                 });
             });
         })

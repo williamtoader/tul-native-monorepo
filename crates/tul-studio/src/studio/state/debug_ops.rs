@@ -32,7 +32,7 @@ impl StudioState {
                     if this.debug_selected_target >= this.debug_targets.len() {
                         this.debug_selected_target = 0;
                     }
-                    cx.notify();
+                    this.notify_debug(cx);
                 }
             });
         })
@@ -44,7 +44,7 @@ impl StudioState {
             return;
         }
         self.debug_selected_target = (self.debug_selected_target + 1) % self.debug_targets.len();
-        cx.notify();
+        self.notify_debug(cx);
     }
 
     pub fn push_debug_console(&mut self, category: DebugConsoleCategory, text: impl Into<String>) {
@@ -58,7 +58,7 @@ impl StudioState {
 
     pub fn clear_debug_console(&mut self, cx: &mut Context<Self>) {
         self.debug_console.clear();
-        cx.notify();
+        self.notify_debug(cx);
     }
 
     pub fn toggle_breakpoint(&mut self, path: PathBuf, line: u32, cx: &mut Context<Self>) {
@@ -87,7 +87,6 @@ impl StudioState {
         self.sync_breakpoints_for_file(canon, cx);
         self.save_project_workspace_state(Some(cx));
         self.notify_debug_and_editor(cx);
-        cx.notify();
     }
 
     pub fn toggle_breakpoint_enabled(&mut self, bp_id: u64, cx: &mut Context<Self>) {
@@ -103,7 +102,6 @@ impl StudioState {
             self.debug_breakpoints_rev += 1;
             self.sync_breakpoints_for_file(path, cx);
             self.notify_debug_and_editor(cx);
-            cx.notify();
         }
     }
 
@@ -125,7 +123,6 @@ impl StudioState {
             self.debug_breakpoints_rev += 1;
             self.sync_breakpoints_for_file(path, cx);
             self.notify_debug_and_editor(cx);
-            cx.notify();
         }
     }
 
@@ -149,7 +146,6 @@ impl StudioState {
             self.debug_breakpoints_rev += 1;
             self.sync_breakpoints_for_file(path, cx);
             self.notify_debug_and_editor(cx);
-            cx.notify();
         }
     }
 
@@ -161,7 +157,6 @@ impl StudioState {
             self.sync_breakpoints_for_file(path, cx);
         }
         self.notify_debug_and_editor(cx);
-        cx.notify();
     }
 
     pub fn toggle_mute_breakpoints(&mut self, cx: &mut Context<Self>) {
@@ -172,7 +167,6 @@ impl StudioState {
             self.sync_breakpoints_for_file(path, cx);
         }
         self.notify_debug_and_editor(cx);
-        cx.notify();
     }
 
     fn effective_breakpoints_for_file(&self, path: &Path) -> Vec<Breakpoint> {
@@ -222,7 +216,6 @@ impl StudioState {
                     }
                     this.debug_breakpoints_rev += 1;
                     this.notify_debug_and_editor(cx);
-                    cx.notify();
                 });
             }
         })
@@ -294,7 +287,7 @@ impl StudioState {
                 DebugConsoleCategory::Error,
                 "No Cargo bin/example/test targets found in current project root.",
             );
-            cx.notify();
+            self.notify_debug(cx);
             return;
         };
 
@@ -305,7 +298,7 @@ impl StudioState {
                 DebugConsoleCategory::Error,
                 "Could not find `lldb-dap`, `lldb-vscode`, or `codelldb`. Install Xcode Command Line Tools (`xcode-select --install`).",
             );
-            cx.notify();
+            self.notify_debug(cx);
             return;
         };
 
@@ -321,7 +314,7 @@ impl StudioState {
             DebugConsoleCategory::Console,
             format!("Building `{}` via cargo...", target.display_label()),
         );
-        cx.notify();
+        self.notify_debug(cx);
 
         let root = self.project_root.clone();
         let args: Vec<String> = self
@@ -383,7 +376,7 @@ impl StudioState {
                         this.push_debug_console(DebugConsoleCategory::Error, err);
                     }
                 }
-                cx.notify();
+                this.notify_debug(cx);
             });
         })
         .detach();
@@ -481,7 +474,7 @@ impl StudioState {
             let msg = "Delve (`dlv`) DAP adapter not found. Install: go install github.com/go-delve/delve/cmd/dlv@latest".to_string();
             self.debug_status = DebugSessionStatus::Error(msg.clone());
             self.push_debug_console(DebugConsoleCategory::Error, msg);
-            cx.notify();
+            self.notify_debug(cx);
             return;
         };
 
@@ -512,7 +505,7 @@ impl StudioState {
             DebugConsoleCategory::Console,
             format!("Starting Delve DAP (`{}`) for `{label}`...", adapter_path.display()),
         );
-        cx.notify();
+        self.notify_debug(cx);
 
         let cwd = cwd_override.unwrap_or_else(|| {
             if program_path.is_dir() {
@@ -571,7 +564,7 @@ impl StudioState {
                         this.push_debug_console(DebugConsoleCategory::Error, err);
                     }
                 }
-                cx.notify();
+                this.notify_debug(cx);
             });
         })
         .detach();
@@ -583,7 +576,7 @@ impl StudioState {
         };
         let tid = self.debug_selected_thread.unwrap_or(1);
         self.debug_status = DebugSessionStatus::Running;
-        cx.notify();
+        self.notify_debug(cx);
         cx.spawn(async move |weak, cx| {
             let res = cx
                 .background_executor()
@@ -592,7 +585,7 @@ impl StudioState {
             if let Err(err) = res {
                 let _ = weak.update(cx, |this, cx| {
                     this.push_debug_console(DebugConsoleCategory::Error, err);
-                    cx.notify();
+                    this.notify_debug(cx);
                 });
             }
         })
@@ -612,7 +605,7 @@ impl StudioState {
             if let Err(err) = res {
                 let _ = weak.update(cx, |this, cx| {
                     this.push_debug_console(DebugConsoleCategory::Error, err);
-                    cx.notify();
+                    this.notify_debug(cx);
                 });
             }
         })
@@ -638,7 +631,7 @@ impl StudioState {
         self.debug_selected_frame = None;
         self.debug_scopes.clear();
         self.push_debug_console(DebugConsoleCategory::Console, "Debug session stopped.");
-        cx.notify();
+        self.notify_debug(cx);
     }
 
     pub fn rerun_last_debug_binary(&mut self, cx: &mut Context<Self>) {
@@ -705,7 +698,7 @@ impl StudioState {
             Err(err) => {
                 self.last_error = Some(err.clone());
                 self.status_text = format!("Config error: {err}");
-                cx.notify();
+                self.notify_debug(cx);
                 return;
             }
         };
@@ -716,7 +709,7 @@ impl StudioState {
             self.debug_status = DebugSessionStatus::Error("lldb-dap not found on system".to_string());
             self.status_text = "Debugger unavailable: lldb-dap not found".to_string();
             self.push_debug_console(DebugConsoleCategory::Error, err);
-            cx.notify();
+            self.notify_debug(cx);
             return;
         };
 
@@ -725,7 +718,7 @@ impl StudioState {
             Err(err) => {
                 self.last_error = Some(err.clone());
                 self.status_text = format!("IPC bind error: {err}");
-                cx.notify();
+                self.notify_debug(cx);
                 return;
             }
         };
@@ -768,7 +761,7 @@ impl StudioState {
                 sandbox_listener.listen_addr()
             ),
         );
-        cx.notify();
+        self.notify_debug(cx);
 
         let mut env_vars = cfg.env.clone();
         env_vars.extend(sandbox_listener.env_vars(cfg.viewport));
@@ -844,7 +837,7 @@ impl StudioState {
                         this.push_debug_console(DebugConsoleCategory::Error, err);
                     }
                 }
-                cx.notify();
+                this.notify_debug(cx);
             });
 
             if let Some(cancel_flag) = next_accept {
@@ -894,7 +887,7 @@ impl StudioState {
                             }
                         }
                     }
-                    cx.notify();
+                    this.notify_debug(cx);
                 });
             }
         })
@@ -924,7 +917,7 @@ impl StudioState {
         };
         let tid = self.debug_selected_thread.unwrap_or(1);
         self.debug_status = DebugSessionStatus::Running;
-        cx.notify();
+        self.notify_debug(cx);
         cx.spawn(async move |weak, cx| {
             let res = cx
                 .background_executor()
@@ -933,7 +926,7 @@ impl StudioState {
             if let Err(err) = res {
                 let _ = weak.update(cx, |this, cx| {
                     this.push_debug_console(DebugConsoleCategory::Error, err);
-                    cx.notify();
+                    this.notify_debug(cx);
                 });
             }
         })
@@ -951,7 +944,7 @@ impl StudioState {
         let bps = self.effective_breakpoints_for_file(&canon);
         let tid = self.debug_selected_thread.unwrap_or(1);
         self.debug_status = DebugSessionStatus::Running;
-        cx.notify();
+        self.notify_debug(cx);
         cx.spawn(async move |weak, cx| {
             let res = cx
                 .background_executor()
@@ -963,7 +956,7 @@ impl StudioState {
             if let Err(err) = res {
                 let _ = weak.update(cx, |this, cx| {
                     this.push_debug_console(DebugConsoleCategory::Error, err);
-                    cx.notify();
+                    this.notify_debug(cx);
                 });
             }
         })
@@ -988,7 +981,7 @@ impl StudioState {
             }
         }
         let Some(session) = self.debug_session.clone() else {
-            cx.notify();
+            self.notify_debug(cx);
             return;
         };
         let frame_id = frame.id;
@@ -1010,7 +1003,7 @@ impl StudioState {
                 let _ = weak.update(cx, |this, cx| {
                     this.debug_scopes = scopes;
                     this.debug_watches = watches;
-                    cx.notify();
+                    this.notify_debug(cx);
                 });
             }
         })
@@ -1035,12 +1028,12 @@ impl StudioState {
         }
         if var.expanded {
             var.expanded = false;
-            cx.notify();
+            self.notify_debug(cx);
             return;
         }
         if var.children_loaded || var.variables_reference <= 0 {
             var.expanded = true;
-            cx.notify();
+            self.notify_debug(cx);
             return;
         }
         if !is_paused {
@@ -1051,7 +1044,7 @@ impl StudioState {
         let Some(session) = self.debug_session.clone() else {
             return;
         };
-        cx.notify();
+        self.notify_debug(cx);
         cx.spawn(async move |weak, cx| {
             let res = cx
                 .background_executor()
@@ -1073,7 +1066,7 @@ impl StudioState {
                             this.push_debug_console(DebugConsoleCategory::Error, err);
                         }
                     }
-                    cx.notify();
+                    this.notify_debug(cx);
                 }
             });
         })
@@ -1097,12 +1090,12 @@ impl StudioState {
             }
             if watch.expanded {
                 watch.expanded = false;
-                cx.notify();
+                self.notify_debug(cx);
                 return;
             }
             if watch.children_loaded || watch.variables_reference <= 0 {
                 watch.expanded = true;
-                cx.notify();
+                self.notify_debug(cx);
                 return;
             }
             if !is_paused {
@@ -1119,12 +1112,12 @@ impl StudioState {
             }
             if var.expanded {
                 var.expanded = false;
-                cx.notify();
+                self.notify_debug(cx);
                 return;
             }
             if var.children_loaded || var.variables_reference <= 0 {
                 var.expanded = true;
-                cx.notify();
+                self.notify_debug(cx);
                 return;
             }
             if !is_paused {
@@ -1137,7 +1130,7 @@ impl StudioState {
         let Some(session) = self.debug_session.clone() else {
             return;
         };
-        cx.notify();
+        self.notify_debug(cx);
         cx.spawn(async move |weak, cx| {
             let res = cx
                 .background_executor()
@@ -1158,7 +1151,7 @@ impl StudioState {
                                     this.push_debug_console(DebugConsoleCategory::Error, err);
                                 }
                             }
-                            cx.notify();
+                            this.notify_debug(cx);
                         }
                     } else if let Some(target) = resolve_var_mut(&mut watch.children, &path_indices)
                         && target.variables_reference == var_ref
@@ -1174,7 +1167,7 @@ impl StudioState {
                                 this.push_debug_console(DebugConsoleCategory::Error, err);
                             }
                         }
-                        cx.notify();
+                        this.notify_debug(cx);
                     }
                 }
             });
@@ -1204,7 +1197,7 @@ impl StudioState {
             .and_then(|idx| self.debug_frames.get(idx))
             .map(|f| f.id);
         let Some(session) = self.debug_session.clone() else {
-            cx.notify();
+            self.notify_debug(cx);
             return;
         };
         cx.spawn(async move |weak, cx| {
@@ -1240,7 +1233,7 @@ impl StudioState {
                         }
                     }
                 }
-                cx.notify();
+                this.notify_debug(cx);
             });
         })
         .detach();
@@ -1249,7 +1242,7 @@ impl StudioState {
     pub fn debug_remove_watch(&mut self, idx: usize, cx: &mut Context<Self>) {
         if idx < self.debug_watches.len() {
             self.debug_watches.remove(idx);
-            cx.notify();
+            self.notify_debug(cx);
         }
     }
 
@@ -1273,7 +1266,7 @@ impl StudioState {
             } else {
                 self.debug_eval_result = Some((msg, true));
             }
-            cx.notify();
+            self.notify_debug(cx);
             return;
         };
         let frame_id = self
@@ -1307,7 +1300,7 @@ impl StudioState {
                         }
                     }
                 }
-                cx.notify();
+                this.notify_debug(cx);
             });
         })
         .detach();
@@ -1368,7 +1361,7 @@ impl StudioState {
                         }
                     }
                 }
-                cx.notify();
+                this.notify_debug(cx);
             });
         })
         .detach();
@@ -1478,7 +1471,6 @@ impl StudioState {
             self.refresh_stopped_state(tid, cx);
         }
         self.notify_debug_and_editor(cx);
-        cx.notify();
     }
 
     pub fn debug_load_mock_state(
@@ -1740,7 +1732,7 @@ impl StudioState {
             is_error: false,
         }];
 
-        cx.notify();
+        self.notify_debug(cx);
         serde_json::json!({
             "threads": self.debug_threads.len(),
             "frames": self.debug_frames.len(),
@@ -1759,7 +1751,7 @@ impl StudioState {
         self.debug_scopes.clear();
         self.debug_watches.clear();
         self.debug_eval_result = None;
-        cx.notify();
+        self.notify_debug(cx);
     }
 }
 
@@ -1802,8 +1794,9 @@ impl StudioState {
     ) {
         self.debug_plugin_id = Some(plugin_id.to_string());
         self.debug_sub_tab = DebugSubTab::Plugin;
-        if let Ok(mut pm) = self.plugin_manager.lock()
-            && let Some(inst) = pm.plugins.get_mut(plugin_id)
+        if let Ok(pm) = self.plugin_manager.lock()
+            && let Some(arc) = pm.plugins.get(plugin_id)
+            && let Ok(mut inst) = arc.lock()
         {
             inst.set_debug_enabled(true);
         }
@@ -1818,14 +1811,17 @@ impl StudioState {
             return;
         }
         self.notify_debug(cx);
-        cx.notify();
     }
 
     fn load_plugin_manifest(&self, plugin_id: &str) -> Option<tul_plugin_abi::PluginManifest> {
         self.plugin_manager
             .lock()
             .ok()
-            .and_then(|pm| pm.plugins.get(plugin_id).map(|i| i.manifest().clone()))
+            .and_then(|pm| {
+                pm.plugins
+                    .get(plugin_id)
+                    .map(|i| i.lock().unwrap_or_else(|e| e.into_inner()).manifest().clone())
+            })
             .or_else(|| {
                 let toml_path = self
                     .project_root
@@ -1880,7 +1876,6 @@ impl StudioState {
                 format!("Plugin source directory not found: {}", plugin_dir.display()),
             );
             self.notify_debug(cx);
-            cx.notify();
             return;
         }
 
@@ -1895,7 +1890,6 @@ impl StudioState {
                 ),
             );
             self.notify_debug(cx);
-            cx.notify();
             return;
         }
 
@@ -1927,7 +1921,6 @@ impl StudioState {
             format!("Building native debug binary for `{plugin_id_owned}`..."),
         );
         self.notify_debug(cx);
-        cx.notify();
 
         let plugin_dir_for_build = plugin_dir.clone();
         let project_root_for_build = project_root.clone();
@@ -2009,7 +2002,6 @@ impl StudioState {
                             state.debug_status =
                                 DebugSessionStatus::Error("Native plugin build failed".to_string());
                             state.notify_debug(cx);
-                            cx.notify();
                         });
                     });
                     return;
@@ -2118,7 +2110,6 @@ impl StudioState {
                         }
                     }
                     state.notify_debug(cx);
-                    cx.notify();
                 });
             });
         })
@@ -2137,7 +2128,6 @@ impl StudioState {
                 format!("Plugin source directory not found: {}", plugin_dir.display()),
             );
             self.notify_debug(cx);
-            cx.notify();
             return;
         }
         let is_rust = plugin_dir.join("Cargo.toml").exists();
@@ -2151,7 +2141,6 @@ impl StudioState {
                 ),
             );
             self.notify_debug(cx);
-            cx.notify();
             return;
         }
 
@@ -2204,7 +2193,6 @@ impl StudioState {
                 self.debug_status = DebugSessionStatus::Error(msg.clone());
                 self.push_debug_console(DebugConsoleCategory::Error, msg);
                 self.notify_debug(cx);
-                cx.notify();
                 return;
             }
         }
@@ -2231,7 +2219,6 @@ impl StudioState {
             format!("Building native debug binary for `{plugin_id_owned}` (targeting Sandbox IDE)..."),
         );
         self.notify_debug(cx);
-        cx.notify();
 
         let plugin_dir_for_build = plugin_dir.clone();
         let project_root_for_build = project_root.clone();
@@ -2333,7 +2320,6 @@ impl StudioState {
                             state.push_debug_console(DebugConsoleCategory::Error, err.clone());
                             state.debug_status = DebugSessionStatus::Error(err);
                             state.notify_debug(cx);
-                            cx.notify();
                         });
                     });
                     return;
@@ -2439,7 +2425,6 @@ impl StudioState {
                         }
                     }
                     state.notify_debug(cx);
-                    cx.notify();
                 });
             });
         })
@@ -2484,7 +2469,6 @@ impl StudioState {
             }
         }
         self.notify_debug(cx);
-        cx.notify();
     }
 }
 

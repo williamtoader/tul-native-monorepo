@@ -471,7 +471,7 @@ fn main() {
                 size(px(1100.0), px(760.0)),
                 cx,
             ));
-            gpui_kit::open_window(
+            let win_task = gpui_kit::open_window(
                 WindowOptions {
                     window_bounds: Some(bounds),
                     titlebar: Some(TitlebarOptions {
@@ -484,8 +484,11 @@ fn main() {
                 },
                 cx,
                 |window, cx| cx.new(|cx| DemoAppView::new(window, cx)),
-            )
-            .expect("Failed to open DemoApp window");
+            );
+            cx.spawn(async move |_| {
+                win_task.await.expect("Failed to open DemoApp window");
+            })
+            .detach();
 
             cx.activate(true);
         });

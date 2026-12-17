@@ -75,7 +75,12 @@ impl TracePanel {
         studio: Entity<StudioState>,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&studio, |_, _, cx| cx.notify()).detach();
+        let (devtools_domain, chrome_domain) = {
+            let st = studio.read(cx);
+            (st.devtools_domain.clone(), st.chrome_domain.clone())
+        };
+        cx.observe(&devtools_domain, |_, _, cx| cx.notify()).detach();
+        cx.observe(&chrome_domain, |_, _, cx| cx.notify()).detach();
         Self {
             ctx,
             studio,
@@ -238,6 +243,7 @@ impl Render for TracePanel {
                                                 IconName::Copy
                                             })
                                             .label(if step_copied { "Copied" } else { "Copy Error" })
+                                            .tooltip("Copy formatted step failure details to clipboard")
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 cx.write_to_clipboard(ClipboardItem::new_string(
                                                     step_copy_text.clone(),
@@ -257,6 +263,7 @@ impl Render for TracePanel {
                                             .xsmall()
                                             .icon(IconName::Image)
                                             .label(if is_selected { "Viewing" } else { "Screenshot" })
+                                            .tooltip("Inspect screenshot captured at this trace step")
                                             .on_click(move |_, _, cx| {
                                                 st_view.update(cx, |s, cx| {
                                                     s.select_trace_step(Some(idx), cx);
@@ -301,7 +308,7 @@ impl Render for TracePanel {
                             .p(px(6.0))
                             .rounded(px(4.0))
                             .bg(rgba(0xef44441a))
-                            .text_color(rgb(0xfca5a5))
+                            .text_color(theme.danger)
                             .text_size(px(11.0))
                             .child(err.clone()),
                     );
@@ -315,6 +322,7 @@ impl Render for TracePanel {
                 .small()
                 .icon(IconName::Play)
                 .label("Run Active Script")
+                .tooltip("Execute the active test script (⌘R)")
                 .on_click(move |_, _, cx| {
                     st_run_empty.update(cx, |s, cx| s.run_active_script(cx));
                 });
@@ -402,6 +410,7 @@ impl Render for TracePanel {
                                         } else {
                                             "Copy Trace"
                                         })
+                                        .tooltip("Copy full trace summary to clipboard")
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             cx.write_to_clipboard(ClipboardItem::new_string(
                                                 trace_copy_text.clone(),

@@ -20,7 +20,8 @@ impl StudioState {
     pub fn set_script_mode(&mut self, mode: ScriptMode, cx: &mut Context<Self>) {
         if self.script_mode != mode {
             self.script_mode = mode;
-            cx.notify();
+            self.notify_devtools(cx);
+            self.notify_chrome(cx);
         }
     }
 
@@ -36,14 +37,16 @@ impl StudioState {
         };
         self.ts_revision += 1;
         self.script_mode = ScriptMode::TypeScript;
-        cx.notify();
+        self.notify_devtools(cx);
+        self.notify_chrome(cx);
     }
 
     pub fn sync_steps_to_ts(&mut self, cx: &mut Context<Self>) {
         self.ts_source = generate_ts_test(&self.script);
         self.ts_revision += 1;
         self.script_mode = ScriptMode::TypeScript;
-        cx.notify();
+        self.notify_devtools(cx);
+        self.notify_chrome(cx);
     }
 
     pub fn open_suite_folder_dialog(studio: Entity<Self>, cx: &mut App) {
@@ -90,7 +93,8 @@ impl StudioState {
             Err(err) => {
                 self.last_error = Some(err.clone());
                 self.status_text = format!("Open folder failed: {err}");
-                cx.notify();
+                self.notify_devtools(cx);
+                self.notify_chrome(cx);
             }
         }
     }
@@ -106,7 +110,8 @@ impl StudioState {
         self.suite_scripts.clear();
         self.active_suite_index = None;
         self.suite_results.clear();
-        cx.notify();
+        self.notify_devtools(cx);
+        self.notify_chrome(cx);
     }
 
     pub fn select_suite_script(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -140,7 +145,8 @@ impl StudioState {
                 }
             },
         }
-        cx.notify();
+        self.notify_devtools(cx);
+        self.notify_chrome(cx);
     }
 
     pub fn run_suite_all(&mut self, cx: &mut Context<Self>) {
@@ -197,7 +203,8 @@ impl StudioState {
                             this.suite_results.insert(idx, ok);
                         }
                         this.run_trace = Some(trace);
-                        cx.notify();
+                        this.notify_devtools(cx);
+                        this.notify_chrome(cx);
                     })
                     .is_err()
                 {
@@ -220,7 +227,8 @@ impl StudioState {
                 } else {
                     format!("Suite FAIL ({passed_count}/{total} scripts passed)")
                 };
-                cx.notify();
+                this.notify_devtools(cx);
+                this.notify_chrome(cx);
             });
         })
         .detach();
@@ -287,12 +295,14 @@ impl StudioState {
         }
         let Some(session) = self.session.clone() else {
             self.last_error = Some("Launch a sandbox app before running a script".to_string());
-            cx.notify();
+            self.notify_devtools(cx);
+            self.notify_chrome(cx);
             return None;
         };
         if !session.is_connected() {
             self.last_error = Some("Sandbox session is disconnected".to_string());
-            cx.notify();
+            self.notify_devtools(cx);
+            self.notify_chrome(cx);
             return None;
         }
 
@@ -303,7 +313,8 @@ impl StudioState {
         }
         self.last_error = None;
         self.status_text = format!("Running: {label}");
-        cx.notify();
+        self.notify_devtools(cx);
+        self.notify_chrome(cx);
         Some(session)
     }
 
@@ -318,7 +329,8 @@ impl StudioState {
                 if weak
                     .update(cx, |this, cx| {
                         this.run_trace = Some(trace);
-                        cx.notify();
+                        this.notify_devtools(cx);
+                        this.notify_chrome(cx);
                     })
                     .is_err()
                 {
@@ -364,7 +376,8 @@ impl StudioState {
         if let Some(f) = frame {
             self.apply_captured_frame(f, cx);
         }
-        cx.notify();
+        self.notify_devtools(cx);
+        self.notify_chrome(cx);
     }
 
     fn run_script_internal(&mut self, script: TestScript, cx: &mut Context<Self>) {
@@ -402,27 +415,31 @@ impl StudioState {
             self.viewport_h = h;
         }
         self.script_revision += 1;
-        cx.notify();
+        self.notify_devtools(cx);
+        self.notify_chrome(cx);
     }
 
     pub fn append_step(&mut self, step: TestStep, cx: &mut Context<Self>) {
         self.script.steps.push(step);
         self.script_revision += 1;
-        cx.notify();
+        self.notify_devtools(cx);
+        self.notify_chrome(cx);
     }
 
     pub fn remove_step(&mut self, index: usize, cx: &mut Context<Self>) {
         if index < self.script.steps.len() {
             self.script.steps.remove(index);
             self.script_revision += 1;
-            cx.notify();
+            self.notify_devtools(cx);
+            self.notify_chrome(cx);
         }
     }
 
     pub fn clear_steps(&mut self, cx: &mut Context<Self>) {
         self.script.steps.clear();
         self.script_revision += 1;
-        cx.notify();
+        self.notify_devtools(cx);
+        self.notify_chrome(cx);
     }
 
     pub fn apply_script_json(&mut self, raw: &str, cx: &mut Context<Self>) -> Result<(), String> {
@@ -435,7 +452,8 @@ impl StudioState {
         self.script = parsed;
         self.script_revision += 1;
         self.last_error = None;
-        cx.notify();
+        self.notify_devtools(cx);
+        self.notify_chrome(cx);
         Ok(())
     }
 

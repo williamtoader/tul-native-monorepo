@@ -37,6 +37,18 @@ When working on any task in the `tul-rust` workspace, you MUST use the `tul-plan
      `tul-plan task done <T-ID> --verify "<exact command & result>" --note "<concise milestone summary>"`
    - Use `tul-plan plan show <P-ID>`, `task show <T-ID>`, or `problem show <B-ID>` (and `task add --start`) via the CLI instead of reading `.tul-plan/notebook.json` directly.
 
+## Spec-Driven Development (Spec Kit + `tul-plan`)
+
+- **Reference & Templates:** `vendor/spec-kit` (cloned upstream reference), `.specify/templates/` (`spec-template.md`, `plan-template.md`, `tasks-template.md`), and `.specify/memory/constitution.md` (the project's 6 governing articles).
+- **When to Write a Spec:** Any new multi-file feature, ABI change, or architectural refactor MUST have a feature spec under `specs/<NNN-feature>/` (`spec.md`, `plan.md`, `tasks.md`) before implementation.
+- **Brown-Field Baseline:** `specs/001-tul-rust-platform/` documents the current `tul-rust` workspace, architecture, and known gaps.
+- **Lifecycle:**
+  1. **Constitution Check:** Verify the design against `.specify/memory/constitution.md`.
+  2. **Specify:** Author `spec.md` (what & why, user stories, acceptance criteria — no premature implementation).
+  3. **Plan:** Author `plan.md` (technical context, crate/file scope, contracts, Constitution Check gate).
+  4. **Tasks:** Author `tasks.md` and sync atomic tasks into `tul-plan` (`P-*` / `T-*`).
+  5. **Implement & Verify:** Execute tasks sequentially, run `cargo test` / `--offline` WASM builds, and close out in `tul-plan`.
+
 ## Build, Test, Plugin & CLI Guardrails
 
 - **Cargo on macOS:** Always prefix Cargo builds/tests with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. Never run parallel `cargo` invocations (build-dir lock contention) — chain sequentially with `&&`.

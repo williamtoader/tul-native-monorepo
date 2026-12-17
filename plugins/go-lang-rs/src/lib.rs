@@ -71,10 +71,6 @@ impl GoLangPlugin {
             .filter(|s| !s.trim().is_empty())
     }
 
-    fn save_settings(&self) {
-        let _ = host::kv::set_json(KV_SETTINGS_KEY, &self.settings);
-    }
-
     fn push_log(&mut self, line: impl Into<String>) {
         self.logs.push(line.into());
         if self.logs.len() > 80 {
@@ -180,15 +176,6 @@ impl GoLangPlugin {
             }
         }
     }
-
-    fn stop_dlv_dap(&mut self) {
-        if let Some(h) = self.dlv_handle.take() {
-            let _ = h.kill();
-            self.tasks.retain(|t| t.handle != h);
-            self.dlv_status = "Stopped".to_string();
-            self.push_log("Stopped Delve DAP server.");
-        }
-    }
 }
 
 impl Plugin for GoLangPlugin {
@@ -198,119 +185,25 @@ impl Plugin for GoLangPlugin {
         host::log_info("go-lang-rs (Go LSP + Delve DAP) initialized via tul-plugin-sdk");
     }
 
-    fn render(&self, _panel_id: &str) -> UiNode {
-        let dlv_running = self.dlv_handle.is_some();
-        let log_text = if self.logs.is_empty() {
-            "No output yet.".to_string()
-        } else {
-            self.logs.join("\n")
-        };
-
-        UiNode::column(
-            8.0,
-            8.0,
-            vec![
-                UiNode::toolbar(vec![
-                    UiNode::button("check-tools", "Check Tools"),
-                    UiNode::primary_button("run-test", "go test"),
-                    UiNode::button("run-vet", "go vet"),
-                    UiNode::button("run-build", "go build"),
-                    UiNode::button("clear-log", "Clear"),
-                ]),
-                UiNode::card(
-                    8.0,
-                    6.0,
-                    vec![
-                        UiNode::bold_text("GO TOOLCHAIN & LSP / DAP"),
-                        UiNode::row(
-                            6.0,
-                            vec![
-                                UiNode::badge(format!("go: {}", self.go_status)),
-                                UiNode::badge(format!("LSP (gopls): {}", self.gopls_status)),
-                            ],
-                        ),
-                        UiNode::row(
-                            6.0,
-                            vec![UiNode::badge(format!("DAP (dlv): {}", self.dlv_status))],
-                        ),
-                    ],
-                ),
-                UiNode::card(
-                    8.0,
-                    6.0,
-                    vec![
-                        UiNode::bold_text("DELVE GO DEBUGGER (DAP)"),
-                        UiNode::row(
-                            6.0,
-                            vec![
-                                UiNode::Button {
-                                    id: "dlv-mode-debug".into(),
-                                    label: "Mode: debug".into(),
-                                    primary: self.settings.dlv_mode == "debug",
-                                    disabled: false,
-                                },
-                                UiNode::Button {
-                                    id: "dlv-mode-test".into(),
-                                    label: "Mode: test".into(),
-                                    primary: self.settings.dlv_mode == "test",
-                                    disabled: false,
-                                },
-                                if dlv_running {
-                                    UiNode::primary_button("dlv-stop", "Stop dlv dap")
-                                } else {
-                                    UiNode::primary_button("dlv-start", "Start dlv dap")
-                                },
-                            ],
-                        ),
-                        UiNode::text_input(
-                            "go-pkg-input",
-                            &self.settings.package_dir,
-                            "Go package or file (e.g. . or ./cmd/app)",
-                            Some("Run Test"),
-                        ),
-                    ],
-                ),
-                UiNode::scroll_column(
-                    "go-output-scroll",
-                    4.0,
-                    vec![UiNode::code_block("go-output-log", log_text, "bash")],
-                ),
-            ],
-        )
-    }
-
-    fn on_event(&mut self, event: UiEvent) -> bool {
-        match event {
-            UiEvent::Click { id } => match id.as_str() {
-                "check-tools" => self.probe_toolchain(),
-                "run-test" => self.start_go_subcommand("test"),
-                "run-vet" => self.start_go_subcommand("vet"),
-                "run-build" => self.start_go_subcommand("build"),
-                "clear-log" => self.logs.clear(),
-                "dlv-mode-debug" => {
-                    self.settings.dlv_mode = "debug".to_string();
-                    self.save_settings();
-                }
-                "dlv-mode-test" => {
-                    self.settings.dlv_mode = "test".to_string();
-                    self.save_settings();
-                }
-                "dlv-start" => self.start_dlv_dap(),
-                "dlv-stop" => self.stop_dlv_dap(),
-                _ => return false,
-            },
-            UiEvent::InputChange { id, value } if id == "go-pkg-input" => {
-                self.settings.package_dir = value;
-                self.save_settings();
-            }
-            UiEvent::InputSubmit { id, value } if id == "go-pkg-input" => {
-                self.settings.package_dir = value;
-                self.save_settings();
+    fn on_command(&mut self, command: &str) -> bool {
+        match command {
+            "go.test" => {
                 self.start_go_subcommand("test");
+                let _ = host::toast_info("Running `go test`…");
+                true
             }
-            _ => return false,
+            "go.vet" => {
+                self.start_go_subcommand("vet");
+                let _ = host::toast_info("Running `go vet`…");
+                true
+            }
+            "go.debug" => {
+                self.start_dlv_dap();
+                let _ = host::toast_info("Starting Delve DAP server…");
+                true
+            }
+            _ => false,
         }
-        true
     }
 
     fn poll_tick(&mut self) -> bool {

@@ -62,7 +62,7 @@ pub struct PluginPermissions {
     pub tool_runners: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThemeContribution {
     pub id: String,
     pub name: String,
@@ -75,7 +75,17 @@ pub struct ThemeContribution {
     #[serde(default)]
     pub bg_tab: Option<String>,
     #[serde(default)]
+    pub bg_tab_active: Option<String>,
+    #[serde(default)]
+    pub bg_header: Option<String>,
+    #[serde(default)]
+    pub bg_editor: Option<String>,
+    #[serde(default)]
     pub accent: Option<String>,
+    #[serde(default)]
+    pub accent_hover: Option<String>,
+    #[serde(default)]
+    pub border_active_stack: Option<String>,
     #[serde(default)]
     pub text_primary: Option<String>,
     #[serde(default)]
@@ -255,6 +265,23 @@ impl PluginManifest {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tone {
+    #[default]
+    Neutral,
+    Accent,
+    Success,
+    Warning,
+    Danger,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SegmentedOption {
+    pub id: String,
+    pub label: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum UiNode {
@@ -343,6 +370,10 @@ pub enum UiNode {
         primary: bool,
         #[serde(default)]
         disabled: bool,
+        #[serde(default)]
+        tone: Tone,
+        #[serde(default)]
+        tooltip: Option<String>,
     },
     TextInput {
         id: String,
@@ -352,9 +383,15 @@ pub enum UiNode {
         placeholder: String,
         #[serde(default)]
         submit_label: Option<String>,
+        #[serde(default)]
+        style: Option<String>,
+        #[serde(default)]
+        clear_on_submit: Option<bool>,
     },
     Badge {
         text: String,
+        #[serde(default)]
+        tone: Tone,
     },
     Kbd {
         keys: String,
@@ -365,6 +402,14 @@ pub enum UiNode {
         #[serde(default)]
         selected: bool,
     },
+    Segmented {
+        id: String,
+        #[serde(default)]
+        items: Vec<SegmentedOption>,
+        #[serde(default)]
+        active: String,
+    },
+    Spacer,
     Divider {
         #[serde(default)]
         vertical: bool,
@@ -373,6 +418,8 @@ pub enum UiNode {
         title: String,
         #[serde(default)]
         subtitle: String,
+        #[serde(default)]
+        icon: Option<String>,
         #[serde(default)]
         action_id: Option<String>,
         #[serde(default)]
@@ -494,6 +541,8 @@ impl UiNode {
             label: label.into(),
             primary: false,
             disabled: false,
+            tone: Tone::Neutral,
+            tooltip: None,
         }
     }
 
@@ -503,11 +552,57 @@ impl UiNode {
             label: label.into(),
             primary: true,
             disabled: false,
+            tone: Tone::Accent,
+            tooltip: None,
         }
     }
 
+    pub fn button_tone(id: impl Into<String>, label: impl Into<String>, tone: Tone) -> Self {
+        Self::Button {
+            id: id.into(),
+            label: label.into(),
+            primary: tone == Tone::Accent,
+            disabled: false,
+            tone,
+            tooltip: None,
+        }
+    }
+
+    pub fn with_tooltip(mut self, tip: impl Into<String>) -> Self {
+        if let Self::Button { tooltip, .. } = &mut self {
+            *tooltip = Some(tip.into());
+        }
+        self
+    }
+
     pub fn badge(text: impl Into<String>) -> Self {
-        Self::Badge { text: text.into() }
+        Self::Badge {
+            text: text.into(),
+            tone: Tone::Neutral,
+        }
+    }
+
+    pub fn badge_tone(text: impl Into<String>, tone: Tone) -> Self {
+        Self::Badge {
+            text: text.into(),
+            tone,
+        }
+    }
+
+    pub fn segmented(
+        id: impl Into<String>,
+        items: Vec<SegmentedOption>,
+        active: impl Into<String>,
+    ) -> Self {
+        Self::Segmented {
+            id: id.into(),
+            items,
+            active: active.into(),
+        }
+    }
+
+    pub fn spacer() -> Self {
+        Self::Spacer
     }
 
     pub fn text_input(
@@ -521,6 +616,23 @@ impl UiNode {
             value: value.into(),
             placeholder: placeholder.into(),
             submit_label: submit_label.map(ToString::to_string),
+            style: None,
+            clear_on_submit: None,
+        }
+    }
+
+    pub fn inline_input(
+        id: impl Into<String>,
+        value: impl Into<String>,
+        placeholder: impl Into<String>,
+    ) -> Self {
+        Self::TextInput {
+            id: id.into(),
+            value: value.into(),
+            placeholder: placeholder.into(),
+            submit_label: None,
+            style: Some("inline".to_string()),
+            clear_on_submit: Some(false),
         }
     }
 
@@ -540,8 +652,25 @@ impl UiNode {
         Self::EmptyState {
             title: title.into(),
             subtitle: subtitle.into(),
+            icon: None,
             action_id: None,
             action_label: None,
+        }
+    }
+
+    pub fn empty_state_with_icon(
+        icon: impl Into<String>,
+        title: impl Into<String>,
+        subtitle: impl Into<String>,
+        action_id: Option<&str>,
+        action_label: Option<&str>,
+    ) -> Self {
+        Self::EmptyState {
+            title: title.into(),
+            subtitle: subtitle.into(),
+            icon: Some(icon.into()),
+            action_id: action_id.map(ToString::to_string),
+            action_label: action_label.map(ToString::to_string),
         }
     }
 
@@ -787,12 +916,15 @@ default_stack = "right"
                     children: vec![
                         UiNode::Badge {
                             text: "ACP".into(),
+                            tone: Tone::Neutral,
                         },
                         UiNode::Button {
                             id: "send".into(),
                             label: "Send".into(),
                             primary: true,
                             disabled: false,
+                            tone: Tone::Accent,
+                            tooltip: None,
                         },
                     ],
                 },

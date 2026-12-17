@@ -21,7 +21,7 @@ use gpui_kit::{
     Render, ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window,
 };
 use tul_gpui::{ComponentContext, Theme as TulTheme};
-use tul_ui::{badge_pill, empty_state, h_divider, panel_toolbar, section, status_bar, GAP_S, PAD};
+use tul_ui::{badge_pill, empty_state, h_divider, panel_toolbar, section, GAP_S, PAD};
 
 use crate::studio::run_configs::RunConfigKind;
 use crate::studio::settings::StudioSettings;
@@ -492,6 +492,104 @@ impl TerminalPanel {
         cx.notify();
     }
 
+    fn open_terminal_context_menu(
+        &mut self,
+        pos: Point<Pixels>,
+        has_session: bool,
+        cx: &mut Context<Self>,
+    ) {
+        use tul_ui::ContextMenuItem;
+        let sel_text = extract_selected_text(&self.last_lines, self.selection_anchor, self.selection_end);
+        let all_text = self.last_lines.join("\n");
+        let panel_entity = cx.entity().clone();
+        let st = self.studio.clone();
+        let comp_id = self.ctx.component_id.clone();
+
+        let mut items = Vec::new();
+        {
+            let has_sel = sel_text.is_some();
+            items.push(
+                ContextMenuItem::action("term-copy", "Copy Selection", move |_, cx| {
+                    if let Some(ref txt) = sel_text {
+                        cx.write_to_clipboard(ClipboardItem::new_string(txt.clone()));
+                    }
+                })
+                .with_icon(IconName::Copy)
+                .with_disabled(!has_sel)
+                .with_shortcut("⌘C"),
+            );
+        }
+        {
+            let pe = panel_entity.clone();
+            items.push(
+                ContextMenuItem::action("term-paste", "Paste", move |_, cx| {
+                    if let Some(item) = cx.read_from_clipboard()
+                        && let Some(text) = item.text()
+                    {
+                        pe.update(cx, |this, cx| this.write_to_active(text.as_bytes(), cx));
+                    }
+                })
+                .with_disabled(!has_session)
+                .with_shortcut("⌘V"),
+            );
+        }
+        items.push(
+            ContextMenuItem::action("term-select-all", "Select All", move |_, cx| {
+                if !all_text.is_empty() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(all_text.clone()));
+                }
+            })
+            .with_disabled(self.last_lines.is_empty())
+            .with_shortcut("⌘A"),
+        );
+        {
+            let pe = panel_entity.clone();
+            items.push(
+                ContextMenuItem::action("term-clear", "Clear Terminal", move |_, cx| {
+                    pe.update(cx, |this, cx| this.clear_active(cx));
+                })
+                .with_disabled(!has_session),
+            );
+        }
+        items.push(ContextMenuItem::Separator);
+        {
+            let st_new = st.clone();
+            items.push(
+                ContextMenuItem::action("term-new-tab", "New Shell Tab", move |_, cx| {
+                    st_new.update(cx, |s, cx| {
+                        let _ = s.spawn_terminal_shell(cx);
+                    });
+                })
+                .with_icon(IconName::Plus),
+            );
+        }
+        {
+            let pe = panel_entity;
+            items.push(
+                ContextMenuItem::action("term-ctrl-c", "Send Ctrl+C", move |_, cx| {
+                    pe.update(cx, |this, cx| this.send_ctrl_c(cx));
+                })
+                .with_disabled(!has_session)
+                .with_shortcut("^C"),
+            );
+        }
+        {
+            let st_close = st.clone();
+            items.push(
+                ContextMenuItem::action("term-close-session", "Close Session", move |_, cx| {
+                    st_close.update(cx, |s, cx| {
+                        if let Some(ws) = s.workspace_entity() {
+                            ws.update(cx, |w, cx| w.close_component(&comp_id, cx));
+                        }
+                    });
+                })
+                .with_danger(true),
+            );
+        }
+
+        st.update(cx, |s, cx| s.open_context_menu(pos, items, cx));
+    }
+
     fn point_to_line_col(
         &self,
         pos: Point<Pixels>,
@@ -592,6 +690,7 @@ impl TerminalPanel {
                         .xsmall()
                         .primary()
                         .label("Run")
+                        .tooltip(format!("Run configuration `{}`", cfg.name))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let id = cfg_id.clone();
                             let res = this
@@ -650,6 +749,7 @@ impl TerminalPanel {
                                 Button::new("run-configs-reload-btn")
                                     .xsmall()
                                     .label("Reload")
+                                    .tooltip("Reload run configurations from `.tulstudio/run-configs.json`")
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.studio.update(cx, |s, cx| s.reload_run_configs(cx));
                                     })),
@@ -659,6 +759,7 @@ impl TerminalPanel {
                                     .xsmall()
                                     .primary()
                                     .label("Done")
+                                    .tooltip("Close Run Configurations overlay")
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.show_configs = false;
                                         cx.notify();
@@ -760,6 +861,7 @@ impl Render for TerminalPanel {
                         Button::new(SharedString::from(format!("terminal-new-shell-{comp_id}")))
                             .xsmall()
                             .label("+ Shell")
+                            .tooltip("Open a new PTY shell session tab")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.show_configs = false;
                                 if let Err(err) = this
@@ -776,7 +878,8 @@ impl Render for TerminalPanel {
                             "terminal-toggle-configs-{comp_id}"
                         )))
                         .xsmall()
-                        .label("Run Configs");
+                        .label("Run Configs")
+                        .tooltip("Show or hide Run/Debug Configurations runner list");
                         if self.show_configs {
                             cfg_btn = cfg_btn.primary();
                         }
@@ -789,6 +892,7 @@ impl Render for TerminalPanel {
                         Button::new(SharedString::from(format!("terminal-ctrl-c-{comp_id}")))
                             .xsmall()
                             .label("Ctrl+C")
+                            .tooltip("Send SIGINT (^C) to the active terminal process")
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.send_ctrl_c(cx);
                                 this.focus_handle.focus(window, cx);
@@ -798,6 +902,7 @@ impl Render for TerminalPanel {
                         Button::new(SharedString::from(format!("terminal-clear-{comp_id}")))
                             .xsmall()
                             .label("Clear")
+                            .tooltip("Clear terminal scrollback and screen buffer")
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.clear_active(cx);
                                 this.focus_handle.focus(window, cx);
@@ -824,6 +929,7 @@ impl Render for TerminalPanel {
                         .xsmall()
                         .primary()
                         .label("Open Shell")
+                        .tooltip("Spawn a new interactive shell session")
                         .on_click(cx.listener(|this, _, _, cx| {
                             if let Err(err) = this
                                 .studio
@@ -987,18 +1093,21 @@ impl Render for TerminalPanel {
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener(move |this, ev: &gpui_kit::MouseDownEvent, _, cx| {
-                        if mouse_reporting {
+                        if mouse_reporting && !ev.modifiers.shift {
                             let (col1, row1) =
                                 this.point_to_cell(ev.position, pad, cell_w_px, line_h_px);
                             let seq = encode_mouse_event(2, col1, row1, true, sgr_mouse_mode);
                             this.write_to_active(&seq, cx);
+                        } else {
+                            this.open_terminal_context_menu(ev.position, has_session, cx);
+                            cx.stop_propagation();
                         }
                     }),
                 )
                 .on_mouse_up(
                     MouseButton::Right,
                     cx.listener(move |this, ev: &gpui_kit::MouseUpEvent, _, cx| {
-                        if mouse_reporting {
+                        if mouse_reporting && !ev.modifiers.shift {
                             let (col1, row1) =
                                 this.point_to_cell(ev.position, pad, cell_w_px, line_h_px);
                             let seq = encode_mouse_event(2, col1, row1, false, sgr_mouse_mode);
@@ -1234,24 +1343,7 @@ impl Render for TerminalPanel {
             out.into_any_element()
         };
 
-        let status_left = if let Some(ref err) = self.last_error {
-            format!("Error: {err}")
-        } else if active_cmd.is_empty() {
-            "Ready — click terminal to type".to_string()
-        } else if is_focused {
-            format!("{active_cmd} · Focused")
-        } else {
-            format!("{active_cmd} · Click terminal to focus")
-        };
-        let status_right = if !has_session {
-            "0 sessions".to_string()
-        } else if active_running {
-            format!("PTY · {term_font_family}")
-        } else if let Some(code) = active_exit {
-            format!("Exited ({code})")
-        } else {
-            "Exited".to_string()
-        };
+        let _ = (active_cmd, active_running, active_exit);
 
         div()
             .id("tul-studio-terminal-root")
@@ -1264,21 +1356,6 @@ impl Render for TerminalPanel {
             .child(toolbar)
             .child(h_divider(&theme))
             .child(body)
-            .child(
-                status_bar(&theme)
-                    .w_full()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .whitespace_nowrap()
-                            .truncate()
-                            .child(status_left),
-                    )
-                    .child(div().flex_none().whitespace_nowrap().child(status_right)),
-            )
     }
 }
 

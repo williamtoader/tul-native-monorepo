@@ -6,36 +6,50 @@ import (
 	"strings"
 )
 
+type segmentedOption struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
 type uiNode struct {
-	Type        string   `json:"type"`
-	ID          string   `json:"id,omitempty"`
-	Gap         *float32 `json:"gap,omitempty"`
-	Pad         *float32 `json:"pad,omitempty"`
-	Justify     string   `json:"justify,omitempty"`
-	Tone        string   `json:"tone,omitempty"`
-	Title       string   `json:"title,omitempty"`
-	Subtitle    string   `json:"subtitle,omitempty"`
-	Badge       string   `json:"badge,omitempty"`
-	Open        bool     `json:"open,omitempty"`
-	Text        string   `json:"text,omitempty"`
-	Content     string   `json:"content,omitempty"`
-	Muted       bool     `json:"muted,omitempty"`
-	Bold        bool     `json:"bold,omitempty"`
-	Mono        bool     `json:"mono,omitempty"`
-	Code        string   `json:"code,omitempty"`
-	Language    *string  `json:"language,omitempty"`
-	Copyable    bool     `json:"copyable,omitempty"`
-	Label       string   `json:"label,omitempty"`
-	Primary     bool     `json:"primary,omitempty"`
-	Disabled    bool     `json:"disabled,omitempty"`
-	Selected    bool     `json:"selected,omitempty"`
-	Placeholder string   `json:"placeholder,omitempty"`
-	SubmitLabel string   `json:"submit_label,omitempty"`
-	ActionID    string   `json:"action_id,omitempty"`
-	ActionLabel string   `json:"action_label,omitempty"`
-	Left        string   `json:"left,omitempty"`
-	Right       string   `json:"right,omitempty"`
-	Children    []uiNode `json:"children,omitempty"`
+	Type          string            `json:"type"`
+	ID            string            `json:"id,omitempty"`
+	Gap           *float32          `json:"gap,omitempty"`
+	Pad           *float32          `json:"pad,omitempty"`
+	Justify       string            `json:"justify,omitempty"`
+	Tone          string            `json:"tone,omitempty"`
+	Title         string            `json:"title,omitempty"`
+	Subtitle      string            `json:"subtitle,omitempty"`
+	Icon          string            `json:"icon,omitempty"`
+	Badge         string            `json:"badge,omitempty"`
+	Open          bool              `json:"open,omitempty"`
+	Text          string            `json:"text,omitempty"`
+	Content       string            `json:"content,omitempty"`
+	Muted         bool              `json:"muted,omitempty"`
+	Bold          bool              `json:"bold,omitempty"`
+	Mono          bool              `json:"mono,omitempty"`
+	Code          string            `json:"code,omitempty"`
+	Language      *string           `json:"language,omitempty"`
+	Copyable      bool              `json:"copyable,omitempty"`
+	Label         string            `json:"label,omitempty"`
+	Primary       bool              `json:"primary,omitempty"`
+	Disabled      bool              `json:"disabled,omitempty"`
+	Tooltip       string            `json:"tooltip,omitempty"`
+	Selected      bool              `json:"selected,omitempty"`
+	Value         string            `json:"value,omitempty"`
+	Placeholder   string            `json:"placeholder,omitempty"`
+	SubmitLabel   string            `json:"submit_label,omitempty"`
+	Style         string            `json:"style,omitempty"`
+	ClearOnSubmit *bool             `json:"clear_on_submit,omitempty"`
+	ActionID      string            `json:"action_id,omitempty"`
+	ActionLabel   string            `json:"action_label,omitempty"`
+	Left          string            `json:"left,omitempty"`
+	Right         string            `json:"right,omitempty"`
+	Vertical      bool              `json:"vertical,omitempty"`
+	Keys          string            `json:"keys,omitempty"`
+	Items         []segmentedOption `json:"items,omitempty"`
+	Active        string            `json:"active,omitempty"`
+	Children      []uiNode          `json:"children,omitempty"`
 }
 
 type uiEvent struct {
@@ -66,6 +80,7 @@ func renderChatPanel() uiNode {
 		ID:      "connect-acp",
 		Label:   connectLabel,
 		Primary: toolHandle <= 0,
+		Tooltip: "Connect or reconnect to Antigravity ACP agent",
 	})
 
 	toolbar := uiNode{
@@ -75,9 +90,9 @@ func renderChatPanel() uiNode {
 				Type: "row",
 				Gap:  &gap,
 				Children: []uiNode{
-					{Type: "button", ID: "toggle-history", Label: "Threads", Primary: showHistory},
-					{Type: "button", ID: "new-thread", Label: "+ New"},
-					{Type: "button", ID: "toggle-settings", Label: "Config", Primary: showSettings},
+					{Type: "button", ID: "toggle-history", Label: "Threads", Primary: showHistory, Tooltip: "Browse conversation threads"},
+					{Type: "button", ID: "new-thread", Label: "+ New", Tooltip: "Start a new chat thread"},
+					{Type: "button", ID: "toggle-settings", Label: "Config", Primary: showSettings, Tooltip: "Configure ACP model and reasoning effort"},
 					{Type: "badge", Text: statusLabel},
 				},
 			},
@@ -131,6 +146,7 @@ func renderChatPanel() uiNode {
 				ID:      "mode-" + m.ID,
 				Label:   m.Name,
 				Primary: th.Mode == m.ID,
+				Tooltip: "Switch agent mode to " + m.Name,
 			})
 		}
 	} else {
@@ -140,6 +156,7 @@ func renderChatPanel() uiNode {
 				ID:      "mode-" + m,
 				Label:   strings.ToUpper(m[:1]) + m[1:],
 				Primary: th.Mode == m,
+				Tooltip: "Switch agent mode to " + strings.ToUpper(m[:1]) + m[1:],
 			})
 		}
 	}
@@ -149,12 +166,14 @@ func renderChatPanel() uiNode {
 			ID:      "toggle-commands",
 			Label:   "/ Cmds",
 			Primary: showCommands,
+			Tooltip: "Show or hide slash commands",
 		},
 		uiNode{
 			Type:    "button",
 			ID:      "toggle-context",
 			Label:   contextLabel,
 			Primary: includeActiveFile,
+			Tooltip: "Toggle attaching active editor file to context",
 		},
 	)
 	if isStreaming {
@@ -163,6 +182,7 @@ func renderChatPanel() uiNode {
 			ID:      "stop-stream",
 			Label:   "Stop",
 			Primary: true,
+			Tooltip: "Cancel the active ACP response",
 		})
 	}
 
@@ -170,18 +190,20 @@ func renderChatPanel() uiNode {
 	if showCommands {
 		composerChildren = append(composerChildren, renderSlashCommandPopup(gap))
 	}
+	clearOnSubmit := true
 	composerChildren = append(composerChildren,
 		uiNode{
 			Type:     "row",
 			Gap:      &gap,
 			Pad:      &gap,
-			Justify:  "between",
 			Children: modeButtons,
 		},
 		uiNode{
-			Type:        "text_input",
-			ID:          "chat-input",
-			Placeholder: "Ask Antigravity (ACP) or type /command (Enter to send)...",
+			Type:          "text_input",
+			ID:            "chat-input",
+			Placeholder:   "Ask Antigravity (ACP) or type /command (Enter to send)...",
+			Style:         "composer",
+			ClearOnSubmit: &clearOnSubmit,
 		},
 	)
 
@@ -256,28 +278,50 @@ func renderSettingsView(th *chatThread, gap, pad float32) uiNode {
 			Justify: "between",
 			Children: []uiNode{
 				{Type: "text", Text: "ACP Settings", Bold: true},
-				{Type: "button", ID: "close-overlay", Label: "Done", Primary: true},
+				{Type: "button", ID: "close-overlay", Label: "Done", Primary: true, Tooltip: "Close ACP settings"},
 			},
 		},
 	}
 
 	// Effort selector
-	curEff := currentEffort()
+	effOpt := findEffortConfigOption()
 	var effBtns []uiNode
-	for _, eff := range []string{"low", "medium", "high", "xhigh"} {
-		effBtns = append(effBtns, uiNode{
-			Type:    "button",
-			ID:      "effort-" + eff,
-			Label:   strings.ToUpper(eff[:1]) + eff[1:],
-			Primary: curEff == eff,
-		})
+	if effOpt != nil && len(effOpt.Options) > 0 {
+		for _, opt := range effOpt.Options {
+			lbl := opt.Name
+			if lbl == "" {
+				lbl = opt.Value
+			}
+			effBtns = append(effBtns, uiNode{
+				Type:    "button",
+				ID:      "cfg-" + effOpt.ID + "=" + opt.Value,
+				Label:   lbl,
+				Primary: strings.EqualFold(effOpt.CurrentValue, opt.Value),
+				Tooltip: fmt.Sprintf("Set %s to %s", effOpt.Name, lbl),
+			})
+		}
+	} else {
+		curEff := currentEffort()
+		for _, eff := range []string{"low", "medium", "high", "xhigh"} {
+			effBtns = append(effBtns, uiNode{
+				Type:    "button",
+				ID:      "effort-" + eff,
+				Label:   strings.ToUpper(eff[:1]) + eff[1:],
+				Primary: curEff == eff,
+				Tooltip: "Set reasoning effort to " + eff,
+			})
+		}
+	}
+	effortTitle := "Reasoning Effort"
+	if effOpt != nil && effOpt.Name != "" {
+		effortTitle = effOpt.Name
 	}
 	sections = append(sections, uiNode{
 		Type: "card",
 		Tone: "assistant",
 		Gap:  &gap,
 		Children: []uiNode{
-			{Type: "text", Text: "Reasoning Effort", Bold: true},
+			{Type: "text", Text: effortTitle, Bold: true},
 			{Type: "row", Gap: &gap, Children: effBtns},
 		},
 	})
@@ -308,6 +352,9 @@ func renderSettingsView(th *chatThread, gap, pad float32) uiNode {
 
 	// Dynamic ACP ConfigOptions (if server advertises any)
 	for _, cfg := range configOptions {
+		if effOpt != nil && len(effOpt.Options) > 0 && cfg.ID == effOpt.ID {
+			continue
+		}
 		var optBtns []uiNode
 		for _, opt := range cfg.Options {
 			optBtns = append(optBtns, uiNode{
@@ -358,7 +405,7 @@ func renderHistoryView(gap, pad float32) uiNode {
 				Justify: "between",
 				Children: []uiNode{
 					{Type: "text", Text: "Conversation Threads", Bold: true},
-					{Type: "button", ID: "close-overlay", Label: "Done", Primary: true},
+					{Type: "button", ID: "close-overlay", Label: "Done", Primary: true, Tooltip: "Close thread history"},
 				},
 			},
 			{Type: "section", Title: "Recent", Children: rows},
@@ -394,8 +441,8 @@ func renderMessageStream(th *chatThread, gap, pad float32) uiNode {
 		})
 	}
 
-	for _, m := range th.Messages {
-		items = append(items, renderMessageCard(m, gap))
+	for msgIdx, m := range th.Messages {
+		items = append(items, renderMessageCard(m, msgIdx, gap))
 	}
 
 	if th.PendingPerm != nil {
@@ -427,7 +474,7 @@ func renderMessageStream(th *chatThread, gap, pad float32) uiNode {
 	}
 }
 
-func renderMessageCard(m chatMessage, gap float32) uiNode {
+func renderMessageCard(m chatMessage, msgIdx int, gap float32) uiNode {
 	tone := "assistant"
 	roleTitle := "Antigravity (ACP)"
 	if m.Role == "user" {
@@ -456,12 +503,13 @@ func renderMessageCard(m chatMessage, gap float32) uiNode {
 		})
 	}
 
-	for _, tc := range m.ToolCalls {
+	for toolIdx, tc := range m.ToolCalls {
 		cid := "tool-" + m.ID + "-" + tc.ID
 		var tcChildren []uiNode
 		if tc.Detail != "" {
 			tcChildren = append(tcChildren, uiNode{
 				Type: "code_block",
+				ID:   fmt.Sprintf("tool-code-%d-%d", msgIdx, toolIdx),
 				Code: tc.Detail,
 			})
 		}

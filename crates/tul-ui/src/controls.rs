@@ -7,7 +7,7 @@ use gpui_kit::{
 };
 use tul_gpui::Theme;
 
-use crate::tokens::{GAP_M, PAD_L, RADIUS_MD, RADIUS_SM};
+use crate::tokens::{GAP_M, MIN_HIT_TARGET_PX, PAD_L, RADIUS_MD, RADIUS_SM};
 
 pub fn icon_button(
     id: impl Into<SharedString>,
@@ -17,7 +17,12 @@ pub fn icon_button(
 ) -> Button {
     let btn = Button::new(id.into());
     let styled = if active { btn.primary() } else { btn.ghost() };
-    styled.xsmall().icon(icon).tooltip(tooltip.into())
+    styled
+        .xsmall()
+        .min_w(px(MIN_HIT_TARGET_PX))
+        .min_h(px(MIN_HIT_TARGET_PX))
+        .icon(icon)
+        .tooltip(tooltip.into())
 }
 
 pub fn segmented_track(theme: &Theme) -> Div {

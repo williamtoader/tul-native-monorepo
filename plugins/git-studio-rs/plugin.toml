@@ -22,3 +22,8 @@ closeable = true
 menu = "Tools"
 label = "Open Git Studio"
 command = "git_studio.open"
+
+[[menus]]
+menu = "Tools"
+label = "Toggle Git Blame"
+command = "git_studio.toggle_blame"

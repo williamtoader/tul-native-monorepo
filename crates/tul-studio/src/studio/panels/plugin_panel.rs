@@ -1,4 +1,6 @@
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,18 +10,30 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::{
-    div, px, rgb, rgba, App, AppContext, ClipboardItem, Context, CursorStyle, Entity, FontWeight,
-    Hsla, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    div, px, rgba, App, AppContext, ClipboardItem, Context, CursorStyle, Entity, Focusable as _,
+    FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, TestSupportExt as _, Window,
 };
 use tul_gpui::{ComponentContext, Theme as TulTheme, ThemeId};
-use tul_plugin_abi::{ActiveContext, McpServerSpec, ThemeContribution, UiEvent, UiNode};
+use tul_plugin_abi::{ActiveContext, McpServerSpec, ThemeContribution, Tone, UiEvent, UiNode};
 use tul_ui::{
-    badge_pill, empty_state, h_divider, kbd_shortcut, panel_toolbar, section, selectable_row,
-    status_bar, v_divider, Density, GAP_M, GAP_S, PAD,
+    badge_pill, empty_state, h_divider, kbd_shortcut, panel_toolbar, section, segmented_item,
+    segmented_track, selectable_row, status_bar, v_divider, Density, GAP_M, GAP_S, PAD,
 };
 
 use crate::studio::state::StudioState;
+
+fn should_sync_plugin_input(
+    incoming: &str,
+    last_synced: Option<&str>,
+    current_value: &str,
+    is_focused: bool,
+) -> bool {
+    !incoming.is_empty()
+        && last_synced != Some(incoming)
+        && current_value != incoming
+        && !is_focused
+}
 
 pub fn parse_plugin_hex_color(raw: &str) -> Option<Hsla> {
     let hex = raw.trim().strip_prefix('#').unwrap_or(raw.trim());
@@ -41,25 +55,69 @@ pub fn theme_from_contribution(contrib: &ThemeContribution) -> TulTheme {
         _ => ThemeId::Orbit,
     };
     let mut theme = TulTheme::from_id(base_id);
+    let mut base_overridden = false;
+    let mut panel_overridden = false;
+    let mut accent_overridden = false;
+
     if let Some(ref c) = contrib.bg_base
         && let Some(h) = parse_plugin_hex_color(c)
     {
         theme.bg_base = h;
+        base_overridden = true;
     }
     if let Some(ref c) = contrib.bg_panel
         && let Some(h) = parse_plugin_hex_color(c)
     {
         theme.bg_panel = h;
+        panel_overridden = true;
     }
     if let Some(ref c) = contrib.bg_tab
         && let Some(h) = parse_plugin_hex_color(c)
     {
         theme.bg_tab = h;
     }
+    if let Some(ref c) = contrib.bg_tab_active
+        && let Some(h) = parse_plugin_hex_color(c)
+    {
+        theme.bg_tab_active = h;
+    } else if panel_overridden {
+        theme.bg_tab_active = theme.bg_panel;
+    }
+    if let Some(ref c) = contrib.bg_header
+        && let Some(h) = parse_plugin_hex_color(c)
+    {
+        theme.bg_header = h;
+        theme.bg_header_active = h;
+    } else if panel_overridden {
+        theme.bg_header = theme.bg_panel;
+        theme.bg_header_active = theme.bg_panel;
+    }
+    if let Some(ref c) = contrib.bg_editor
+        && let Some(h) = parse_plugin_hex_color(c)
+    {
+        theme.bg_editor = h;
+    } else if base_overridden {
+        theme.bg_editor = theme.bg_base;
+    }
     if let Some(ref c) = contrib.accent
         && let Some(h) = parse_plugin_hex_color(c)
     {
         theme.accent = h;
+        accent_overridden = true;
+    }
+    if let Some(ref c) = contrib.accent_hover
+        && let Some(h) = parse_plugin_hex_color(c)
+    {
+        theme.accent_hover = h;
+    } else if accent_overridden {
+        theme.accent_hover = theme.accent;
+    }
+    if let Some(ref c) = contrib.border_active_stack
+        && let Some(h) = parse_plugin_hex_color(c)
+    {
+        theme.border_active_stack = h;
+    } else if accent_overridden {
+        theme.border_active_stack = theme.accent;
     }
     if let Some(ref c) = contrib.text_primary
         && let Some(h) = parse_plugin_hex_color(c)
@@ -79,12 +137,25 @@ pub fn theme_from_contribution(contrib: &ThemeContribution) -> TulTheme {
     theme
 }
 
+/// Choose the closest built-in `ThemeId` (Light vs Orbit dark) for syncing GPUI Kit widgets.
+pub fn kit_theme_id_for_tul_theme(theme: &TulTheme) -> ThemeId {
+    let rgba: gpui_kit::Rgba = theme.bg_base.into();
+    let luma = 0.299 * rgba.r + 0.587 * rgba.g + 0.114 * rgba.b;
+    if luma > 0.55 {
+        ThemeId::Light
+    } else {
+        ThemeId::Orbit
+    }
+}
+
 pub struct PluginPanelView {
     ctx: ComponentContext,
     studio: Entity<StudioState>,
     plugin_id: String,
     panel_id: String,
     inputs: HashMap<String, Entity<InputState>>,
+    input_clear_on_submit: Rc<RefCell<HashMap<String, bool>>>,
+    last_synced_input_values: HashMap<String, String>,
     mcp_servers: Vec<McpServerSpec>,
     cached_tree: Option<Arc<UiNode>>,
     synced_plugin_rev: u64,
@@ -94,10 +165,11 @@ pub struct PluginPanelView {
 }
 
 struct BgPluginResult {
-    tree: Result<UiNode, String>,
+    tree: Option<Result<UiNode, String>>,
     clipboard: Option<String>,
     toasts: Vec<(String, String)>,
     open_files: Vec<tul_plugin_abi::OpenFileRequest>,
+    decorations: Option<HashMap<String, Vec<tul_plugin_abi::EditorDecoration>>>,
 }
 
 impl PluginPanelView {
@@ -164,10 +236,11 @@ impl PluginPanelView {
                     let res = weak.update(cx, |this, cx| {
                         this.apply_bg_result(
                             BgPluginResult {
-                                tree: Ok(tree),
+                                tree: Some(Ok(tree)),
                                 clipboard,
                                 toasts,
                                 open_files: Vec::new(),
+                                decorations: None,
                             },
                             cx,
                         );
@@ -184,30 +257,37 @@ impl PluginPanelView {
             let tick_out: Option<BgPluginResult> = cx
                 .background_executor()
                 .spawn(async move {
-                    let mut mgr = pm_bg.lock().ok()?;
-                    let inst = mgr.plugins.get_mut(&pid_bg)?;
-                    inst.set_active_context(active_ctx);
-                    match inst.poll_tick() {
-                        Ok(true) => {
-                            let tree = inst.render_panel(&panel_bg);
-                            let clipboard = inst.take_clipboard();
-                            let toasts = inst.drain_toasts();
-                            let open_files = inst.drain_open_files();
-                            Some(BgPluginResult {
-                                tree,
-                                clipboard,
-                                toasts,
-                                open_files,
-                            })
+                    let inst_arc = {
+                        let mgr = pm_bg.lock().ok()?;
+                        mgr.plugin_handle(&pid_bg)?
+                    };
+                    let out = {
+                        let mut inst = inst_arc.lock().ok()?;
+                        inst.set_active_context(active_ctx);
+                        match inst.poll_tick() {
+                            Ok(true) => {
+                                let tree = inst.render_panel(&panel_bg);
+                                let clipboard = inst.take_clipboard();
+                                let toasts = inst.drain_toasts();
+                                let open_files = inst.drain_open_files();
+                                Some((Some(tree), clipboard, toasts, open_files, true))
+                            }
+                            Ok(false) => None,
+                            Err(err) => Some((Some(Err(err)), None, Vec::new(), Vec::new(), false)),
                         }
-                        Ok(false) => None,
-                        Err(err) => Some(BgPluginResult {
-                            tree: Err(err),
-                            clipboard: None,
-                            toasts: Vec::new(),
-                            open_files: Vec::new(),
-                        }),
-                    }
+                    }?;
+                    let decorations = if out.4 {
+                        pm_bg.try_lock().ok().map(|g| g.all_editor_decorations())
+                    } else {
+                        None
+                    };
+                    Some(BgPluginResult {
+                        tree: out.0,
+                        clipboard: out.1,
+                        toasts: out.2,
+                        open_files: out.3,
+                        decorations,
+                    })
                 })
                 .await;
             if let Some(out) = tick_out {
@@ -228,6 +308,8 @@ impl PluginPanelView {
             plugin_id,
             panel_id,
             inputs: HashMap::new(),
+            input_clear_on_submit: Rc::new(RefCell::new(HashMap::new())),
+            last_synced_input_values: HashMap::new(),
             mcp_servers,
             cached_tree: None,
             synced_plugin_rev: init_rev,
@@ -252,19 +334,25 @@ impl PluginPanelView {
     }
 
     fn apply_bg_result(&mut self, out: BgPluginResult, cx: &mut Context<Self>) {
-        match out.tree {
-            Ok(tree) => {
-                self.cached_tree = Some(Arc::new(tree));
-                self.last_error = None;
-            }
-            Err(err) => {
-                self.last_error = Some(err);
+        if let Some(tree_res) = out.tree {
+            match tree_res {
+                Ok(tree) => {
+                    self.cached_tree = Some(Arc::new(tree));
+                    self.last_error = None;
+                }
+                Err(err) => {
+                    self.last_error = Some(err);
+                }
             }
         }
         self.flush_host_side_effects(out.clipboard, out.toasts, cx);
-        self.studio.update(cx, |s, cx| {
-            s.sync_plugin_editor_decorations();
-            for req in out.open_files {
+        let has_open_files = !out.open_files.is_empty();
+        if out.decorations.is_some() || has_open_files {
+            self.studio.update(cx, |s, cx| {
+                if let Some(decs) = out.decorations {
+                    s.plugin_editor_decorations = decs;
+                }
+                for req in out.open_files {
                 let target_path = if let Some(content) = req.content {
                     let dir = std::env::temp_dir().join("tul-studio-diff");
                     let _ = std::fs::create_dir_all(&dir);
@@ -283,8 +371,9 @@ impl PluginPanelView {
                     }
                 };
                 s.open_file_in_workspace(target_path, req.line.map(|l| (l, 1)), cx);
-            }
-        });
+                }
+            });
+        }
         cx.notify();
     }
 
@@ -302,25 +391,36 @@ impl PluginPanelView {
             let out = cx
                 .background_executor()
                 .spawn(async move {
-                    let mut guard = pm.lock().unwrap_or_else(|e| e.into_inner());
-                    if let Some(inst) = guard.plugins.get_mut(&pid) {
-                        inst.set_active_context(active_ctx);
-                        let tree = inst.render_panel(&panel);
-                        let clipboard = inst.take_clipboard();
-                        let toasts = inst.drain_toasts();
-                        let open_files = inst.drain_open_files();
+                    let inst_arc = {
+                        let guard = pm.lock().unwrap_or_else(|e| e.into_inner());
+                        guard.plugin_handle(&pid)
+                    };
+                    if let Some(inst_arc) = inst_arc {
+                        let (tree, clipboard, toasts, open_files) = {
+                            let mut inst = inst_arc.lock().unwrap_or_else(|e| e.into_inner());
+                            inst.set_active_context(active_ctx);
+                            (
+                                inst.render_panel(&panel),
+                                inst.take_clipboard(),
+                                inst.drain_toasts(),
+                                inst.drain_open_files(),
+                            )
+                        };
+                        let decorations = pm.try_lock().ok().map(|g| g.all_editor_decorations());
                         BgPluginResult {
-                            tree,
+                            tree: Some(tree),
                             clipboard,
                             toasts,
                             open_files,
+                            decorations,
                         }
                     } else {
                         BgPluginResult {
-                            tree: Err(format!("Plugin `{pid}` is not loaded")),
+                            tree: Some(Err(format!("Plugin `{pid}` is not loaded"))),
                             clipboard: None,
                             toasts: Vec::new(),
                             open_files: Vec::new(),
+                            decorations: None,
                         }
                     }
                 })
@@ -343,11 +443,23 @@ impl PluginPanelView {
         if let Some(text) = clipboard {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
-        if let Some((_, msg)) = toasts.into_iter().last() {
-            self.studio.update(cx, |s, cx| {
-                s.status_text = msg;
+        if let Some((kind, msg)) = toasts.into_iter().last() {
+            let toast_kind = match kind.trim().to_ascii_lowercase().as_str() {
+                "error" => tul_core::ToastKind::Error,
+                "warning" | "warn" => tul_core::ToastKind::Warning,
+                "success" => tul_core::ToastKind::Success,
+                _ => tul_core::ToastKind::Info,
+            };
+            let ws_weak = self.studio.update(cx, |s, cx| {
+                s.status_text = msg.clone();
                 cx.notify();
+                s.workspace.clone()
             });
+            if let Some(ws_weak) = ws_weak
+                && let Some(ws) = ws_weak.upgrade()
+            {
+                ws.update(cx, |ws, cx| ws.show_toast(msg, toast_kind, cx));
+            }
         }
     }
 
@@ -368,41 +480,69 @@ impl PluginPanelView {
         self.render_epoch += 1;
         let epoch = self.render_epoch;
         cx.spawn(async move |weak, cx| {
-            let out = cx
+            let out: Option<BgPluginResult> = cx
                 .background_executor()
                 .spawn(async move {
-                    let mut mgr = pm.lock().unwrap_or_else(|e| e.into_inner());
-                    if let Some(inst) = mgr.plugins.get_mut(&pid) {
-                        inst.set_active_context(active_ctx);
-                        let event_res = inst.dispatch_event(&event);
-                        let tree = match event_res {
-                            Ok(_) => inst.render_panel(&panel),
-                            Err(err) => Err(err),
+                    let inst_arc = {
+                        let mgr = pm.lock().unwrap_or_else(|e| e.into_inner());
+                        mgr.plugin_handle(&pid)
+                    };
+                    if let Some(inst_arc) = inst_arc {
+                        let (tree, want_decorations, clipboard, toasts, open_files) = {
+                            let mut inst = inst_arc.lock().unwrap_or_else(|e| e.into_inner());
+                            inst.set_active_context(active_ctx);
+                            let event_res = inst.dispatch_event(&event);
+                            let (tree, want_decorations) = match event_res {
+                                Ok(true) => (Some(inst.render_panel(&panel)), true),
+                                Ok(false) => (None, false),
+                                Err(err) => (Some(Err(err)), false),
+                            };
+                            (
+                                tree,
+                                want_decorations,
+                                inst.take_clipboard(),
+                                inst.drain_toasts(),
+                                inst.drain_open_files(),
+                            )
                         };
-                        let clipboard = inst.take_clipboard();
-                        let toasts = inst.drain_toasts();
-                        let open_files = inst.drain_open_files();
-                        BgPluginResult {
-                            tree,
-                            clipboard,
-                            toasts,
-                            open_files,
+                        let decorations = if want_decorations {
+                            pm.try_lock().ok().map(|g| g.all_editor_decorations())
+                        } else {
+                            None
+                        };
+                        if tree.is_none()
+                            && clipboard.is_none()
+                            && toasts.is_empty()
+                            && open_files.is_empty()
+                        {
+                            None
+                        } else {
+                            Some(BgPluginResult {
+                                tree,
+                                clipboard,
+                                toasts,
+                                open_files,
+                                decorations,
+                            })
                         }
                     } else {
-                        BgPluginResult {
-                            tree: Err(format!("Plugin `{pid}` is not loaded")),
+                        Some(BgPluginResult {
+                            tree: Some(Err(format!("Plugin `{pid}` is not loaded"))),
                             clipboard: None,
                             toasts: Vec::new(),
                             open_files: Vec::new(),
-                        }
+                            decorations: None,
+                        })
                     }
                 })
                 .await;
-            let _ = weak.update(cx, |this, cx| {
-                if epoch >= this.render_epoch {
-                    this.apply_bg_result(out, cx);
-                }
-            });
+            if let Some(out) = out {
+                let _ = weak.update(cx, |this, cx| {
+                    if epoch >= this.render_epoch {
+                        this.apply_bg_result(out, cx);
+                    }
+                });
+            }
         })
         .detach();
     }
@@ -420,10 +560,13 @@ impl PluginPanelView {
         let ph = placeholder.to_string();
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(ph));
         let input_id = id.to_string();
+        let clear_map = self.input_clear_on_submit.clone();
         cx.subscribe_in(&input, window, move |this: &mut Self, state, ev: &InputEvent, window, cx| {
             match ev {
                 InputEvent::Change => {
                     let val = state.read(cx).value().to_string();
+                    this.last_synced_input_values
+                        .insert(input_id.clone(), val.clone());
                     this.dispatch_plugin_event(
                         UiEvent::InputChange {
                             id: input_id.clone(),
@@ -434,7 +577,12 @@ impl PluginPanelView {
                 }
                 InputEvent::PressEnter { .. } => {
                     let val = state.read(cx).value().to_string();
-                    state.update(cx, |s, cx| s.set_value("", window, cx));
+                    let should_clear = clear_map.borrow().get(&input_id).copied().unwrap_or(false);
+                    if should_clear {
+                        state.update(cx, |s, cx| s.set_value("", window, cx));
+                        this.last_synced_input_values
+                            .insert(input_id.clone(), String::new());
+                    }
                     this.dispatch_plugin_event(
                         UiEvent::InputSubmit {
                             id: input_id.clone(),
@@ -459,6 +607,8 @@ impl PluginPanelView {
         &mut self,
         node: &UiNode,
         is_root: bool,
+        in_row: bool,
+        auto_id_seq: &mut usize,
         theme: &TulTheme,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -487,7 +637,9 @@ impl PluginPanelView {
                     el = el.p(px(*p));
                 }
                 for child in children {
-                    el = el.child(self.render_ui_node(child, false, theme, window, cx));
+                    el = el.child(
+                        self.render_ui_node(child, false, false, auto_id_seq, theme, window, cx),
+                    );
                 }
                 el.into_any_element()
             }
@@ -503,13 +655,30 @@ impl PluginPanelView {
                     .flex_row()
                     .items_center()
                     .gap(px(gap.unwrap_or(GAP_S)));
-                if justify.as_deref() == Some("between") {
-                    el = el.w_full().justify_between();
-                } else {
-                    el = el.flex_wrap();
+                if !in_row {
+                    el = el.flex_none().w_full();
+                }
+                if let Some(p) = pad {
+                    el = el.p(px(*p));
+                }
+                match justify.as_deref() {
+                    Some("between") => {
+                        el = el.w_full().justify_between();
+                    }
+                    Some("center") => {
+                        el = el.w_full().justify_center();
+                    }
+                    Some("end") => {
+                        el = el.w_full().justify_end();
+                    }
+                    _ => {
+                        el = el.flex_wrap();
+                    }
                 }
                 for child in children {
-                    el = el.child(self.render_ui_node(child, false, theme, window, cx));
+                    el = el.child(
+                        self.render_ui_node(child, false, true, auto_id_seq, theme, window, cx),
+                    );
                 }
                 el.into_any_element()
             }
@@ -532,21 +701,27 @@ impl PluginPanelView {
                     .flex_col()
                     .gap(px(gap.unwrap_or(GAP_M)));
                 for child in children {
-                    el = el.child(self.render_ui_node(child, false, theme, window, cx));
+                    el = el.child(
+                        self.render_ui_node(child, false, false, auto_id_seq, theme, window, cx),
+                    );
                 }
                 el.into_any_element()
             }
             UiNode::Toolbar { children } => {
                 let mut el = panel_toolbar(theme).w_full().min_w_0();
                 for child in children {
-                    el = el.child(self.render_ui_node(child, false, theme, window, cx));
+                    el = el.child(
+                        self.render_ui_node(child, false, true, auto_id_seq, theme, window, cx),
+                    );
                 }
                 el.into_any_element()
             }
             UiNode::Section { title, children } => {
                 let mut body = div().w_full().min_w_0().flex().flex_col().gap(px(GAP_S));
                 for child in children {
-                    body = body.child(self.render_ui_node(child, false, theme, window, cx));
+                    body = body.child(
+                        self.render_ui_node(child, false, false, auto_id_seq, theme, window, cx),
+                    );
                 }
                 section(title.clone(), theme, body)
                     .flex_none()
@@ -561,7 +736,6 @@ impl PluginPanelView {
                 mono,
             } => {
                 let mut el = div()
-                    .w_full()
                     .min_w_0()
                     .text_size(px(12.0))
                     .text_color(if *muted {
@@ -570,6 +744,9 @@ impl PluginPanelView {
                         theme.text_primary
                     })
                     .child(text.clone());
+                if !in_row {
+                    el = el.w_full();
+                }
                 if *bold {
                     el = el.font_weight(FontWeight::SEMIBOLD);
                 }
@@ -591,7 +768,9 @@ impl PluginPanelView {
                 language,
                 copyable,
             } => {
-                let cb_id = id.clone().unwrap_or_else(|| "code".to_string());
+                *auto_id_seq += 1;
+                let seq = *auto_id_seq;
+                let cb_id = id.clone().unwrap_or_else(|| format!("code-{seq}"));
                 let mut block = div()
                     .flex_none()
                     .w_full()
@@ -626,13 +805,17 @@ impl PluginPanelView {
                                 .child(lang_label),
                         );
                     if *copyable {
-                        let copy_id = id.clone().unwrap_or_else(|| "copy-code".to_string());
+                        let copy_id = id
+                            .as_ref()
+                            .map(|s| format!("{s}-copy"))
+                            .unwrap_or_else(|| format!("copy-code-{seq}"));
                         let code_text = code.clone();
                         header = header.child(
                             Button::new(self.namespaced_id(&copy_id))
                                 .xsmall()
                                 .ghost()
                                 .label("Copy")
+                                .tooltip("Copy code block to clipboard")
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.write_to_clipboard(ClipboardItem::new_string(
                                         code_text.clone(),
@@ -669,11 +852,12 @@ impl PluginPanelView {
                 children,
             } => {
                 let (bg, border) = match tone.as_deref() {
-                    Some("user") => (theme.bg_tab, theme.accent),
+                    Some("user") | Some("accent") => (theme.bg_tab, theme.accent),
                     Some("assistant") => (theme.bg_panel, theme.border),
-                    Some("accent") => (theme.bg_tab, theme.accent),
-                    Some("warning") => (theme.bg_tab, rgb(0xf59e0b).into()),
-                    Some("error") => (theme.bg_tab, rgb(0xef4444).into()),
+                    Some("success") => (theme.bg_tab, theme.success),
+                    Some("warning") => (theme.bg_tab, theme.warning),
+                    Some("error") | Some("danger") => (theme.bg_tab, theme.danger),
+                    Some("info") => (theme.bg_tab, theme.info),
                     _ => (theme.bg_panel, theme.border),
                 };
                 let mut card = div()
@@ -690,7 +874,9 @@ impl PluginPanelView {
                     .flex_col()
                     .gap(px(gap.unwrap_or(GAP_S)));
                 for child in children {
-                    card = card.child(self.render_ui_node(child, false, theme, window, cx));
+                    card = card.child(
+                        self.render_ui_node(child, false, false, auto_id_seq, theme, window, cx),
+                    );
                 }
                 card.into_any_element()
             }
@@ -753,7 +939,15 @@ impl PluginPanelView {
                     .child(header);
                 if *open {
                     for child in children {
-                        box_el = box_el.child(self.render_ui_node(child, false, theme, window, cx));
+                        box_el = box_el.child(self.render_ui_node(
+                            child,
+                            false,
+                            false,
+                            auto_id_seq,
+                            theme,
+                            window,
+                            cx,
+                        ));
                     }
                 }
                 box_el.into_any_element()
@@ -763,13 +957,32 @@ impl PluginPanelView {
                 label,
                 primary,
                 disabled,
+                tone,
+                tooltip,
             } => {
                 let bid = id.clone();
                 let btn = Button::new(self.namespaced_id(id))
                     .xsmall()
                     .min_w(px(22.0))
                     .label(label.clone());
-                let btn = if *primary { btn.primary() } else { btn.ghost() };
+                let btn = match tone {
+                    Tone::Danger => btn.danger(),
+                    Tone::Accent => btn.primary(),
+                    Tone::Success => btn.ghost().text_color(theme.success),
+                    Tone::Warning => btn.ghost().text_color(theme.warning),
+                    Tone::Neutral => {
+                        if *primary {
+                            btn.primary()
+                        } else {
+                            btn.ghost()
+                        }
+                    }
+                };
+                let btn = if let Some(tip) = tooltip {
+                    btn.tooltip(tip.clone())
+                } else {
+                    btn.tooltip(label.clone())
+                };
                 btn.disabled(*disabled)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.dispatch_plugin_event(
@@ -781,50 +994,135 @@ impl PluginPanelView {
             }
             UiNode::TextInput {
                 id,
+                value,
                 placeholder,
                 submit_label,
-                ..
+                style,
+                clear_on_submit,
             } => {
                 let input_state = self.ensure_input(id, placeholder, window, cx);
+                let is_composer = style.as_deref() == Some("composer")
+                    || (style.is_none() && submit_label.is_some());
+                let should_clear = clear_on_submit.unwrap_or(is_composer);
+                self.input_clear_on_submit
+                    .borrow_mut()
+                    .insert(id.clone(), should_clear);
+                let (current_value, is_focused) = {
+                    let st = input_state.read(cx);
+                    (
+                        st.value().to_string(),
+                        st.focus_handle(cx).is_focused(window),
+                    )
+                };
+                if should_sync_plugin_input(
+                    value,
+                    self.last_synced_input_values.get(id).map(String::as_str),
+                    &current_value,
+                    is_focused,
+                ) {
+                    let synced = value.clone();
+                    input_state.update(cx, |s, cx| s.set_value(synced.clone(), window, cx));
+                    self.last_synced_input_values.insert(id.clone(), synced);
+                } else if current_value == *value {
+                    self.last_synced_input_values
+                        .insert(id.clone(), value.clone());
+                }
+
                 let input_id = id.clone();
-                let mut row = div()
-                    .flex_none()
-                    .w_full()
-                    .min_w_0()
-                    .p(px(8.0))
-                    .border_t_1()
-                    .border_color(theme.border)
-                    .bg(theme.bg_tab)
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(GAP_S))
-                    .child(div().flex_1().min_w_0().child(Input::new(&input_state).small()));
+                let mut row = if is_composer {
+                    div()
+                        .flex_none()
+                        .w_full()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .p(px(8.0))
+                        .border_t_1()
+                        .border_color(theme.border)
+                        .bg(theme.bg_tab)
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(GAP_S))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .child(Input::new(&input_state).small()),
+                        )
+                } else if in_row {
+                    div()
+                        .flex_1()
+                        .min_w(px(120.0))
+                        .max_w_full()
+                        .overflow_hidden()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(GAP_S))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .child(Input::new(&input_state).xsmall()),
+                        )
+                } else {
+                    div()
+                        .flex_none()
+                        .w_full()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(GAP_S))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .child(Input::new(&input_state).xsmall()),
+                        )
+                };
                 if let Some(lbl) = submit_label
                     && !lbl.is_empty()
                 {
                     let st_for_submit = input_state.clone();
-                    row = row.child(
-                        Button::new(self.namespaced_id(&format!("{id}-submit")))
-                            .small()
-                            .primary()
-                            .label(lbl.clone())
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                let val = st_for_submit.read(cx).value().to_string();
-                                st_for_submit.update(cx, |s, cx| s.set_value("", window, cx));
-                                this.dispatch_plugin_event(
-                                    UiEvent::InputSubmit {
-                                        id: input_id.clone(),
-                                        value: val,
-                                    },
-                                    cx,
-                                );
-                            })),
-                    );
+                    let btn = Button::new(self.namespaced_id(&format!("{id}-submit")))
+                        .primary()
+                        .label(lbl.clone())
+                        .tooltip(format!("Submit `{}`", lbl));
+                    let btn = if is_composer { btn.small() } else { btn.xsmall() };
+                    row = row.child(btn.on_click(cx.listener(move |this, _, window, cx| {
+                        let val = st_for_submit.read(cx).value().to_string();
+                        if should_clear {
+                            st_for_submit.update(cx, |s, cx| s.set_value("", window, cx));
+                            this.last_synced_input_values
+                                .insert(input_id.clone(), String::new());
+                        }
+                        this.dispatch_plugin_event(
+                            UiEvent::InputSubmit {
+                                id: input_id.clone(),
+                                value: val,
+                            },
+                            cx,
+                        );
+                    })));
                 }
                 row.into_any_element()
             }
-            UiNode::Badge { text } => badge_pill(text.clone(), theme).into_any_element(),
+            UiNode::Badge { text, tone } => {
+                let mut pill = badge_pill(text.clone(), theme);
+                pill = match tone {
+                    Tone::Neutral => pill,
+                    Tone::Accent => pill.border_color(theme.accent).text_color(theme.accent),
+                    Tone::Success => pill.border_color(theme.success).text_color(theme.success),
+                    Tone::Warning => pill.border_color(theme.warning).text_color(theme.warning),
+                    Tone::Danger => pill.border_color(theme.danger).text_color(theme.danger),
+                };
+                pill.into_any_element()
+            }
             UiNode::Kbd { keys } => kbd_shortcut(keys.clone(), theme).into_any_element(),
             UiNode::SelectableRow {
                 id,
@@ -855,6 +1153,28 @@ impl PluginPanelView {
                 )
                 .into_any_element()
             }
+            UiNode::Segmented { id, items, active } => {
+                let mut track = segmented_track(theme);
+                for item in items {
+                    let iid = item.id.clone();
+                    track = track.child(
+                        segmented_item(
+                            self.namespaced_id(&format!("{id}:{}", item.id)),
+                            item.label.clone(),
+                            None,
+                            item.id == *active,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.dispatch_plugin_event(
+                                UiEvent::Click { id: iid.clone() },
+                                cx,
+                            );
+                        })),
+                    );
+                }
+                track.into_any_element()
+            }
+            UiNode::Spacer => div().flex_1().min_w_0().into_any_element(),
             UiNode::Divider { vertical } => {
                 if *vertical {
                     v_divider(theme).into_any_element()
@@ -865,9 +1185,18 @@ impl PluginPanelView {
             UiNode::EmptyState {
                 title,
                 subtitle,
+                icon,
                 action_id,
                 action_label,
             } => {
+                let icon_name = match icon.as_deref() {
+                    Some("git") => IconName::GitBranch,
+                    Some("search") => IconName::Search,
+                    Some("plan") | Some("list") => IconName::ListChecks,
+                    Some("terminal") => IconName::Terminal,
+                    Some("folder") => IconName::Folder,
+                    _ => IconName::Bot,
+                };
                 let btn = match (action_id, action_label) {
                     (Some(aid), Some(lbl)) => {
                         let aid_clone = aid.clone();
@@ -876,6 +1205,7 @@ impl PluginPanelView {
                                 .xsmall()
                                 .primary()
                                 .label(lbl.clone())
+                                .tooltip(lbl.clone())
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.dispatch_plugin_event(
                                         UiEvent::Click {
@@ -895,7 +1225,7 @@ impl PluginPanelView {
                     .min_h_0()
                     .overflow_hidden()
                     .child(empty_state(
-                        IconName::Bot,
+                        icon_name,
                         title.clone(),
                         subtitle.clone(),
                         btn,
@@ -959,7 +1289,8 @@ impl Render for PluginPanelView {
             )
             .into_any_element()
         } else if let Some(tree) = self.cached_tree.clone() {
-            self.render_ui_node(&tree, true, &theme, window, cx)
+            let mut auto_id_seq = 0usize;
+            self.render_ui_node(&tree, true, false, &mut auto_id_seq, &theme, window, cx)
         } else {
             empty_state(
                 IconName::Bot,
@@ -999,17 +1330,46 @@ mod tests {
             name: "ACP Midnight".into(),
             base: "orbit".into(),
             bg_base: Some("#0b1020".into()),
-            bg_panel: None,
+            bg_panel: Some("#141b2d".into()),
             bg_tab: None,
+            bg_tab_active: Some("#1d2740".into()),
+            bg_header: Some("#101728".into()),
+            bg_editor: Some("#0d1324".into()),
             accent: Some("#38bdf8".into()),
+            accent_hover: Some("#7dd3fc".into()),
+            border_active_stack: Some("#38bdf8".into()),
             text_primary: None,
             text_secondary: None,
             border: None,
         };
         let theme = theme_from_contribution(&contrib);
         let expected_accent: Hsla = rgba(0x38bdf8ff).into();
+        let expected_accent_hover: Hsla = rgba(0x7dd3fcff).into();
         let expected_base: Hsla = rgba(0x0b1020ff).into();
+        let expected_editor: Hsla = rgba(0x0d1324ff).into();
+        let expected_header: Hsla = rgba(0x101728ff).into();
+        let expected_tab_active: Hsla = rgba(0x1d2740ff).into();
         assert_eq!(theme.accent, expected_accent);
+        assert_eq!(theme.accent_hover, expected_accent_hover);
+        assert_eq!(theme.border_active_stack, expected_accent);
         assert_eq!(theme.bg_base, expected_base);
+        assert_eq!(theme.bg_editor, expected_editor);
+        assert_eq!(theme.bg_header, expected_header);
+        assert_eq!(theme.bg_tab_active, expected_tab_active);
+    }
+
+    #[test]
+    fn should_sync_plugin_input_skips_echoes_and_focused_edits() {
+        assert!(!should_sync_plugin_input("", None, "", false));
+        assert!(!should_sync_plugin_input("abc", Some("abc"), "def", false));
+        assert!(!should_sync_plugin_input("abc", None, "abc", false));
+        assert!(!should_sync_plugin_input("ab", None, "abc", true));
+        assert!(should_sync_plugin_input("preset", None, "", false));
+        assert!(should_sync_plugin_input(
+            "updated",
+            Some("old"),
+            "old",
+            false
+        ));
     }
 }

@@ -59,7 +59,7 @@ impl StudioState {
             label: Some(label),
         });
         self.record_selection(el, suggested, cx);
-        cx.notify();
+        self.notify_devtools(cx);
 
         let Some(session) = self.session.clone() else {
             return;
@@ -90,7 +90,7 @@ impl StudioState {
             parent_bounds: None,
             label: Some(label.clone()),
         });
-        cx.notify();
+        self.notify_devtools(cx);
         let Some(session) = self.session.clone() else {
             return;
         };
@@ -131,7 +131,7 @@ impl StudioState {
             parent_bounds,
             label: Some(label.clone()),
         });
-        cx.notify();
+        self.notify_devtools(cx);
         let Some(session) = self.session.clone() else {
             return;
         };
@@ -165,7 +165,7 @@ impl StudioState {
             return;
         }
         self.hovered_preview_overlay = None;
-        cx.notify();
+        self.notify_devtools(cx);
         let Some(session) = self.session.clone() else {
             return;
         };
@@ -185,7 +185,7 @@ impl StudioState {
     pub fn toggle_paint_flashing(&mut self, cx: &mut Context<Self>) {
         let next = !self.paint_flashing;
         self.paint_flashing = next;
-        cx.notify();
+        self.notify_devtools(cx);
         let Some(session) = self.session.clone() else {
             return;
         };
@@ -205,7 +205,7 @@ impl StudioState {
     pub fn toggle_event_monitor(&mut self, cx: &mut Context<Self>) {
         let next = !self.event_monitor;
         self.event_monitor = next;
-        cx.notify();
+        self.notify_devtools(cx);
         let Some(session) = self.session.clone() else {
             return;
         };
@@ -252,7 +252,7 @@ impl StudioState {
                 this.registered_states = res.1;
                 this.selected_state_name = res.2;
                 this.selected_state_json = res.3;
-                cx.notify();
+                this.notify_devtools(cx);
             });
         })
         .detach();
@@ -260,7 +260,7 @@ impl StudioState {
 
     pub fn select_state_name(&mut self, name: String, cx: &mut Context<Self>) {
         self.selected_state_name = Some(name.clone());
-        cx.notify();
+        self.notify_devtools(cx);
         let Some(session) = self.session.clone() else {
             return;
         };
@@ -278,7 +278,7 @@ impl StudioState {
                 .await;
             let _ = weak.update(cx, |this, cx| {
                 this.selected_state_json = json;
-                cx.notify();
+                this.notify_devtools(cx);
             });
         })
         .detach();
@@ -304,7 +304,7 @@ impl StudioState {
                 if let Ok(frame) = outcome {
                     this.apply_captured_frame(frame, cx);
                 }
-                cx.notify();
+                this.notify_devtools(cx);
             });
         })
         .detach();
@@ -341,7 +341,7 @@ impl StudioState {
         self.logs.clear();
         self.last_polled_log_count = 0;
         self.last_polled_log_tail_ms = None;
-        cx.notify();
+        self.notify_devtools(cx);
     }
 
     pub fn reset_repl(&mut self, cx: &mut Context<Self>) {
@@ -352,7 +352,7 @@ impl StudioState {
         } else {
             self.push_studio_console_line("REPL context reset.".to_string());
         }
-        cx.notify();
+        self.notify_devtools(cx);
     }
 
     pub fn eval_repl(&mut self, raw_code: String, cx: &mut Context<Self>) {
@@ -368,7 +368,7 @@ impl StudioState {
                 "✗ No connected sandbox. Launch a target app first to evaluate DevTools JS."
                     .to_string(),
             );
-            cx.notify();
+            self.notify_devtools(cx);
             return;
         };
 
@@ -379,7 +379,7 @@ impl StudioState {
             None
         };
         self.repl_busy = true;
-        cx.notify();
+        self.notify_devtools(cx);
 
         cx.spawn(async move |weak, cx| {
             let outcome = cx
@@ -424,7 +424,7 @@ impl StudioState {
                         this.push_studio_console_line(format!("✗ {err}"));
                     }
                 }
-                cx.notify();
+                this.notify_devtools(cx);
             });
         })
         .detach();

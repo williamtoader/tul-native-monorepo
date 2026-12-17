@@ -14,15 +14,16 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     div, px, rgba, AppContext, ClipboardItem, Context, CursorStyle, Entity, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, TestSupportExt as _, Window,
+    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, TestSupportExt as _, Window,
 };
 use tul_gpui::ComponentContext;
+use tul_ui::ContextMenuItem;
 
 use crate::audit::{build_render_tree, InsetsDto, RenderNodeKind, RenderTreeNode};
 use crate::protocol::{AgentMode, ElementInfo, RectDto};
 use crate::script::{AssertionKind, TestStep};
-use crate::studio::panels::{empty_state, section_heading};
+use crate::studio::panels::{empty_state, panel_toolbar, section_heading};
 use crate::studio::state::StudioState;
 
 pub struct InspectorPanel {
@@ -46,7 +47,12 @@ impl InspectorPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&studio, |_, _, cx| cx.notify()).detach();
+        let (devtools_domain, chrome_domain) = {
+            let st = studio.read(cx);
+            (st.devtools_domain.clone(), st.chrome_domain.clone())
+        };
+        cx.observe(&devtools_domain, |_, _, cx| cx.notify()).detach();
+        cx.observe(&chrome_domain, |_, _, cx| cx.notify()).detach();
 
         let filter_input = cx.new(|cx| InputState::new(window, cx).placeholder("Filter #id, role, label, text..."));
         let fill_value_input =
@@ -115,6 +121,110 @@ impl InspectorPanel {
             tree_default_expanded: true,
             copied_until_rev: false,
         }
+    }
+
+    fn open_element_context_menu(
+        studio: &Entity<StudioState>,
+        el: ElementInfo,
+        pos: gpui_kit::Point<gpui_kit::Pixels>,
+        cx: &mut gpui_kit::App,
+    ) {
+        let loc = if !el.id.is_empty() {
+            crate::locator::LocatorQuery::by_id(&el.id)
+        } else if let Some(ref txt) = el.text
+            && !txt.is_empty()
+        {
+            crate::locator::LocatorQuery::by_text(txt, false)
+        } else if let Some(ref lbl) = el.label
+            && !lbl.is_empty()
+        {
+            crate::locator::LocatorQuery::by_label(lbl, false)
+        } else {
+            crate::locator::LocatorQuery::by_role(
+                el.role.as_deref().unwrap_or("element"),
+                None,
+                false,
+            )
+        };
+        let rust_code = loc.to_rust_code();
+        let el_id = el.id.clone();
+        let expected_text = el
+            .text
+            .clone()
+            .or_else(|| el.label.clone())
+            .unwrap_or_default();
+        let st = studio.clone();
+
+        let items = vec![
+            ContextMenuItem::action("insp-copy-loc", "Copy Rust Locator", move |_, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(rust_code.clone()));
+            })
+            .with_icon(IconName::Copy),
+            ContextMenuItem::action("insp-copy-id", "Copy Element ID", move |_, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(el_id.clone()));
+            })
+            .with_disabled(el.id.is_empty()),
+            ContextMenuItem::Separator,
+            {
+                let st_c = st.clone();
+                let l_c = loc.clone();
+                ContextMenuItem::action("insp-add-click", "Add Click Step", move |_, cx| {
+                    st_c.update(cx, |s, cx| {
+                        s.append_step(TestStep::Click { locator: l_c.clone() }, cx);
+                    });
+                })
+            },
+            {
+                let st_v = st.clone();
+                let l_v = loc.clone();
+                ContextMenuItem::action(
+                    "insp-add-visible",
+                    "Add Visible Assertion",
+                    move |_, cx| {
+                        st_v.update(cx, |s, cx| {
+                            s.append_step(
+                                TestStep::Assert {
+                                    locator: l_v.clone(),
+                                    assertion: AssertionKind::ToBeVisible,
+                                },
+                                cx,
+                            );
+                        });
+                    },
+                )
+            },
+            {
+                let st_t = st.clone();
+                let l_t = loc;
+                let txt_c = expected_text.clone();
+                ContextMenuItem::action("insp-add-text", "Add Text Assertion", move |_, cx| {
+                    st_t.update(cx, |s, cx| {
+                        s.append_step(
+                            TestStep::Assert {
+                                locator: l_t.clone(),
+                                assertion: AssertionKind::ToHaveText {
+                                    text: txt_c.clone(),
+                                    exact: false,
+                                },
+                            },
+                            cx,
+                        );
+                    });
+                })
+                .with_disabled(expected_text.is_empty())
+            },
+            ContextMenuItem::Separator,
+            {
+                let st_h = st.clone();
+                ContextMenuItem::action("insp-highlight", "Highlight in Sandbox", move |_, cx| {
+                    st_h.update(cx, |s, cx| {
+                        s.select_and_highlight_element(el.clone(), cx);
+                    });
+                })
+            },
+        ];
+
+        st.update(cx, |s, cx| s.open_context_menu(pos, items, cx));
     }
 
     fn matches_filter(el: &ElementInfo, needle: &str) -> bool {
@@ -303,6 +413,7 @@ impl Render for InspectorPanel {
                     .small()
                     .icon(IconName::Scan)
                     .label("Capture Snapshot")
+                    .tooltip("Capture UI hierarchy snapshot from connected sandbox")
                     .on_click(move |_, _, cx| {
                         st_empty_action
                             .update(cx, |s, cx| s.refresh_snapshot_and_screenshot(cx));
@@ -313,6 +424,7 @@ impl Render for InspectorPanel {
                     .small()
                     .icon(IconName::Play)
                     .label("Launch Target App")
+                    .tooltip("Launch the configured sandbox target app (⌘L)")
                     .on_click(move |_, _, cx| {
                         st_empty_action.update(cx, |s, cx| s.launch(cx));
                     })
@@ -387,7 +499,9 @@ impl Render for InspectorPanel {
                     });
 
                     let st_row_hover = st_hover_tree.clone();
+                    let st_tree_ctx = st_hover_tree.clone();
                     let node_for_hover = node_opt.clone();
+                    let el_for_tree_ctx = node_opt.as_ref().and_then(|n| n.element.clone());
                     let key_for_hover = key.clone();
 
                     ListItem::new(ix)
@@ -405,6 +519,17 @@ impl Render for InspectorPanel {
                                 .items_center()
                                 .justify_between()
                                 .gap(px(6.0))
+                                .on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, _, cx| {
+                                    if let Some(ref el) = el_for_tree_ctx {
+                                        InspectorPanel::open_element_context_menu(
+                                            &st_tree_ctx,
+                                            el.clone(),
+                                            ev.position,
+                                            cx,
+                                        );
+                                        cx.stop_propagation();
+                                    }
+                                })
                                 .on_hover(move |hovered, _, cx| {
                                     if *hovered {
                                         if let Some(ref node) = node_for_hover
@@ -570,8 +695,10 @@ impl Render for InspectorPanel {
                     };
                     let st_click = self.studio.clone();
                     let st_hover_flat = self.studio.clone();
+                    let st_flat_ctx = self.studio.clone();
                     let el_click = el.clone();
                     let el_hover = el.clone();
+                    let el_flat_ctx = el.clone();
                     let hover_key_flat = el.path.join("/");
 
                     list_box = list_box.child(
@@ -585,6 +712,15 @@ impl Render for InspectorPanel {
                             .border_color(border_col)
                             .cursor(CursorStyle::PointingHand)
                             .hover(move |s| s.bg(hover_bg))
+                            .on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, _, cx| {
+                                InspectorPanel::open_element_context_menu(
+                                    &st_flat_ctx,
+                                    el_flat_ctx.clone(),
+                                    ev.position,
+                                    cx,
+                                );
+                                cx.stop_propagation();
+                            })
                             .on_hover(move |hovered, _, cx| {
                                 if *hovered {
                                     let label = if el_hover.id.is_empty() {
@@ -684,20 +820,12 @@ impl Render for InspectorPanel {
             .id("tul-studio-inspector-root")
             .test_support()
             .size_full()
-            .p(px(12.0))
             .flex()
             .flex_col()
-            .gap(px(10.0))
             .bg(theme.bg_panel)
             .text_color(theme.text_primary)
             .child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(6.0))
+                panel_toolbar(&theme)
                     .child(section_heading("DOM / WIDGET SNAPSHOT", &theme))
                     .child(
                         div()
@@ -752,6 +880,8 @@ impl Render for InspectorPanel {
             .child(
                 div()
                     .flex_none()
+                    .px(px(12.0))
+                    .pt(px(8.0))
                     .flex()
                     .flex_row()
                     .items_center()
@@ -761,7 +891,9 @@ impl Render for InspectorPanel {
                         Button::new("inspector-refresh-btn")
                             .outline()
                             .xsmall()
+                            .min_w(px(22.0))
                             .icon(IconName::Scan)
+                            .label("Scan")
                             .tooltip("Capture DOM Snapshot")
                             .on_click(move |_, _, cx| {
                                 st_refresh.update(cx, |s, cx| s.refresh_snapshot_and_screenshot(cx));
@@ -770,7 +902,9 @@ impl Render for InspectorPanel {
                     .child({
                         let b = Button::new("inspector-pick-btn")
                             .xsmall()
+                            .min_w(px(22.0))
                             .icon(IconName::Pipette)
+                            .label("Pick")
                             .tooltip("Pick Locator in Sandbox");
                         let b = if agent_mode == AgentMode::PickLocator {
                             b.info().outline()
@@ -782,7 +916,16 @@ impl Render for InspectorPanel {
                         })
                     }),
             )
-            .child(tree_container);
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .px(px(12.0))
+                    .py(px(8.0))
+                    .flex()
+                    .flex_col()
+                    .child(tree_container),
+            );
 
         if let (Some(el), Some(loc)) = (selected_el, selected_loc) {
             let rust_loc = loc.to_rust_code();
@@ -883,6 +1026,7 @@ impl Render for InspectorPanel {
                                         IconName::Copy
                                     })
                                     .label(if self.copied_until_rev { "Copied" } else { "Copy" })
+                                    .tooltip("Copy generated Rust locator snippet to clipboard")
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         cx.write_to_clipboard(ClipboardItem::new_string(
                                             rust_for_copy.clone(),
@@ -915,6 +1059,7 @@ impl Render for InspectorPanel {
                                     .outline()
                                     .xsmall()
                                     .label("+ Click")
+                                    .tooltip("Append a Click step for the selected element")
                                     .on_click(move |_, _, cx| {
                                         st_click_step.update(cx, |s, cx| {
                                             s.append_step(
@@ -931,6 +1076,7 @@ impl Render for InspectorPanel {
                                     .outline()
                                     .xsmall()
                                     .label("+ Expect Visible")
+                                    .tooltip("Append a ToBeVisible assertion step for this element")
                                     .on_click(move |_, _, cx| {
                                         st_vis_step.update(cx, |s, cx| {
                                             s.append_step(
@@ -949,6 +1095,7 @@ impl Render for InspectorPanel {
                                         .outline()
                                         .xsmall()
                                         .label("+ Expect Text")
+                                        .tooltip("Append a ToHaveText assertion step for this element")
                                         .on_click(move |_, _, cx| {
                                             st_text_step.update(cx, |s, cx| {
                                                 s.append_step(
@@ -971,6 +1118,7 @@ impl Render for InspectorPanel {
                                     .xsmall()
                                     .icon(IconName::Play)
                                     .label("Run Click")
+                                    .tooltip("Immediately execute a click on this element in the sandbox")
                                     .on_click(move |_, _, cx| {
                                         st_run_click.update(cx, |s, cx| {
                                             s.run_single_step(
@@ -995,6 +1143,7 @@ impl Render for InspectorPanel {
                                     .outline()
                                     .xsmall()
                                     .label("+ Fill")
+                                    .tooltip("Append a Fill input step using the text value on the left")
                                     .on_click(move |_, _, cx| {
                                         let value = fill_val_entity.read(cx).value().to_string();
                                         st_fill_step.update(cx, |s, cx| {

@@ -9,11 +9,12 @@ use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    div, px, rgb, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    TestSupportExt as _, Window,
+    div, px, rgb, AppContext, ClipboardItem, Context, Entity, FontWeight, InteractiveElement,
+    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, TestSupportExt as _, Window,
 };
 use tul_gpui::ComponentContext;
+use tul_ui::ContextMenuItem;
 
 use crate::runner::LogSource;
 use crate::studio::panels::{empty_state, panel_toolbar, segmented_item, segmented_track};
@@ -35,7 +36,12 @@ impl ConsolePanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&studio, |_, _, cx| cx.notify()).detach();
+        let (devtools_domain, chrome_domain) = {
+            let st = studio.read(cx);
+            (st.devtools_domain.clone(), st.chrome_domain.clone())
+        };
+        cx.observe(&devtools_domain, |_, _, cx| cx.notify()).detach();
+        cx.observe(&chrome_domain, |_, _, cx| cx.notify()).detach();
 
         let repl_input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -224,6 +230,19 @@ impl Render for ConsolePanel {
             .flex_col()
             .gap(px(3.0));
 
+        let all_logs_text: String = filtered
+            .iter()
+            .map(|e| {
+                let tag = match e.source {
+                    LogSource::Stdout => "[STDOUT]",
+                    LogSource::Stderr => "[STDERR]",
+                    LogSource::Studio => "[STUDIO]",
+                };
+                format!("{tag} {}", e.text)
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+
         if filtered.is_empty() {
             list = list.child(empty_state(
                 IconName::Terminal,
@@ -234,6 +253,7 @@ impl Render for ConsolePanel {
             ));
         } else {
             for (i, entry) in filtered.into_iter().enumerate() {
+                let entry_source = entry.source;
                 let (tag_str, color) = match entry.source {
                     LogSource::Stdout => ("[STDOUT]", theme.text_console),
                     LogSource::Stderr => ("[STDERR]", rgb(0xf87171).into()),
@@ -250,6 +270,9 @@ impl Render for ConsolePanel {
                     }
                 };
                 let full_line = format!("{tag_str} {}", entry.text);
+                let line_copy = full_line.clone();
+                let all_copy = all_logs_text.clone();
+                let st_ctx = self.studio.clone();
                 list = list.child(
                     div()
                         .id(SharedString::from(format!("console-line-{i}")))
@@ -260,6 +283,59 @@ impl Render for ConsolePanel {
                         .flex_row()
                         .items_start()
                         .gap(px(8.0))
+                        .on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, _, cx| {
+                            let line_c = line_copy.clone();
+                            let all_c = all_copy.clone();
+                            let st_filt = st_ctx.clone();
+                            let st_all = st_ctx.clone();
+                            let st_clr = st_ctx.clone();
+                            let filt_label = match entry_source {
+                                LogSource::Stdout => "Filter: Only Stdout",
+                                LogSource::Stderr => "Filter: Only Stderr",
+                                LogSource::Studio => "Filter: Only Studio",
+                            };
+                            let items = vec![
+                                ContextMenuItem::action("con-copy-line", "Copy Line", move |_, cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(line_c.clone()));
+                                })
+                                .with_icon(IconName::Copy),
+                                ContextMenuItem::action(
+                                    "con-copy-all",
+                                    "Copy All Logs",
+                                    move |_, cx| {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(all_c.clone()));
+                                    },
+                                ),
+                                ContextMenuItem::Separator,
+                                ContextMenuItem::action("con-filter-lvl", filt_label, move |_, cx| {
+                                    st_filt.update(cx, |s, cx| {
+                                        s.console_filter = Some(entry_source);
+                                        cx.notify();
+                                    });
+                                }),
+                                ContextMenuItem::action(
+                                    "con-filter-clear",
+                                    "Show All Levels",
+                                    move |_, cx| {
+                                        st_all.update(cx, |s, cx| {
+                                            s.console_filter = None;
+                                            cx.notify();
+                                        });
+                                    },
+                                ),
+                                ContextMenuItem::Separator,
+                                ContextMenuItem::action(
+                                    "con-clear",
+                                    "Clear Console",
+                                    move |_, cx| {
+                                        st_clr.update(cx, |s, cx| s.clear_logs(cx));
+                                    },
+                                )
+                                .with_danger(true),
+                            ];
+                            st_ctx.update(cx, |s, cx| s.open_context_menu(ev.position, items, cx));
+                            cx.stop_propagation();
+                        })
                         .child(
                             div()
                                 .flex_none()
@@ -355,7 +431,9 @@ impl Render for ConsolePanel {
                 Button::new("console-repl-reset-btn")
                     .ghost()
                     .xsmall()
+                    .min_w(px(22.0))
                     .icon(IconName::RotateCcw)
+                    .label("Reset")
                     .tooltip("Reset JS REPL Context")
                     .on_click(move |_, _, cx| {
                         st_reset.update(cx, |s, cx| s.reset_repl(cx));
@@ -421,6 +499,7 @@ impl Render for ConsolePanel {
                                     .xsmall()
                                     .icon(IconName::Trash)
                                     .label("Clear")
+                                    .tooltip("Clear Console — discards captured logs")
                                     .on_click(move |_, _, cx| {
                                         st_clear.update(cx, |s, cx| s.clear_logs(cx));
                                     }),

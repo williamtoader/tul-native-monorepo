@@ -18,6 +18,7 @@ pub struct CodegenPanel {
     studio: Entity<StudioState>,
     editor_state: Entity<EditorState>,
     synced_code: String,
+    synced_rev: u64,
     last_copied_rev: Option<u64>,
     soft_wrap: bool,
 }
@@ -29,11 +30,21 @@ impl CodegenPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&studio, |_, _, cx| cx.notify()).detach();
-        let initial_code = {
+        let (devtools_domain, editor_domain, chrome_domain) = {
+            let st = studio.read(cx);
+            (
+                st.devtools_domain.clone(),
+                st.editor_domain.clone(),
+                st.chrome_domain.clone(),
+            )
+        };
+        cx.observe(&devtools_domain, |_, _, cx| cx.notify()).detach();
+        cx.observe(&editor_domain, |_, _, cx| cx.notify()).detach();
+        cx.observe(&chrome_domain, |_, _, cx| cx.notify()).detach();
+        let (initial_code, initial_rev) = {
             let s = studio.read(cx);
             let bin_expr = s.selected_preset.binary_hint_expr(&s.custom_program);
-            generate_rust_test(&s.script, &bin_expr)
+            (generate_rust_test(&s.script, &bin_expr), s.script_revision)
         };
         let editor_state = cx.new(|cx| {
             EditorState::new(window, cx)
@@ -54,6 +65,7 @@ impl CodegenPanel {
             studio,
             editor_state,
             synced_code: initial_code,
+            synced_rev: initial_rev,
             last_copied_rev: None,
             soft_wrap: false,
         }
@@ -63,16 +75,21 @@ impl CodegenPanel {
 impl Render for CodegenPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.ctx.theme(cx);
-        let (code, rev) = {
-            let s = self.studio.read(cx);
-            let bin_expr = s.selected_preset.binary_hint_expr(&s.custom_program);
-            (generate_rust_test(&s.script, &bin_expr), s.script_revision)
-        };
-        if code != self.synced_code {
-            self.synced_code = code.clone();
-            self.editor_state
-                .update(cx, |ed, cx| ed.set_value(code.clone(), window, cx));
+        let rev = self.studio.read(cx).script_revision;
+        if rev != self.synced_rev {
+            let code = {
+                let s = self.studio.read(cx);
+                let bin_expr = s.selected_preset.binary_hint_expr(&s.custom_program);
+                generate_rust_test(&s.script, &bin_expr)
+            };
+            self.synced_rev = rev;
+            if code != self.synced_code {
+                self.synced_code = code.clone();
+                self.editor_state
+                    .update(cx, |ed, cx| ed.set_value(code, window, cx));
+            }
         }
+        let code = self.synced_code.clone();
 
         let is_copied = self.last_copied_rev == Some(rev);
         let code_for_copy = code;
@@ -153,6 +170,7 @@ impl Render for CodegenPanel {
                                     } else {
                                         "Copy Rust Test"
                                     })
+                                    .tooltip("Copy generated Rust test code to clipboard")
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         cx.write_to_clipboard(ClipboardItem::new_string(
                                             code_for_copy.clone(),

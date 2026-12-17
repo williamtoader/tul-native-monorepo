@@ -4,18 +4,18 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::label::Label;
-use gpui_kit::component::separator::Separator;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{Disableable as _, Sizable as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    div, px, rgb, rgba, AppContext, Context, Entity, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    TestSupportExt as _, Window,
+    div, px, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, TestSupportExt as _,
+    Window,
 };
 use tul_gpui::ComponentContext;
 
 use crate::protocol::AgentMode;
-use crate::studio::panels::{section_heading, segmented_item, segmented_track};
+use crate::studio::panels::{panel_toolbar, section_heading, segmented_item, segmented_track};
 use crate::studio::state::{StudioState, VIEWPORT_PRESETS};
 
 pub struct LauncherPanel {
@@ -38,7 +38,12 @@ impl LauncherPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&studio, |_, _, cx| cx.notify()).detach();
+        let (devtools_domain, chrome_domain) = {
+            let st = studio.read(cx);
+            (st.devtools_domain.clone(), st.chrome_domain.clone())
+        };
+        cx.observe(&devtools_domain, |_, _, cx| cx.notify()).detach();
+        cx.observe(&chrome_domain, |_, _, cx| cx.notify()).detach();
 
         let (prog, prog_rev, args, cwd, vw, vh) = {
             let s = studio.read(cx);
@@ -210,11 +215,11 @@ impl Render for LauncherPanel {
         };
 
         let status_dot_color = if is_running_script {
-            rgb(0xf59e0b).into()
+            theme.accent_hover
         } else if is_busy {
             theme.accent
         } else if is_connected || is_debugging {
-            rgb(0x22c55e).into()
+            theme.success
         } else {
             theme.text_secondary
         };
@@ -222,8 +227,11 @@ impl Render for LauncherPanel {
         let mut root = div()
             .id("tul-studio-launcher-scroll")
             .test_support()
-            .size_full()
-            .p(px(12.0))
+            .flex_1()
+            .w_full()
+            .min_w_0()
+            .min_h_0()
+            .p(px(10.0))
             .overflow_y_scroll()
             .flex()
             .flex_col()
@@ -234,17 +242,15 @@ impl Render for LauncherPanel {
         let mut status_card = div()
             .id("studio-launcher-status")
             .test_support()
-            .px(px(9.0))
-            .py(px(7.0))
+            .flex_none()
+            .w_full()
+            .px(px(10.0))
+            .py(px(8.0))
             .rounded(px(6.0))
-            .bg(if is_connected {
-                rgba(0x22c55e10).into()
-            } else {
-                theme.bg_tab
-            })
+            .bg(theme.bg_base)
             .border_1()
             .border_color(if is_connected {
-                rgba(0x22c55e38).into()
+                theme.accent
             } else {
                 theme.border
             })
@@ -283,69 +289,64 @@ impl Render for LauncherPanel {
                     .text_size(px(10.5))
                     .font_family(theme.mono_font_family.clone())
                     .text_color(theme.text_secondary)
-                    .child(format!("PID {pid} • {addr}")),
+                    .child(format!("PID {pid} · {addr}")),
             );
         }
 
-        root = root.child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(7.0))
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .text_size(px(16.0))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(theme.accent)
-                                .child("TulStudio"),
-                        )
-                        .child(status_tag),
-                )
-                .child(status_card),
-        );
+        root = root.child(status_card);
 
         if let Some(err) = last_error {
             root = root.child(
                 div()
                     .id("studio-launcher-error")
                     .test_support()
-                    .p(px(8.0))
+                    .flex_none()
+                    .w_full()
+                    .p(px(9.0))
                     .rounded(px(6.0))
-                    .bg(rgba(0xef444418))
+                    .bg(theme.bg_base)
                     .border_1()
-                    .border_color(rgba(0xef444455))
+                    .border_color(theme.danger)
                     .text_size(px(11.0))
-                    .text_color(rgb(0xfca5a5))
+                    .text_color(theme.danger)
                     .child(div().test_text(err.clone()).child(err)),
             );
         }
 
-        root = root.child(Separator::horizontal());
-
-        // Target application picker
+        // Target application + session controls card
         let st_browse = self.studio.clone();
         let st_self = self.studio.clone();
+        let st_dbg_chk = self.studio.clone();
+        let st_stop_entry_chk = self.studio.clone();
+        let st_launch = self.studio.clone();
+        let st_restart = self.studio.clone();
+        let st_stop = self.studio.clone();
+        let can_stop = is_connected || is_debugging;
         let show_adv = self.show_advanced_target;
+
         let mut target_section = div()
+            .flex_none()
+            .w_full()
+            .p(px(10.0))
+            .rounded(px(6.0))
+            .bg(theme.bg_base)
+            .border_1()
+            .border_color(theme.border)
             .flex()
             .flex_col()
-            .gap(px(6.0))
+            .gap(px(8.0))
             .child(
                 div()
                     .flex()
                     .flex_row()
+                    .flex_wrap()
                     .items_center()
                     .justify_between()
+                    .gap(px(6.0))
                     .child(section_heading("TARGET APPLICATION", &theme))
                     .child(
                         Button::new("studio-btn-use-self")
-                            .outline()
+                            .ghost()
                             .xsmall()
                             .label("Use TulStudio")
                             .tooltip("Target TulStudio itself for dogfooding")
@@ -374,19 +375,22 @@ impl Render for LauncherPanel {
                     ),
             )
             .child(
-                Button::new("studio-btn-toggle-advanced")
-                    .ghost()
-                    .xsmall()
-                    .icon(if show_adv {
-                        IconName::ChevronDown
-                    } else {
-                        IconName::ChevronRight
-                    })
-                    .label("Arguments & Working Dir")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.show_advanced_target = !this.show_advanced_target;
-                        cx.notify();
-                    })),
+                div().flex().flex_row().child(
+                    Button::new("studio-btn-toggle-advanced")
+                        .ghost()
+                        .xsmall()
+                        .icon(if show_adv {
+                            IconName::ChevronDown
+                        } else {
+                            IconName::ChevronRight
+                        })
+                        .label("Arguments & Working Dir")
+                        .tooltip("Show or hide custom executable CLI arguments and working directory")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.show_advanced_target = !this.show_advanced_target;
+                            cx.notify();
+                        })),
+                ),
             );
 
         if show_adv {
@@ -397,19 +401,9 @@ impl Render for LauncherPanel {
                 .child(Input::new(&self.cwd_input).xsmall());
         }
 
-        root = root.child(target_section);
-
-        // Launch / Debug / Restart / Stop
-        let st_dbg_chk = self.studio.clone();
-        let st_stop_entry_chk = self.studio.clone();
-        let st_launch = self.studio.clone();
-        let st_restart = self.studio.clone();
-        let st_stop = self.studio.clone();
-        let can_stop = is_connected || is_debugging;
-
-        root = root
+        target_section = target_section
             .child(
-                div().px(px(2.0)).child(
+                div().pt(px(2.0)).child(
                     Checkbox::new("studio-chk-launch-debugger")
                         .label("Launch with Debugger (lldb-dap)")
                         .checked(launch_with_debugger)
@@ -422,24 +416,27 @@ impl Render for LauncherPanel {
                         }),
                 ),
             )
-            .child(
-                div().px(px(2.0)).child(
-                    Checkbox::new("studio-chk-stop-on-entry")
-                        .label("Pause on start (Stop on Entry)")
-                        .checked(debug_stop_on_entry)
-                        .on_click(move |checked: &bool, _, cx| {
-                            st_stop_entry_chk.update(cx, |s, cx| {
-                                s.debug_stop_on_entry = *checked;
-                                s.save_project_workspace_state(Some(cx));
-                                cx.notify();
-                            });
-                        }),
-                ),
-            )
+            .when(launch_with_debugger, |d| {
+                d.child(
+                    div().pl(px(18.0)).child(
+                        Checkbox::new("studio-chk-stop-on-entry")
+                            .label("Pause on start (Stop on Entry)")
+                            .checked(debug_stop_on_entry)
+                            .on_click(move |checked: &bool, _, cx| {
+                                st_stop_entry_chk.update(cx, |s, cx| {
+                                    s.debug_stop_on_entry = *checked;
+                                    s.save_project_workspace_state(Some(cx));
+                                    cx.notify();
+                                });
+                            }),
+                    ),
+                )
+            })
             .child(
                 div()
                     .flex()
                     .flex_row()
+                    .flex_wrap()
                     .gap(px(5.0))
                     .child(
                         Button::new("studio-btn-launch")
@@ -461,6 +458,11 @@ impl Render for LauncherPanel {
                                 "Relaunch"
                             } else {
                                 "Launch"
+                            })
+                            .tooltip(if launch_with_debugger {
+                                "Launch or relaunch target attached to lldb-dap (⌘⇧D)"
+                            } else {
+                                "Launch or relaunch target application in sandbox (⌘L)"
                             })
                             .on_click(move |_, _, cx| {
                                 st_launch.update(cx, |s, cx| s.launch(cx));
@@ -493,7 +495,7 @@ impl Render for LauncherPanel {
                     ),
             );
 
-        root = root.child(Separator::horizontal());
+        root = root.child(target_section);
 
         // Agent Mode (segmented track)
         let modes = [
@@ -519,14 +521,19 @@ impl Render for LauncherPanel {
 
         root = root.child(
             div()
+                .flex_none()
+                .w_full()
+                .p(px(10.0))
+                .rounded(px(6.0))
+                .bg(theme.bg_base)
+                .border_1()
+                .border_color(theme.border)
                 .flex()
                 .flex_col()
                 .gap(px(6.0))
                 .child(section_heading("AGENT MODE", &theme))
                 .child(mode_track),
         );
-
-        root = root.child(Separator::horizontal());
 
         // Viewport Presets + Custom Dimensions
         let mut vp_chips = div().flex().flex_row().flex_wrap().gap(px(4.0));
@@ -535,7 +542,8 @@ impl Render for LauncherPanel {
             let active = (vw - pw).abs() < 2.0 && (vh - ph).abs() < 2.0;
             let btn = Button::new(SharedString::from(format!("studio-vp-{idx}")))
                 .xsmall()
-                .label(label);
+                .label(label)
+                .tooltip(format!("Resize sandbox window to {label}"));
             let btn = if active { btn.secondary() } else { btn.ghost() };
             vp_chips = vp_chips.child(btn.on_click(move |_, _, cx| {
                 st_vp.update(cx, |s, cx| s.resize_viewport(pw, ph, cx));
@@ -544,6 +552,13 @@ impl Render for LauncherPanel {
 
         root = root.child(
             div()
+                .flex_none()
+                .w_full()
+                .p(px(10.0))
+                .rounded(px(6.0))
+                .bg(theme.bg_base)
+                .border_1()
+                .border_color(theme.border)
                 .flex()
                 .flex_col()
                 .gap(px(6.0))
@@ -555,14 +570,15 @@ impl Render for LauncherPanel {
                         .flex_row()
                         .items_center()
                         .gap(px(5.0))
-                        .child(div().flex_1().child(Input::new(&self.width_input).xsmall()))
+                        .child(div().flex_1().min_w(px(52.0)).child(Input::new(&self.width_input).xsmall()))
                         .child(Label::new("×").text_xs())
-                        .child(div().flex_1().child(Input::new(&self.height_input).xsmall()))
+                        .child(div().flex_1().min_w(px(52.0)).child(Input::new(&self.height_input).xsmall()))
                         .child(
                             Button::new("studio-btn-resize")
                                 .outline()
                                 .xsmall()
                                 .label("Apply")
+                                .tooltip("Apply custom viewport width and height to running sandbox")
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.apply_custom_resize(cx);
                                 })),
@@ -570,14 +586,19 @@ impl Render for LauncherPanel {
                 ),
         );
 
-        root = root.child(Separator::horizontal());
-
         // Quick Actions
         let st_snap = self.studio.clone();
         let st_shot = self.studio.clone();
         let st_run = self.studio.clone();
         root = root.child(
             div()
+                .flex_none()
+                .w_full()
+                .p(px(10.0))
+                .rounded(px(6.0))
+                .bg(theme.bg_base)
+                .border_1()
+                .border_color(theme.border)
                 .flex()
                 .flex_col()
                 .gap(px(6.0))
@@ -586,6 +607,7 @@ impl Render for LauncherPanel {
                     div()
                         .flex()
                         .flex_row()
+                        .flex_wrap()
                         .gap(px(6.0))
                         .child(
                             Button::new("studio-btn-refresh")
@@ -628,8 +650,6 @@ impl Render for LauncherPanel {
                 ),
         );
 
-        root = root.child(Separator::horizontal());
-
         // Sandbox Views (open Live Preview, Test Script, Codegen in center stack)
         let st_open_preview = self.studio.clone();
         let st_open_script = self.studio.clone();
@@ -639,6 +659,13 @@ impl Render for LauncherPanel {
         let st_open_console = self.studio.clone();
         root = root.child(
             div()
+                .flex_none()
+                .w_full()
+                .p(px(10.0))
+                .rounded(px(6.0))
+                .bg(theme.bg_base)
+                .border_1()
+                .border_color(theme.border)
                 .flex()
                 .flex_col()
                 .gap(px(6.0))
@@ -655,6 +682,7 @@ impl Render for LauncherPanel {
                                 .xsmall()
                                 .icon(IconName::Eye)
                                 .label("Live Preview")
+                                .tooltip("Open Live Preview panel (⌘2)")
                                 .on_click(move |_, _, cx| {
                                     st_open_preview.update(cx, |s, cx| {
                                         s.open_center_panel("preview", "Live Preview", cx);
@@ -667,6 +695,7 @@ impl Render for LauncherPanel {
                                 .xsmall()
                                 .icon(IconName::Code)
                                 .label("Test Script")
+                                .tooltip("Open E2E Test Script Editor panel (⌘3)")
                                 .on_click(move |_, _, cx| {
                                     st_open_script.update(cx, |s, cx| {
                                         s.open_center_panel("script_editor", "Test Script", cx);
@@ -679,6 +708,7 @@ impl Render for LauncherPanel {
                                 .xsmall()
                                 .icon(IconName::Sparkles)
                                 .label("Codegen")
+                                .tooltip("Open Rust E2E Codegen panel")
                                 .on_click(move |_, _, cx| {
                                     st_open_codegen.update(cx, |s, cx| {
                                         s.open_center_panel("codegen", "Codegen", cx);
@@ -691,6 +721,7 @@ impl Render for LauncherPanel {
                                 .xsmall()
                                 .icon(IconName::ListChecks)
                                 .label("Test Trace")
+                                .tooltip("Open Test Execution Trace panel")
                                 .on_click(move |_, _, cx| {
                                     st_open_trace.update(cx, |s, cx| {
                                         s.open_bottom_panel("trace", "Test Trace", cx);
@@ -703,6 +734,7 @@ impl Render for LauncherPanel {
                                 .xsmall()
                                 .icon(IconName::Gauge)
                                 .label("Performance")
+                                .tooltip("Open Performance Profiler panel")
                                 .on_click(move |_, _, cx| {
                                     st_open_perf.update(cx, |s, cx| {
                                         s.open_bottom_panel("perf", "Performance", cx);
@@ -715,6 +747,7 @@ impl Render for LauncherPanel {
                                 .xsmall()
                                 .icon(IconName::Terminal)
                                 .label("Console")
+                                .tooltip("Open Console & JS REPL panel (⌘5)")
                                 .on_click(move |_, _, cx| {
                                     st_open_console.update(cx, |s, cx| {
                                         s.open_bottom_panel("console", "Console", cx);
@@ -724,6 +757,17 @@ impl Render for LauncherPanel {
                 ),
         );
 
-        root
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(theme.bg_panel)
+            .text_color(theme.text_primary)
+            .child(
+                panel_toolbar(&theme)
+                    .child(section_heading("SANDBOX LAUNCHER", &theme))
+                    .child(status_tag),
+            )
+            .child(root)
     }
 }

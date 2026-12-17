@@ -151,7 +151,7 @@ fn main() {
                 size(px(1400.0), px(900.0)),
                 cx,
             ));
-            gpui_kit::open_window(
+            let win_task = gpui_kit::open_window(
                 WindowOptions {
                     window_bounds: Some(bounds),
                     titlebar: Some(TitlebarOptions {
@@ -163,9 +163,12 @@ fn main() {
                     ..Default::default()
                 },
                 cx,
-                |_window, cx| cx.new(|cx| WorkspaceView::new(workspace.clone(), cx)),
-            )
-            .expect("Failed to open main TulRUST window");
+                move |_window, cx| cx.new(|cx| WorkspaceView::new(workspace.clone(), cx)),
+            );
+            cx.spawn(async move |_| {
+                win_task.await.expect("Failed to open main TulRUST window");
+            })
+            .detach();
 
             cx.activate(true);
         });

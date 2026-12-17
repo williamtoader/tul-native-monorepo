@@ -9,8 +9,35 @@ use std::fmt;
 
 pub use tul_plugin_abi::{
     self as abi, host_error, ActiveContext, EditorDecoration, EditorLayerUpdate, McpEnvVar,
-    McpServerSpec, OpenFileRequest, ToolSpawnRequest, UiEvent, UiNode,
+    McpServerSpec, OpenFileRequest, SegmentedOption, Tone, ToolSpawnRequest, UiEvent, UiNode,
 };
+
+pub fn txt(text: impl Into<String>, muted: bool, bold: bool, mono: bool) -> UiNode {
+    UiNode::Text {
+        text: text.into(),
+        muted,
+        bold,
+        mono,
+    }
+}
+
+pub fn segmented(
+    id: impl Into<String>,
+    items: &[(&str, &str)],
+    active: impl Into<String>,
+) -> UiNode {
+    UiNode::segmented(
+        id,
+        items
+            .iter()
+            .map(|(opt_id, label)| SegmentedOption {
+                id: (*opt_id).to_string(),
+                label: (*label).to_string(),
+            })
+            .collect(),
+        active,
+    )
+}
 
 /// Errors returned by [`host`] wrappers.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,6 +98,11 @@ pub trait Plugin: Default + 'static {
 
     /// Handle a UI interaction event. Return `true` to trigger a re-render.
     fn on_event(&mut self, _event: UiEvent) -> bool {
+        false
+    }
+
+    /// Handle a menu / command-palette command declared in `plugin.toml`.
+    fn on_command(&mut self, _command: &str) -> bool {
         false
     }
 
@@ -678,6 +710,17 @@ macro_rules! export_plugin {
         }
 
         #[unsafe(no_mangle)]
+        pub extern "C" fn plugin_on_command(ptr: i32, len: i32) -> i32 {
+            if ptr <= 0 || len <= 0 {
+                return 0;
+            }
+            let bytes = unsafe { core::slice::from_raw_parts(ptr as *const u8, len as usize) };
+            let cmd = core::str::from_utf8(bytes).unwrap_or("");
+            __TUL_PLUGIN_INSTANCE
+                .with(|cell| i32::from($crate::Plugin::on_command(&mut *cell.borrow_mut(), cmd)))
+        }
+
+        #[unsafe(no_mangle)]
         pub extern "C" fn plugin_on_tick() -> i32 {
             __TUL_PLUGIN_INSTANCE
                 .with(|cell| i32::from($crate::Plugin::poll_tick(&mut *cell.borrow_mut())))
@@ -692,8 +735,8 @@ macro_rules! export_plugin {
 
 pub mod prelude {
     pub use super::{
-        export_plugin, host, ActiveContext, EditorDecoration, EditorLayerUpdate, HostError, Plugin,
-        UiEvent, UiNode,
+        export_plugin, host, segmented, txt, ActiveContext, EditorDecoration, EditorLayerUpdate,
+        HostError, Plugin, SegmentedOption, Tone, UiEvent, UiNode,
     };
 }
 

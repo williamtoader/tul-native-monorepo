@@ -10,6 +10,7 @@ pub use debug::{
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 pub use tul_plugin_abi::{
@@ -613,11 +614,29 @@ impl WasmPluginInstance {
         preserved_kv: Option<BTreeMap<String, Vec<u8>>>,
         kv_storage_path: Option<PathBuf>,
     ) -> Result<Self, String> {
-        manifest.validate()?;
         let mut cfg = Config::default();
         cfg.consume_fuel(true);
         let engine = Engine::new(&cfg);
-        let module = Module::new(&engine, wasm_bytes)
+        Self::load_from_bytes_with_engine(
+            manifest,
+            wasm_bytes,
+            &engine,
+            preserved_settings,
+            preserved_kv,
+            kv_storage_path,
+        )
+    }
+
+    pub fn load_from_bytes_with_engine(
+        manifest: PluginManifest,
+        wasm_bytes: &[u8],
+        engine: &Engine,
+        preserved_settings: Option<BTreeMap<String, Value>>,
+        preserved_kv: Option<BTreeMap<String, Vec<u8>>>,
+        kv_storage_path: Option<PathBuf>,
+    ) -> Result<Self, String> {
+        manifest.validate()?;
+        let module = Module::new(engine, wasm_bytes)
             .map_err(|e| format!("Failed to compile WASM module {}: {e}", manifest.id))?;
 
         let mut host_state = HostState::new(manifest);
@@ -685,6 +704,25 @@ impl WasmPluginInstance {
         preserved_kv: Option<BTreeMap<String, Vec<u8>>>,
         kv_storage_path: Option<PathBuf>,
     ) -> Result<Self, String> {
+        let mut cfg = Config::default();
+        cfg.consume_fuel(true);
+        let engine = Engine::new(&cfg);
+        Self::load_from_dir_with_engine(
+            dir,
+            &engine,
+            preserved_settings,
+            preserved_kv,
+            kv_storage_path,
+        )
+    }
+
+    pub fn load_from_dir_with_engine(
+        dir: &Path,
+        engine: &Engine,
+        preserved_settings: Option<BTreeMap<String, Value>>,
+        preserved_kv: Option<BTreeMap<String, Vec<u8>>>,
+        kv_storage_path: Option<PathBuf>,
+    ) -> Result<Self, String> {
         let toml_path = dir.join("plugin.toml");
         let raw_toml = fs::read_to_string(&toml_path)
             .map_err(|e| format!("Failed to read {}: {e}", toml_path.display()))?;
@@ -692,9 +730,10 @@ impl WasmPluginInstance {
         let wasm_path = dir.join(&manifest.wasm_path);
         let wasm_bytes = fs::read(&wasm_path)
             .map_err(|e| format!("Failed to read {}: {e}", wasm_path.display()))?;
-        Self::load_from_bytes_with_persistence(
+        Self::load_from_bytes_with_engine(
             manifest,
             &wasm_bytes,
+            engine,
             preserved_settings,
             preserved_kv,
             kv_storage_path,
@@ -1046,16 +1085,34 @@ pub struct PluginReloadReport {
     pub errors: BTreeMap<String, String>,
 }
 
-#[derive(Default)]
 pub struct PluginManager {
-    pub plugins: BTreeMap<String, WasmPluginInstance>,
+    engine: Engine,
+    pub plugins: BTreeMap<String, Arc<Mutex<WasmPluginInstance>>>,
     pub plugin_dirs: BTreeMap<String, PathBuf>,
     pub plugins_roots: Vec<PathBuf>,
     pub load_errors: BTreeMap<PathBuf, String>,
     pub kv_root: Option<PathBuf>,
 }
 
+impl Default for PluginManager {
+    fn default() -> Self {
+        let mut cfg = Config::default();
+        cfg.consume_fuel(true);
+        Self {
+            engine: Engine::new(&cfg),
+            plugins: BTreeMap::new(),
+            plugin_dirs: BTreeMap::new(),
+            plugins_roots: Vec::new(),
+            load_errors: BTreeMap::new(),
+            kv_root: None,
+        }
+    }
+}
+
 impl PluginManager {
+    pub fn plugin_handle(&self, id: &str) -> Option<Arc<Mutex<WasmPluginInstance>>> {
+        self.plugins.get(id).cloned()
+    }
     fn kv_path_for(&self, plugin_id: &str) -> Option<PathBuf> {
         self.kv_root
             .as_ref()
@@ -1098,21 +1155,42 @@ impl PluginManager {
         }
 
         for dir in Self::scan_plugin_dirs(plugins_root) {
-            let manifest_id = fs::read_to_string(dir.join("plugin.toml"))
-                .ok()
-                .and_then(|raw| PluginManifest::from_toml(&raw).ok())
-                .map(|m| m.id);
-            let kv_path = manifest_id.as_deref().and_then(|id| self.kv_path_for(id));
-            match WasmPluginInstance::load_from_dir_with_persistence(&dir, None, None, kv_path) {
-                Ok(inst) => {
-                    let id = inst.manifest().id.clone();
-                    self.load_errors.remove(&dir);
-                    self.plugin_dirs.insert(id.clone(), dir);
-                    self.plugins.insert(id, inst);
-                }
-                Err(err) => {
-                    self.load_errors.insert(dir, err);
-                }
+            if let Err(_err) = self.load_plugin_dir(&dir) {
+                // `load_plugin_dir` already records any failure in `self.load_errors`.
+            }
+        }
+    }
+
+    pub fn load_plugin_dir(&mut self, dir: &Path) -> Result<String, String> {
+        let dir_buf = dir.to_path_buf();
+        let manifest_path = dir_buf.join("plugin.toml");
+        if !manifest_path.is_file() {
+            let err = format!("missing plugin.toml in {}", dir_buf.display());
+            self.load_errors.insert(dir_buf, err.clone());
+            return Err(err);
+        }
+        let manifest_id = fs::read_to_string(&manifest_path)
+            .ok()
+            .and_then(|raw| PluginManifest::from_toml(&raw).ok())
+            .map(|m| m.id);
+        let kv_path = manifest_id.as_deref().and_then(|id| self.kv_path_for(id));
+        match WasmPluginInstance::load_from_dir_with_engine(
+            &dir_buf,
+            &self.engine,
+            None,
+            None,
+            kv_path,
+        ) {
+            Ok(inst) => {
+                let id = inst.manifest().id.clone();
+                self.load_errors.remove(&dir_buf);
+                self.plugin_dirs.insert(id.clone(), dir_buf);
+                self.plugins.insert(id.clone(), Arc::new(Mutex::new(inst)));
+                Ok(id)
+            }
+            Err(err) => {
+                self.load_errors.insert(dir_buf, err.clone());
+                Err(err)
             }
         }
     }
@@ -1145,7 +1223,8 @@ impl PluginManager {
 
         let (preserved_settings, preserved_kv, preserved_debug) = if reset_state {
             (None, None, None)
-        } else if let Some(existing) = self.plugins.get(plugin_id) {
+        } else if let Some(existing_arc) = self.plugins.get(plugin_id) {
+            let existing = existing_arc.lock().unwrap_or_else(|e| e.into_inner());
             (
                 Some(existing.settings().clone()),
                 Some(existing.kv_snapshot()),
@@ -1156,8 +1235,9 @@ impl PluginManager {
         };
 
         let kv_path = self.kv_path_for(plugin_id);
-        match WasmPluginInstance::load_from_dir_with_persistence(
+        match WasmPluginInstance::load_from_dir_with_engine(
             &dir,
+            &self.engine,
             preserved_settings,
             preserved_kv,
             kv_path,
@@ -1170,7 +1250,8 @@ impl PluginManager {
                 let entry = Self::entry_for(&inst);
                 self.load_errors.remove(&dir);
                 self.plugin_dirs.insert(entry.id.clone(), dir);
-                self.plugins.insert(entry.id.clone(), inst);
+                self.plugins
+                    .insert(entry.id.clone(), Arc::new(Mutex::new(inst)));
                 Ok(entry)
             }
             Err(err) => {
@@ -1197,16 +1278,18 @@ impl PluginManager {
             let (preserved_settings, preserved_kv) = if reset_state {
                 (None, None)
             } else if let Some(ref pid) = manifest_id
-                && let Some(existing) = self.plugins.get(pid)
+                && let Some(existing_arc) = self.plugins.get(pid)
             {
+                let existing = existing_arc.lock().unwrap_or_else(|e| e.into_inner());
                 (Some(existing.settings().clone()), Some(existing.kv_snapshot()))
             } else {
                 (None, None)
             };
 
             let kv_path = manifest_id.as_deref().and_then(|id| self.kv_path_for(id));
-            match WasmPluginInstance::load_from_dir_with_persistence(
+            match WasmPluginInstance::load_from_dir_with_engine(
                 &dir,
+                &self.engine,
                 preserved_settings,
                 preserved_kv,
                 kv_path,
@@ -1215,7 +1298,8 @@ impl PluginManager {
                     let entry = Self::entry_for(&inst);
                     self.load_errors.remove(&dir);
                     self.plugin_dirs.insert(entry.id.clone(), dir);
-                    self.plugins.insert(entry.id.clone(), inst);
+                    self.plugins
+                        .insert(entry.id.clone(), Arc::new(Mutex::new(inst)));
                     report.reloaded.push(entry);
                 }
                 Err(err) => {
@@ -1227,44 +1311,69 @@ impl PluginManager {
         report
     }
 
-    pub fn all_themes(&self) -> Vec<(&str, &ThemeContribution)> {
-        self.plugins
-            .iter()
-            .filter(|(_, p)| p.manifest().permissions.themes)
-            .flat_map(|(id, p)| p.manifest().themes.iter().map(move |t| (id.as_str(), t)))
-            .collect()
+    pub fn all_themes(&self) -> Vec<(String, ThemeContribution)> {
+        let mut out = Vec::new();
+        for (id, arc) in &self.plugins {
+            let p = arc.lock().unwrap_or_else(|e| e.into_inner());
+            if p.manifest().permissions.themes {
+                for t in &p.manifest().themes {
+                    out.push((id.clone(), t.clone()));
+                }
+            }
+        }
+        out
     }
 
-    pub fn all_menus(&self) -> Vec<(&str, &MenuContribution)> {
-        self.plugins
-            .iter()
-            .filter(|(_, p)| p.manifest().permissions.menus)
-            .flat_map(|(id, p)| p.manifest().menus.iter().map(move |m| (id.as_str(), m)))
-            .collect()
+    pub fn all_menus(&self) -> Vec<(String, MenuContribution)> {
+        let mut out = Vec::new();
+        for (id, arc) in &self.plugins {
+            let p = arc.lock().unwrap_or_else(|e| e.into_inner());
+            if p.manifest().permissions.menus {
+                for m in &p.manifest().menus {
+                    out.push((id.clone(), m.clone()));
+                }
+            }
+        }
+        out
     }
 
-    pub fn all_panels(&self) -> Vec<(&str, &PanelContribution)> {
-        self.plugins
-            .iter()
-            .filter(|(_, p)| p.manifest().permissions.panels)
-            .flat_map(|(id, p)| p.manifest().panels.iter().map(move |pan| (id.as_str(), pan)))
-            .collect()
+    pub fn all_panels(&self) -> Vec<(String, PanelContribution)> {
+        let mut out = Vec::new();
+        for (id, arc) in &self.plugins {
+            let p = arc.lock().unwrap_or_else(|e| e.into_inner());
+            if p.manifest().permissions.panels {
+                for pan in &p.manifest().panels {
+                    out.push((id.clone(), pan.clone()));
+                }
+            }
+        }
+        out
     }
 
-    pub fn all_lsp_servers(&self) -> Vec<(&str, &LspContribution)> {
-        self.plugins
-            .iter()
-            .filter(|(_, p)| p.manifest().permissions.lsp)
-            .flat_map(|(id, p)| p.manifest().lsp_servers.iter().map(move |s| (id.as_str(), s)))
-            .collect()
+    pub fn all_lsp_servers(&self) -> Vec<(String, LspContribution)> {
+        let mut out = Vec::new();
+        for (id, arc) in &self.plugins {
+            let p = arc.lock().unwrap_or_else(|e| e.into_inner());
+            if p.manifest().permissions.lsp {
+                for s in &p.manifest().lsp_servers {
+                    out.push((id.clone(), s.clone()));
+                }
+            }
+        }
+        out
     }
 
-    pub fn all_dap_adapters(&self) -> Vec<(&str, &DapContribution)> {
-        self.plugins
-            .iter()
-            .filter(|(_, p)| p.manifest().permissions.dap)
-            .flat_map(|(id, p)| p.manifest().dap_adapters.iter().map(move |d| (id.as_str(), d)))
-            .collect()
+    pub fn all_dap_adapters(&self) -> Vec<(String, DapContribution)> {
+        let mut out = Vec::new();
+        for (id, arc) in &self.plugins {
+            let p = arc.lock().unwrap_or_else(|e| e.into_inner());
+            if p.manifest().permissions.dap {
+                for d in &p.manifest().dap_adapters {
+                    out.push((id.clone(), d.clone()));
+                }
+            }
+        }
+        out
     }
 
     pub fn all_editor_decorations(
@@ -1272,7 +1381,8 @@ impl PluginManager {
     ) -> std::collections::HashMap<String, Vec<tul_plugin_abi::EditorDecoration>> {
         let mut out: std::collections::HashMap<String, Vec<tul_plugin_abi::EditorDecoration>> =
             std::collections::HashMap::new();
-        for inst in self.plugins.values() {
+        for arc in self.plugins.values() {
+            let inst = arc.lock().unwrap_or_else(|e| e.into_inner());
             for ((file_path, _layer_id), decs) in &inst.store.data().editor_layers {
                 out.entry(file_path.clone())
                     .or_default()
@@ -1282,16 +1392,21 @@ impl PluginManager {
         out
     }
 
-    pub fn all_languages(&self) -> Vec<(&str, &LanguageContribution)> {
-        self.plugins
-            .iter()
-            .flat_map(|(id, p)| p.manifest().languages.iter().map(move |l| (id.as_str(), l)))
-            .collect()
+    pub fn all_languages(&self) -> Vec<(String, LanguageContribution)> {
+        let mut out = Vec::new();
+        for (id, arc) in &self.plugins {
+            let p = arc.lock().unwrap_or_else(|e| e.into_inner());
+            for l in &p.manifest().languages {
+                out.push((id.clone(), l.clone()));
+            }
+        }
+        out
     }
 
     pub fn poll_all_ticks(&mut self) -> Vec<String> {
         let mut dirty = Vec::new();
-        for (id, inst) in &mut self.plugins {
+        for (id, arc) in &self.plugins {
+            let mut inst = arc.lock().unwrap_or_else(|e| e.into_inner());
             if matches!(inst.poll_tick(), Ok(true)) {
                 dirty.push(id.clone());
             }
@@ -1558,7 +1673,9 @@ title = "Demo"
         assert!(mgr.plugins.contains_key("demo-reload"));
 
         mgr.plugins
-            .get_mut("demo-reload")
+            .get("demo-reload")
+            .unwrap()
+            .lock()
             .unwrap()
             .store
             .data_mut()
@@ -1568,12 +1685,12 @@ title = "Demo"
         let entry = mgr.reload_plugin("demo-reload", false).unwrap();
         assert_eq!(entry.id, "demo-reload");
         assert_eq!(
-            mgr.plugins.get("demo-reload").unwrap().kv_snapshot().get("thread"),
+            mgr.plugins.get("demo-reload").unwrap().lock().unwrap().kv_snapshot().get("thread"),
             Some(&b"hello".to_vec())
         );
 
         mgr.reload_plugin("demo-reload", true).unwrap();
-        assert!(mgr.plugins.get("demo-reload").unwrap().kv_snapshot().is_empty());
+        assert!(mgr.plugins.get("demo-reload").unwrap().lock().unwrap().kv_snapshot().is_empty());
 
         fs::write(pdir.join("plugin.wasm"), b"not-valid-wasm").unwrap();
         assert!(mgr.reload_plugin("demo-reload", false).is_err());
@@ -1650,12 +1767,12 @@ title = "KV"
             "load_errors: {:?}",
             mgr.load_errors
         );
-        let render_res = mgr.plugins.get_mut("kv-demo").unwrap().render_panel("main");
+        let render_res = mgr.plugins.get("kv-demo").unwrap().lock().unwrap().render_panel("main");
         assert_eq!(
-            mgr.plugins.get("kv-demo").unwrap().kv_snapshot().get("threads"),
+            mgr.plugins.get("kv-demo").unwrap().lock().unwrap().kv_snapshot().get("threads"),
             Some(&val.to_vec()),
             "render_res={render_res:?}, kv_path={:?}",
-            mgr.plugins.get("kv-demo").unwrap().store.data().kv_storage_path
+            mgr.plugins.get("kv-demo").unwrap().lock().unwrap().store.data().kv_storage_path
         );
         let kv_file_a = proj_a_kv.join("kv-demo/kv.json");
         assert!(kv_file_a.is_file());
@@ -1666,12 +1783,12 @@ title = "KV"
 
         // Switching to proj-b isolates KV state (empty in proj-b).
         mgr.set_kv_root(proj_b_kv.clone());
-        assert!(mgr.plugins.get("kv-demo").unwrap().kv_snapshot().is_empty());
+        assert!(mgr.plugins.get("kv-demo").unwrap().lock().unwrap().kv_snapshot().is_empty());
 
         // Switching back to proj-a restores proj-a's persisted KV from disk.
         mgr.set_kv_root(proj_a_kv.clone());
         assert_eq!(
-            mgr.plugins.get("kv-demo").unwrap().kv_snapshot().get("threads"),
+            mgr.plugins.get("kv-demo").unwrap().lock().unwrap().kv_snapshot().get("threads"),
             Some(&val.to_vec())
         );
 

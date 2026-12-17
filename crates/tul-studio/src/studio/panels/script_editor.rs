@@ -19,7 +19,7 @@ use tul_gpui::ComponentContext;
 use crate::js_engine::SuiteScriptKind;
 use crate::script::{TestScript, TestStep};
 use crate::studio::commands::{effective_shortcut_by_id, format_shortcut_display};
-use crate::studio::lsp::{attach_editor_intelligence, LspKind, LspManager, LspServerStatus};
+use crate::studio::lsp::{attach_editor_intelligence, LspKind, LspManager};
 use crate::studio::panels::{panel_toolbar, section_heading, segmented_item, segmented_track, v_divider};
 use crate::studio::state::{EditorCommand, ScriptMode, StudioState};
 
@@ -74,7 +74,17 @@ impl ScriptEditorPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&studio, |_, _, cx| cx.notify()).detach();
+        let (devtools_domain, editor_domain, chrome_domain) = {
+            let st = studio.read(cx);
+            (
+                st.devtools_domain.clone(),
+                st.editor_domain.clone(),
+                st.chrome_domain.clone(),
+            )
+        };
+        cx.observe(&devtools_domain, |_, _, cx| cx.notify()).detach();
+        cx.observe(&editor_domain, |_, _, cx| cx.notify()).detach();
+        cx.observe(&chrome_domain, |_, _, cx| cx.notify()).detach();
 
         let (
             initial_json,
@@ -391,7 +401,17 @@ impl Render for ScriptEditorPanel {
                         ed.focus(window, cx);
                         ed.open_search(true, cx);
                     }
-                    EditorCommand::ToggleSoftWrap => {}
+                    EditorCommand::ToggleSoftWrap
+                    | EditorCommand::ToggleMarkdownPreview
+                    | EditorCommand::ToggleMarkdownSplitPreview
+                    | EditorCommand::GoToLine
+                    | EditorCommand::ToggleLineComment
+                    | EditorCommand::FormatDocument
+                    | EditorCommand::GoToDefinition
+                    | EditorCommand::FindReferences
+                    | EditorCommand::RenameSymbol
+                    | EditorCommand::ShowCodeActions
+                    | EditorCommand::ToggleOutline => {}
                 });
             }
         }
@@ -511,7 +531,10 @@ impl Render for ScriptEditorPanel {
                                     Button::new(SharedString::from(format!("step-run-{idx}")))
                                         .outline()
                                         .xsmall()
+                                        .min_w(px(22.0))
                                         .icon(IconName::Play)
+                                        .label("Run")
+                                        .tooltip("Run Step")
                                         .on_click(move |_, _, cx| {
                                             st_one.update(cx, |s, cx| {
                                                 s.run_single_step(step_run.clone(), cx);
@@ -522,7 +545,10 @@ impl Render for ScriptEditorPanel {
                                     Button::new(SharedString::from(format!("step-del-{idx}")))
                                         .outline()
                                         .xsmall()
+                                        .min_w(px(22.0))
                                         .icon(IconName::Trash)
+                                        .label("Del")
+                                        .tooltip("Delete Step")
                                         .on_click(move |_, _, cx| {
                                             st_del.update(cx, |s, cx| s.remove_step(idx, cx));
                                         }),
@@ -583,6 +609,7 @@ impl Render for ScriptEditorPanel {
                         .xsmall()
                         .icon(IconName::Image)
                         .label("+ Screenshot")
+                        .tooltip("Append a Screenshot step to the JSON script")
                         .on_click(move |_, _, cx| {
                             st_shot_step.update(cx, |s, cx| {
                                 s.append_step(TestStep::Screenshot { name: None }, cx);
@@ -594,6 +621,7 @@ impl Render for ScriptEditorPanel {
                         .ghost()
                         .xsmall()
                         .label("Clear")
+                        .tooltip("Clear all steps in the JSON test script")
                         .on_click(move |_, _, cx| {
                             st_clear.update(cx, |s, cx| s.clear_steps(cx));
                         }),
@@ -604,6 +632,7 @@ impl Render for ScriptEditorPanel {
                         .xsmall()
                         .icon(IconName::Check)
                         .label("Apply JSON")
+                        .tooltip("Parse and apply edited JSON script steps")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.apply_editor_json(cx);
                         })),
@@ -654,6 +683,7 @@ impl Render for ScriptEditorPanel {
                         .ghost()
                         .xsmall()
                         .label("Demo Form")
+                        .tooltip("Load TypeScript Demo Form preset template")
                         .on_click(move |_, _, cx| {
                             st_ts0.update(cx, |s, cx| s.load_ts_preset(0, cx));
                         }),
@@ -663,6 +693,7 @@ impl Render for ScriptEditorPanel {
                         .ghost()
                         .xsmall()
                         .label("Tasks & Resize")
+                        .tooltip("Load TypeScript Tasks & Resize preset template")
                         .on_click(move |_, _, cx| {
                             st_ts1.update(cx, |s, cx| s.load_ts_preset(1, cx));
                         }),
@@ -672,6 +703,7 @@ impl Render for ScriptEditorPanel {
                         .ghost()
                         .xsmall()
                         .label("TulPaint Smoke")
+                        .tooltip("Load TypeScript TulPaint Smoke preset template")
                         .on_click(move |_, _, cx| {
                             st_ts2.update(cx, |s, cx| s.load_ts_preset(2, cx));
                         }),
@@ -683,6 +715,7 @@ impl Render for ScriptEditorPanel {
                         .ghost()
                         .xsmall()
                         .label("Demo Form")
+                        .tooltip("Load JSON Demo Form preset template")
                         .on_click(move |_, _, cx| {
                             st_p0.update(cx, |s, cx| s.load_preset_script(0, cx));
                         }),
@@ -692,6 +725,7 @@ impl Render for ScriptEditorPanel {
                         .ghost()
                         .xsmall()
                         .label("Tasks & Resize")
+                        .tooltip("Load JSON Tasks & Resize preset template")
                         .on_click(move |_, _, cx| {
                             st_p1.update(cx, |s, cx| s.load_preset_script(1, cx));
                         }),
@@ -701,6 +735,7 @@ impl Render for ScriptEditorPanel {
                         .ghost()
                         .xsmall()
                         .label("TulRUST Demo")
+                        .tooltip("Load JSON TulRUST Demo preset template")
                         .on_click(move |_, _, cx| {
                             st_p2.update(cx, |s, cx| s.load_preset_script(2, cx));
                         }),
@@ -972,7 +1007,9 @@ impl Render for ScriptEditorPanel {
                                     Button::new("suite-reload-btn")
                                         .ghost()
                                         .xsmall()
+                                        .min_w(px(22.0))
                                         .icon(IconName::RotateCcw)
+                                        .label("Reload")
                                         .tooltip("Reload Suite Folder (⌘⇧R)")
                                         .on_click(move |_, _, cx| {
                                             st_reload_suite
@@ -983,7 +1020,9 @@ impl Render for ScriptEditorPanel {
                                     Button::new("suite-close-btn")
                                         .ghost()
                                         .xsmall()
+                                        .min_w(px(22.0))
                                         .icon(IconName::X)
+                                        .label("Close")
                                         .tooltip("Close Suite Folder")
                                         .on_click(move |_, _, cx| {
                                             st_close_suite
@@ -995,7 +1034,7 @@ impl Render for ScriptEditorPanel {
                 .child(suite_tabs);
         }
 
-        let (cursor_pos, line_count, lang_label) = if mode == ScriptMode::TypeScript {
+        let (cursor_pos, _line_count, _lang_label) = if mode == ScriptMode::TypeScript {
             let ed = self.ts_editor_state.read(cx);
             let lang = if self.synced_ts_lang == "javascript" {
                 "JavaScript"
@@ -1008,100 +1047,23 @@ impl Render for ScriptEditorPanel {
             (ed.cursor_position(), ed.text().lines_len(), "JSON")
         };
 
-        let mut status_left = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(8.0))
-            .child(Tag::secondary().outline().child(lang_label))
-            .child(format!("{line_count} lines"));
-
-        if mode == ScriptMode::TypeScript {
-            let st_ts_retry = self.studio.clone();
-            match ts_lsp_status {
-                LspServerStatus::Unavailable(msg) | LspServerStatus::Error(msg) => {
-                    let short = if msg.contains("Fallback") || msg.contains("fallback") {
-                        "Fallback"
-                    } else {
-                        "Error"
-                    };
-                    status_left = status_left.child(
-                        Button::new("script-editor-lsp-retry-btn")
-                            .ghost()
-                            .xsmall()
-                            .label(format!("LSP: {short} (Retry)"))
-                            .tooltip(msg)
-                            .on_click(move |_, _, cx| {
-                                st_ts_retry
-                                    .read(cx)
-                                    .lsp_manager
-                                    .clone()
-                                    .retry(LspKind::TypeScript);
-                            }),
-                    );
-                }
-                other => {
-                    status_left = status_left.child(
-                        Tag::secondary()
-                            .outline()
-                            .child(format!("LSP: {}", other.short_label())),
-                    );
-                }
-            }
-        } else if self.json_error.is_some() {
-                status_left = status_left.child(
-                    div()
-                        .text_color(rgb(0xfca5a5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child("1 error"),
-                );
-        } else if mode == ScriptMode::Json {
-            status_left = status_left.child(
-                div()
-                    .text_color(rgb(0x4ade80))
-                    .child("Valid JSON"),
-            );
-        }
-
+        let _ = ts_lsp_status;
         let editor_font_size = settings.clamped_font_size();
         let tab_spaces = format!(
             "{}: {}",
             if settings.hard_tabs { "Tabs" } else { "Spaces" },
             settings.effective_tab_size("typescript")
         );
-        let status_bar = div()
-            .id("tul-studio-script-editor-statusbar")
-            .flex_none()
-            .px(px(10.0))
-            .py(px(3.0))
-            .bg(theme.bg_panel)
-            .border_t_1()
-            .border_color(theme.border)
-            .text_size(px(10.5))
-            .text_color(theme.text_secondary)
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .child(status_left)
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(10.0))
-                    .child(format!(
-                        "Ln {}, Col {}",
-                        cursor_pos.line + 1,
-                        cursor_pos.character + 1
-                    ))
-                    .child(tab_spaces)
-                    .child(if self.soft_wrap {
-                        "Wrap: On"
-                    } else {
-                        "Wrap: Off"
-                    }),
-            );
+        let script_status = format!(
+            "Ln {}, Col {} · {} · {}",
+            cursor_pos.line + 1,
+            cursor_pos.character + 1,
+            tab_spaces,
+            if self.soft_wrap { "Wrap" } else { "No Wrap" },
+        );
+        if let Ok(mut g) = self.studio.read(cx).active_editor_status.lock() {
+            *g = Some(script_status);
+        }
 
         let root = if mode == ScriptMode::TypeScript {
             root.child(
@@ -1138,7 +1100,7 @@ impl Render for ScriptEditorPanel {
                         .px(px(12.0))
                         .py(px(6.0))
                         .bg(rgba(0xef444422))
-                        .text_color(rgb(0xfca5a5))
+                        .text_color(theme.danger)
                         .text_size(px(11.5))
                         .child(err.clone()),
                 );
@@ -1158,7 +1120,7 @@ impl Render for ScriptEditorPanel {
             )
         };
 
-        root.child(status_bar)
+        root
     }
 }
 

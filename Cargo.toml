@@ -35,11 +35,14 @@ libdevtuls = { path = "crates/libdevtuls" }
 tul-dap = { path = "crates/tul-dap" }
 tul-plugin-abi = { path = "crates/tul-plugin-abi" }
 tul-plugin-host = { path = "crates/tul-plugin-host" }
-gpui-kit = "0.12.0"
+gpui-kit = "1.0.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4"] }
 async-channel = "2.5"
 base64 = "0.23"
 image = { version = "0.25", default-features = false, features = ["png"] }
+
+[patch.crates-io]
+gpui_platform_macos = { path = "patches/gpui_platform_macos" }
 

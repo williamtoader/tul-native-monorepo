@@ -11,6 +11,11 @@ pub const RADIUS_SM: f32 = 4.0;
 pub const RADIUS_MD: f32 = 6.0;
 pub const RADIUS_LG: f32 = 8.0;
 
+pub const FONT_XS: f32 = 10.5;
+pub const FONT_S: f32 = 11.5;
+pub const FONT_M: f32 = 12.5;
+pub const FONT_L: f32 = 14.0;
+
 pub const MIN_HIT_TARGET_PX: f32 = 24.0;
 pub const PRIMARY_HIT_TARGET_PX: f32 = 28.0;
 

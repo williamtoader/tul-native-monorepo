@@ -24,10 +24,17 @@ pub fn theme_vars(theme: &Theme) -> BTreeMap<String, String> {
     vars.insert("--bg-base".into(), hsla_to_hex(theme.bg_base));
     vars.insert("--bg-panel".into(), hsla_to_hex(theme.bg_panel));
     vars.insert("--bg-tab".into(), hsla_to_hex(theme.bg_tab));
+    vars.insert("--bg-hover".into(), hsla_to_hex(theme.bg_hover));
+    vars.insert("--bg-elevated".into(), hsla_to_hex(theme.bg_elevated));
     vars.insert("--border".into(), hsla_to_hex(theme.border));
     vars.insert("--accent".into(), hsla_to_hex(theme.accent));
+    vars.insert("--success".into(), hsla_to_hex(theme.success));
+    vars.insert("--warning".into(), hsla_to_hex(theme.warning));
+    vars.insert("--danger".into(), hsla_to_hex(theme.danger));
+    vars.insert("--info".into(), hsla_to_hex(theme.info));
     vars.insert("--text-primary".into(), hsla_to_hex(theme.text_primary));
     vars.insert("--text-secondary".into(), hsla_to_hex(theme.text_secondary));
+    vars.insert("--text-muted".into(), hsla_to_hex(theme.text_muted));
     vars
 }
 

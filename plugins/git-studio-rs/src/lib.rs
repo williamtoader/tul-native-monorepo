@@ -51,11 +51,21 @@ enum Tab {
     Branches,
 }
 
+const DEFAULT_DIR_PAGE: usize = 25;
+const DEFAULT_FILE_PAGE: usize = 25;
+const DEFAULT_CONFLICT_PAGE: usize = 20;
+const DEFAULT_COMMIT_FILE_PAGE: usize = 60;
+const DEFAULT_BRANCH_PAGE: usize = 40;
+const DEFAULT_STASH_PAGE: usize = 20;
+
 #[derive(Clone, Debug)]
 enum GitOp {
     Status,
     Log,
+    LogMore,
     Branches,
+    Stashes,
+    CommitFiles(String),
     ActiveDiff(String),
     ActiveBlame(String),
     OpenDiffInEditor(String),
@@ -79,32 +89,30 @@ pub struct GitStudioPlugin {
     branch: String,
     ahead_behind: String,
     changes: Vec<FileChange>,
+    truncated_changes: usize,
     commits: Vec<CommitInfo>,
     branches: Vec<BranchInfo>,
-    collapsed_dirs: BTreeSet<String>,
+    stashes: Vec<(String, String)>,
+    confirm_stage_all: bool,
+    pending_confirm: Option<(String, String)>,
+    blame_enabled: bool,
+    blame_file: Option<String>,
+    expanded_commits: BTreeSet<String>,
+    commit_files: BTreeMap<String, Vec<(String, String)>>,
+    toggled_dirs: BTreeSet<String>,
+    dir_limits: BTreeMap<String, usize>,
+    dir_file_limits: BTreeMap<String, usize>,
+    conflict_limit: usize,
+    commit_file_limits: BTreeMap<String, usize>,
+    branch_limit: usize,
+    stash_limit: usize,
+    has_more_commits: bool,
     filter_text: String,
     commit_msg: String,
     new_branch_name: String,
     last_error: Option<String>,
     queue: VecDeque<(Vec<String>, GitOp)>,
     running: Option<RunningGit>,
-}
-
-fn txt(text: impl Into<String>, muted: bool, bold: bool, mono: bool) -> UiNode {
-    UiNode::Text {
-        text: text.into(),
-        muted,
-        bold,
-        mono,
-    }
-}
-
-fn tab_btn(id: &str, label: &str, active: bool) -> UiNode {
-    if active {
-        UiNode::primary_button(id, label)
-    } else {
-        UiNode::button(id, label)
-    }
 }
 
 fn row_between(children: Vec<UiNode>) -> UiNode {
@@ -298,6 +306,15 @@ impl GitStudioPlugin {
             vec!["--no-optional-locks".into(), "branch".into()],
             GitOp::Branches,
         );
+        self.enqueue(
+            vec![
+                "--no-optional-locks".into(),
+                "stash".into(),
+                "list".into(),
+                "--pretty=format:%gd\t%gs".into(),
+            ],
+            GitOp::Stashes,
+        );
         if let Ok(ctx) = host::context::active()
             && let Some(file) = ctx.active_file
             && !ctx.workspace_root.is_empty()
@@ -313,23 +330,28 @@ impl GitStudioPlugin {
                 ],
                 GitOp::ActiveDiff(file.clone()),
             );
-            self.enqueue(
-                vec![
-                    "--no-optional-locks".into(),
-                    "blame".into(),
-                    "--porcelain".into(),
-                    "-L".into(),
-                    "1,200".into(),
-                    "--".into(),
-                    file.clone(),
-                ],
-                GitOp::ActiveBlame(file),
-            );
+            if self.blame_enabled {
+                self.blame_file = Some(file.clone());
+                self.enqueue(
+                    vec![
+                        "--no-optional-locks".into(),
+                        "blame".into(),
+                        "--porcelain".into(),
+                        "-L".into(),
+                        "1,500".into(),
+                        "--".into(),
+                        file.clone(),
+                    ],
+                    GitOp::ActiveBlame(file),
+                );
+            }
         }
     }
 
     fn parse_status(&mut self, out: &str) {
+        const MAX_PARSED_CHANGES: usize = 50_000;
         self.changes.clear();
+        self.truncated_changes = 0;
         self.ahead_behind.clear();
         for line in out.lines() {
             if let Some(rest) = line.strip_prefix("## ") {
@@ -342,6 +364,10 @@ impl GitStudioPlugin {
                 continue;
             }
             if line.len() >= 4 {
+                if self.changes.len() >= MAX_PARSED_CHANGES {
+                    self.truncated_changes += 1;
+                    continue;
+                }
                 let mut chars = line.chars();
                 let x = chars.next().unwrap_or(' ');
                 let y = chars.next().unwrap_or(' ');
@@ -355,8 +381,11 @@ impl GitStudioPlugin {
         }
     }
 
-    fn parse_log(&mut self, out: &str) {
-        self.commits.clear();
+    fn parse_log(&mut self, out: &str, append: bool) {
+        if !append {
+            self.commits.clear();
+        }
+        let mut batch = 0usize;
         for line in out.lines() {
             let mut cols = line.splitn(4, '\t');
             if let (Some(h), Some(a), Some(w), Some(s)) =
@@ -368,8 +397,10 @@ impl GitStudioPlugin {
                     when: w.to_string(),
                     subject: s.to_string(),
                 });
+                batch += 1;
             }
         }
+        self.has_more_commits = batch >= 25;
     }
 
     fn parse_branches(&mut self, out: &str) {
@@ -381,6 +412,32 @@ impl GitStudioPlugin {
                 self.branches.push(BranchInfo { name, current });
             }
         }
+    }
+
+    fn parse_stashes(&mut self, out: &str) {
+        self.stashes.clear();
+        for line in out.lines() {
+            if let Some((r, msg)) = line.split_once('\t') {
+                self.stashes.push((r.trim().to_string(), msg.trim().to_string()));
+            }
+        }
+    }
+
+    fn parse_commit_files(&mut self, hash: String, out: &str) {
+        let mut entries = Vec::new();
+        for line in out.lines().take(10_000) {
+            let mut cols = line.split('\t');
+            if let Some(status) = cols.next()
+                && let Some(path) = cols.last()
+            {
+                let st = status.trim().to_string();
+                let p = path.trim().to_string();
+                if !st.is_empty() && !p.is_empty() {
+                    entries.push((st, p));
+                }
+            }
+        }
+        self.commit_files.insert(hash, entries);
     }
 
     fn render_tree_section(&self, section_id: &str, staged: bool) -> Vec<UiNode> {
@@ -409,51 +466,80 @@ impl GitStudioPlugin {
                 false,
             )];
         }
-        const MAX_DIRS: usize = 40;
+        let dir_limit = *self.dir_limits.get(section_id).unwrap_or(&DEFAULT_DIR_PAGE);
         let total_dirs = by_dir.len();
+        let total_files: usize = by_dir.values().map(|v| v.len()).sum();
+        let default_open = total_files <= 30 || !needle.is_empty();
         let mut nodes = Vec::new();
-        for (dir, files) in by_dir.into_iter().take(MAX_DIRS) {
+        for (dir, files) in by_dir.into_iter().take(dir_limit) {
             let dir_key = format!("{section_id}:{dir}");
-            let is_open = !self.collapsed_dirs.contains(&dir_key);
+            let is_open = if self.toggled_dirs.contains(&dir_key) {
+                !default_open
+            } else {
+                default_open
+            };
+            let file_count = files.len();
+            let file_limit = *self.dir_file_limits.get(&dir_key).unwrap_or(&DEFAULT_FILE_PAGE);
             let mut rows = Vec::new();
-            for c in files.into_iter().take(25) {
-                let (_, fname) = split_dir_file(&c.path);
-                let mut actions = vec![UiNode::button(format!("diff:{}", c.path), "Diff")];
-                if staged {
-                    actions.push(UiNode::button(format!("unstage:{}", c.path), "−"));
-                } else {
-                    actions.push(UiNode::button(format!("stage:{}", c.path), "+"));
-                    actions.push(UiNode::button(format!("discard:{}", c.path), "↺"));
+            if is_open {
+                for c in files.into_iter().take(file_limit) {
+                    let (_, fname) = split_dir_file(&c.path);
+                    let mut actions = vec![
+                        UiNode::button(format!("diff:{}", c.path), "Diff")
+                            .with_tooltip("Open file diff"),
+                    ];
+                    if staged {
+                        actions.push(
+                            UiNode::button(format!("unstage:{}", c.path), "−")
+                                .with_tooltip("Unstage file"),
+                        );
+                    } else {
+                        actions.push(
+                            UiNode::button(format!("stage:{}", c.path), "+")
+                                .with_tooltip("Stage file"),
+                        );
+                        actions.push(
+                            UiNode::button(format!("discard:{}", c.path), "↺")
+                                .with_tooltip("Discard unstaged changes"),
+                        );
+                    }
+                    rows.push(row_between(vec![
+                        UiNode::row(
+                            4.0,
+                            vec![
+                                UiNode::badge(c.badge()),
+                                UiNode::button(format!("open:{}", c.path), fname),
+                            ],
+                        ),
+                        UiNode::row(2.0, actions),
+                    ]));
                 }
-                rows.push(row_between(vec![
-                    UiNode::row(
-                        4.0,
-                        vec![
-                            UiNode::badge(c.badge()),
-                            UiNode::button(format!("open:{}", c.path), fname),
-                        ],
-                    ),
-                    UiNode::row(2.0, actions),
-                ]));
+                if file_count > file_limit {
+                    rows.push(
+                        UiNode::button(
+                            format!("load-more-files:{dir_key}"),
+                            format!("Load more files ({}/{file_count})", file_limit.min(file_count)),
+                        )
+                        .with_tooltip("Load more changed files in this directory"),
+                    );
+                }
             }
             nodes.push(UiNode::Collapsible {
                 id: format!("dir:{dir_key}"),
                 title: dir.to_string(),
-                badge: Some(rows.len().to_string()),
+                badge: Some(file_count.to_string()),
                 open: is_open,
                 children: rows,
             });
         }
-        if total_dirs > MAX_DIRS {
-            nodes.push(txt(
-                format!(
-                    "… and {} more directories (use filter to narrow)",
-                    total_dirs - MAX_DIRS
-                ),
-                true,
-                false,
-                false,
-            ));
+        if total_dirs > dir_limit {
+            nodes.push(
+                UiNode::button(
+                    format!("load-more-dirs:{section_id}"),
+                    format!("Load more directories ({dir_limit}/{total_dirs})"),
+                )
+                .with_tooltip("Show more directories"),
+            );
         }
         nodes
     }
@@ -490,8 +576,11 @@ impl Plugin for GitStudioPlugin {
                     let buf = cur.buf;
                     match cur.op {
                         GitOp::Status => self.parse_status(&buf),
-                        GitOp::Log => self.parse_log(&buf),
+                        GitOp::Log => self.parse_log(&buf, false),
+                        GitOp::LogMore => self.parse_log(&buf, true),
                         GitOp::Branches => self.parse_branches(&buf),
+                        GitOp::Stashes => self.parse_stashes(&buf),
+                        GitOp::CommitFiles(hash) => self.parse_commit_files(hash, &buf),
                         GitOp::ActiveDiff(file) => {
                             let decs = parse_diff_decorations(&buf);
                             let _ = host::editor::set_layer(file, "git-diff", decs);
@@ -550,6 +639,43 @@ impl Plugin for GitStudioPlugin {
         }
     }
 
+    fn on_command(&mut self, command: &str) -> bool {
+        match command {
+            "git_studio.toggle_blame" => {
+                self.blame_enabled = !self.blame_enabled;
+                let active_file = host::context::active().ok().and_then(|c| c.active_file);
+                if self.blame_enabled {
+                    if let Some(file) = active_file {
+                        self.blame_file = Some(file.clone());
+                        self.enqueue(
+                            vec![
+                                "--no-optional-locks".into(),
+                                "blame".into(),
+                                "--porcelain".into(),
+                                "-L".into(),
+                                "1,500".into(),
+                                "--".into(),
+                                file.clone(),
+                            ],
+                            GitOp::ActiveBlame(file),
+                        );
+                    }
+                    host::log("info", "Git Blame enabled");
+                } else {
+                    if let Some(file) = active_file {
+                        let _ = host::editor::set_layer(file, "git-blame", Vec::new());
+                    }
+                    if let Some(prev) = self.blame_file.take() {
+                        let _ = host::editor::set_layer(prev, "git-blame", Vec::new());
+                    }
+                    host::log("info", "Git Blame disabled");
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
     fn on_event(&mut self, event: UiEvent) -> bool {
         match event {
             UiEvent::Click { id } => {
@@ -568,22 +694,114 @@ impl Plugin for GitStudioPlugin {
                     "git-pull" => self.enqueue(vec!["pull".into()], GitOp::MutateAndRefresh),
                     "git-push" => self.enqueue(vec!["push".into()], GitOp::MutateAndRefresh),
                     "git-stage-all" => {
-                        self.enqueue(vec!["add".into(), "-A".into()], GitOp::MutateStatusOnly)
+                        let unstaged_total =
+                            self.changes.iter().filter(|c| c.is_unstaged()).count()
+                                + self.truncated_changes;
+                        if unstaged_total > 500 && !self.confirm_stage_all {
+                            self.confirm_stage_all = true;
+                        } else {
+                            self.confirm_stage_all = false;
+                            self.enqueue(vec!["add".into(), "-A".into()], GitOp::MutateStatusOnly);
+                        }
+                    }
+                    "git-confirm-stage-all" => {
+                        self.confirm_stage_all = false;
+                        self.enqueue(vec!["add".into(), "-A".into()], GitOp::MutateStatusOnly);
+                    }
+                    "git-cancel-stage-all" => {
+                        self.confirm_stage_all = false;
+                    }
+                    "git-confirm-destructive" => {
+                        if let Some((action, _)) = self.pending_confirm.take() {
+                            if let Some(p) = action.strip_prefix("discard:") {
+                                self.enqueue(
+                                    vec!["checkout".into(), "--".into(), p.into()],
+                                    GitOp::MutateStatusOnly,
+                                );
+                            } else if let Some(b) = action.strip_prefix("delete-branch:") {
+                                self.enqueue(
+                                    vec!["branch".into(), "-d".into(), b.into()],
+                                    GitOp::MutateAndRefresh,
+                                );
+                            } else if let Some(r) = action.strip_prefix("stash-drop:") {
+                                self.enqueue(
+                                    vec!["stash".into(), "drop".into(), r.into()],
+                                    GitOp::MutateAndRefresh,
+                                );
+                            }
+                        }
+                    }
+                    "git-cancel-destructive" => {
+                        self.pending_confirm = None;
+                    }
+                    "git-dismiss-error" => {
+                        self.last_error = None;
+                    }
+                    "git-stash-push" => {
+                        self.enqueue(
+                            vec!["stash".into(), "push".into(), "-u".into()],
+                            GitOp::MutateAndRefresh,
+                        );
                     }
                     "git-unstage-all" => self.enqueue(
                         vec!["reset".into(), "HEAD".into()],
                         GitOp::MutateStatusOnly,
                     ),
+                    "load-more-conflicts" => {
+                        self.conflict_limit =
+                            self.conflict_limit.max(DEFAULT_CONFLICT_PAGE) + DEFAULT_CONFLICT_PAGE;
+                    }
+                    "load-more-commits" => {
+                        let skip = self.commits.len().to_string();
+                        self.enqueue(
+                            vec![
+                                "--no-optional-locks".into(),
+                                "log".into(),
+                                "--skip".into(),
+                                skip,
+                                "-n".into(),
+                                "25".into(),
+                                "--pretty=format:%h\t%an\t%ar\t%s".into(),
+                            ],
+                            GitOp::LogMore,
+                        );
+                    }
+                    "load-more-branches" => {
+                        self.branch_limit =
+                            self.branch_limit.max(DEFAULT_BRANCH_PAGE) + DEFAULT_BRANCH_PAGE;
+                    }
+                    "load-more-stashes" => {
+                        self.stash_limit =
+                            self.stash_limit.max(DEFAULT_STASH_PAGE) + DEFAULT_STASH_PAGE;
+                    }
                     other => {
-                        if let Some(dir_key) = other.strip_prefix("dir:") {
-                            if !self.collapsed_dirs.remove(dir_key) {
-                                self.collapsed_dirs.insert(dir_key.to_string());
+                        if let Some(section_id) = other.strip_prefix("load-more-dirs:") {
+                            let entry = self
+                                .dir_limits
+                                .entry(section_id.to_string())
+                                .or_insert(DEFAULT_DIR_PAGE);
+                            *entry += DEFAULT_DIR_PAGE;
+                        } else if let Some(dir_key) = other.strip_prefix("load-more-files:") {
+                            let entry = self
+                                .dir_file_limits
+                                .entry(dir_key.to_string())
+                                .or_insert(DEFAULT_FILE_PAGE);
+                            *entry += 50;
+                        } else if let Some(hash) = other.strip_prefix("load-more-commit-files:") {
+                            let entry = self
+                                .commit_file_limits
+                                .entry(hash.to_string())
+                                .or_insert(DEFAULT_COMMIT_FILE_PAGE);
+                            *entry += DEFAULT_COMMIT_FILE_PAGE;
+                        } else if let Some(dir_key) = other.strip_prefix("dir:") {
+                            if !self.toggled_dirs.remove(dir_key) {
+                                self.toggled_dirs.insert(dir_key.to_string());
                             }
                         } else if let Some(p) = other.strip_prefix("open:") {
                             let _ = host::editor::open_file(p, None);
                         } else if let Some(p) = other.strip_prefix("diff:") {
                             self.enqueue(
-                                vec!["--no-optional-locks".into(), "diff".into(), "--".into(), p.into()],
+                                vec!["--no-optional-locks".into(), "diff".into(), "-U99999".into(), "--".into(), p.into()],
                                 GitOp::OpenDiffInEditor(p.into()),
                             );
                         } else if let Some(p) = other.strip_prefix("ours:") {
@@ -607,10 +825,42 @@ impl Plugin for GitStudioPlugin {
                                 GitOp::MutateStatusOnly,
                             );
                         } else if let Some(p) = other.strip_prefix("discard:") {
-                            self.enqueue(
-                                vec!["checkout".into(), "--".into(), p.into()],
-                                GitOp::MutateStatusOnly,
-                            );
+                            self.pending_confirm = Some((
+                                format!("discard:{p}"),
+                                format!("Discard unstaged changes to `{p}`?"),
+                            ));
+                        } else if let Some(h) = other.strip_prefix("commit:") {
+                            if !self.expanded_commits.remove(h) {
+                                self.expanded_commits.insert(h.to_string());
+                                if !self.commit_files.contains_key(h) {
+                                    self.enqueue(
+                                        vec![
+                                            "--no-optional-locks".into(),
+                                            "diff-tree".into(),
+                                            "--no-commit-id".into(),
+                                            "--name-status".into(),
+                                            "-r".into(),
+                                            "--root".into(),
+                                            h.into(),
+                                        ],
+                                        GitOp::CommitFiles(h.into()),
+                                    );
+                                }
+                            }
+                        } else if let Some(rest) = other.strip_prefix("commit-file-diff:") {
+                            if let Some((hash, path)) = rest.split_once(':') {
+                                self.enqueue(
+                                    vec![
+                                        "--no-optional-locks".into(),
+                                        "show".into(),
+                                        "-U99999".into(),
+                                        hash.into(),
+                                        "--".into(),
+                                        path.into(),
+                                    ],
+                                    GitOp::OpenDiffInEditor(path.into()),
+                                );
+                            }
                         } else if let Some(h) = other.strip_prefix("show-commit:") {
                             self.enqueue(
                                 vec![
@@ -627,6 +877,26 @@ impl Plugin for GitStudioPlugin {
                                 vec!["checkout".into(), b.into()],
                                 GitOp::MutateAndRefresh,
                             );
+                        } else if let Some(b) = other.strip_prefix("merge:") {
+                            self.enqueue(
+                                vec!["merge".into(), b.into()],
+                                GitOp::MutateAndRefresh,
+                            );
+                        } else if let Some(b) = other.strip_prefix("delete-branch:") {
+                            self.pending_confirm = Some((
+                                format!("delete-branch:{b}"),
+                                format!("Delete branch `{b}`?"),
+                            ));
+                        } else if let Some(r) = other.strip_prefix("stash-pop:") {
+                            self.enqueue(
+                                vec!["stash".into(), "pop".into(), r.into()],
+                                GitOp::MutateAndRefresh,
+                            );
+                        } else if let Some(r) = other.strip_prefix("stash-drop:") {
+                            self.pending_confirm = Some((
+                                format!("stash-drop:{r}"),
+                                format!("Drop stash `{r}`?"),
+                            ));
                         } else {
                             return false;
                         }
@@ -634,15 +904,21 @@ impl Plugin for GitStudioPlugin {
                 }
                 true
             }
-            UiEvent::InputChange { id, value } => {
-                match id.as_str() {
-                    "git-commit-input" => self.commit_msg = value,
-                    "git-filter-input" => self.filter_text = value,
-                    "git-new-branch" => self.new_branch_name = value,
-                    _ => return false,
+            UiEvent::InputChange { id, value } => match id.as_str() {
+                "git-commit-input" => {
+                    self.commit_msg = value;
+                    false
                 }
-                true
-            }
+                "git-new-branch" => {
+                    self.new_branch_name = value;
+                    false
+                }
+                "git-filter-input" => {
+                    self.filter_text = value;
+                    true
+                }
+                _ => false,
+            },
             UiEvent::InputSubmit { id, value } => {
                 let v = value.trim().to_string();
                 if v.is_empty() {
@@ -673,43 +949,75 @@ impl Plugin for GitStudioPlugin {
     }
 
     fn render(&self, _panel_id: &str) -> UiNode {
+        let active_tab_id = match self.tab {
+            Tab::Changes => "tab-changes",
+            Tab::History => "tab-history",
+            Tab::Branches => "tab-branches",
+        };
         let toolbar = UiNode::toolbar(vec![
-            UiNode::row(
-                4.0,
-                vec![
-                    tab_btn("tab-changes", "Changes", self.tab == Tab::Changes),
-                    tab_btn("tab-history", "History", self.tab == Tab::History),
-                    tab_btn("tab-branches", "Branches", self.tab == Tab::Branches),
+            segmented(
+                "git-studio-tabs",
+                &[
+                    ("tab-changes", "Changes"),
+                    ("tab-history", "History"),
+                    ("tab-branches", "Branches"),
                 ],
+                active_tab_id,
             ),
             UiNode::row(
                 4.0,
                 vec![
-                    UiNode::button("git-fetch", "Fetch"),
-                    UiNode::button("git-pull", "Pull"),
-                    UiNode::button("git-push", "Push"),
-                    UiNode::button("git-refresh", "↻"),
+                    UiNode::button("git-fetch", "Fetch").with_tooltip("Fetch from remote"),
+                    UiNode::button("git-pull", "Pull").with_tooltip("Pull from remote"),
+                    UiNode::button("git-push", "Push").with_tooltip("Push to remote"),
+                    UiNode::button("git-refresh", "Refresh").with_tooltip("Refresh git status"),
                 ],
             ),
         ]);
 
         let mut body = Vec::new();
         if let Some(ref err) = self.last_error {
-            body.push(UiNode::card(
-                6.0,
-                4.0,
-                vec![txt("Error", false, true, false), txt(err, true, false, false)],
-            ));
+            body.push(UiNode::Card {
+                tone: Some("error".to_string()),
+                pad: Some(8.0),
+                gap: Some(4.0),
+                children: vec![
+                    row_between(vec![
+                        txt("Error", false, true, false),
+                        UiNode::button("git-dismiss-error", "Dismiss"),
+                    ]),
+                    txt(err, true, false, false),
+                ],
+            });
+        }
+        if let Some((_, ref desc)) = self.pending_confirm {
+            body.push(UiNode::Card {
+                tone: Some("warning".to_string()),
+                pad: Some(8.0),
+                gap: Some(6.0),
+                children: vec![
+                    txt(desc, false, true, false),
+                    UiNode::row(
+                        6.0,
+                        vec![
+                            UiNode::button_tone("git-confirm-destructive", "Confirm", Tone::Danger),
+                            UiNode::button("git-cancel-destructive", "Cancel"),
+                        ],
+                    ),
+                ],
+            });
         }
 
         match self.tab {
             Tab::Changes => {
-                body.push(UiNode::text_input(
-                    "git-commit-input",
-                    self.commit_msg.clone(),
-                    "Commit message (Enter)...",
-                    Some("Commit"),
-                ));
+                body.push(UiNode::TextInput {
+                    id: "git-commit-input".to_string(),
+                    value: self.commit_msg.clone(),
+                    placeholder: "Commit message (Enter)...".to_string(),
+                    submit_label: Some("Commit".to_string()),
+                    style: Some("inline".to_string()),
+                    clear_on_submit: Some(true),
+                });
                 let branch_pill = if self.branch.is_empty() {
                     "⎇ git".to_string()
                 } else {
@@ -720,23 +1028,59 @@ impl Plugin for GitStudioPlugin {
                     UiNode::row(
                         4.0,
                         vec![
-                            UiNode::button("git-stage-all", "Stage All"),
-                            UiNode::button("git-unstage-all", "Unstage All"),
+                            UiNode::button("git-stash-push", "Stash")
+                                .with_tooltip("Stash current working tree changes"),
+                            UiNode::button("git-stage-all", "Stage All")
+                                .with_tooltip("Stage all modified and untracked files"),
+                            UiNode::button("git-unstage-all", "Unstage All")
+                                .with_tooltip("Unstage all staged changes"),
                         ],
                     ),
                 ]));
-                body.push(UiNode::text_input(
+                if self.confirm_stage_all {
+                    let unstaged_total =
+                        self.changes.iter().filter(|c| c.is_unstaged()).count()
+                            + self.truncated_changes;
+                    body.push(UiNode::card(
+                        6.0,
+                        4.0,
+                        vec![
+                            txt(
+                                format!("Stage {unstaged_total} files? Check .gitignore if this includes build artifacts."),
+                                false,
+                                true,
+                                false,
+                            ),
+                            UiNode::row(
+                                4.0,
+                                vec![
+                                    UiNode::primary_button(
+                                        "git-confirm-stage-all",
+                                        format!("Confirm Stage All ({unstaged_total})"),
+                                    ),
+                                    UiNode::button("git-cancel-stage-all", "Cancel"),
+                                ],
+                            ),
+                        ],
+                    ));
+                }
+                body.push(UiNode::inline_input(
                     "git-filter-input",
                     self.filter_text.clone(),
                     "Filter changed files...",
-                    None,
                 ));
 
-                let conflicts: Vec<UiNode> = self
-                    .changes
-                    .iter()
-                    .filter(|c| c.is_conflict())
-                    .take(20)
+                let all_conflicts: Vec<&FileChange> =
+                    self.changes.iter().filter(|c| c.is_conflict()).collect();
+                let total_conflicts = all_conflicts.len();
+                let conflict_limit = if self.conflict_limit == 0 {
+                    DEFAULT_CONFLICT_PAGE
+                } else {
+                    self.conflict_limit
+                };
+                let mut conflicts: Vec<UiNode> = all_conflicts
+                    .into_iter()
+                    .take(conflict_limit)
                     .map(|c| {
                         row_between(vec![
                             UiNode::row(
@@ -749,17 +1093,30 @@ impl Plugin for GitStudioPlugin {
                             UiNode::row(
                                 2.0,
                                 vec![
-                                    UiNode::button(format!("ours:{}", c.path), "Ours"),
-                                    UiNode::button(format!("theirs:{}", c.path), "Theirs"),
-                                    UiNode::primary_button(format!("stage:{}", c.path), "Resolved"),
+                                    UiNode::button(format!("ours:{}", c.path), "Ours")
+                                        .with_tooltip("Resolve conflict using ours"),
+                                    UiNode::button(format!("theirs:{}", c.path), "Theirs")
+                                        .with_tooltip("Resolve conflict using theirs"),
+                                    UiNode::primary_button(format!("stage:{}", c.path), "Resolved")
+                                        .with_tooltip("Mark conflict as resolved and stage"),
                                 ],
                             ),
                         ])
                     })
                     .collect();
-                if !conflicts.is_empty() {
+                if total_conflicts > conflict_limit {
+                    conflicts.push(
+                        UiNode::button(
+                            "load-more-conflicts",
+                            format!("Load more conflicts ({conflict_limit}/{total_conflicts})"),
+                        )
+                        .with_tooltip("Load more conflicted files"),
+                    );
+                }
+                let has_conflicts = !conflicts.is_empty();
+                if has_conflicts {
                     body.push(UiNode::section(
-                        format!("Conflicts ({})", conflicts.len()),
+                        format!("Conflicts ({total_conflicts})"),
                         conflicts,
                     ));
                 }
@@ -767,50 +1124,199 @@ impl Plugin for GitStudioPlugin {
                 let staged_count = self.changes.iter().filter(|c| c.is_staged()).count();
                 let unstaged_count = self.changes.iter().filter(|c| c.is_unstaged()).count();
 
-                body.push(UiNode::section(
-                    format!("Staged ({staged_count})"),
-                    self.render_tree_section("staged", true),
-                ));
-                body.push(UiNode::section(
-                    format!("Changes ({unstaged_count})"),
-                    self.render_tree_section("unstaged", false),
-                ));
+                if self.changes.is_empty() && !has_conflicts {
+                    body.push(UiNode::empty_state_with_icon(
+                        "git",
+                        if self.running.is_some() {
+                            "Loading Git Status…"
+                        } else {
+                            "Working Tree Clean"
+                        },
+                        if self.running.is_some() {
+                            "Querying repository status."
+                        } else {
+                            "No modified or untracked files in this repository."
+                        },
+                        Some("git-refresh"),
+                        Some("Refresh"),
+                    ));
+                } else {
+                    body.push(UiNode::section(
+                        format!("Staged ({staged_count})"),
+                        self.render_tree_section("staged", true),
+                    ));
+                    body.push(UiNode::section(
+                        format!("Changes ({unstaged_count})"),
+                        self.render_tree_section("unstaged", false),
+                    ));
+                }
+                if self.truncated_changes > 0 {
+                    body.push(txt(
+                        format!(
+                            "Showing first {} changes (+{} more not shown)",
+                            self.changes.len(),
+                            self.truncated_changes
+                        ),
+                        true,
+                        false,
+                        false,
+                    ));
+                }
             }
             Tab::History => {
-                for c in self.commits.iter().take(25) {
-                    body.push(row_between(vec![
-                        UiNode::row(
-                            6.0,
-                            vec![UiNode::badge(c.hash.clone()), txt(&c.subject, false, true, false)],
-                        ),
-                        UiNode::row(
-                            6.0,
-                            vec![
-                                txt(format!("{} · {}", c.author, c.when), true, false, false),
-                                UiNode::button(format!("show-commit:{}", c.hash), "Diff"),
-                            ],
-                        ),
-                    ]));
+                if self.commits.is_empty() {
+                    body.push(UiNode::empty_state_with_icon(
+                        "git",
+                        if self.running.is_some() {
+                            "Loading Commit History…"
+                        } else {
+                            "No Commits Found"
+                        },
+                        "Refresh to load recent git commits.",
+                        Some("git-refresh"),
+                        Some("Refresh"),
+                    ));
+                }
+                for c in &self.commits {
+                    let is_open = self.expanded_commits.contains(&c.hash);
+                    let mut children = Vec::new();
+                    if is_open {
+                        children.push(row_between(vec![
+                            txt(format!("Author: {}", c.author), true, false, false),
+                            UiNode::button(format!("show-commit:{}", c.hash), "Full Diff"),
+                        ]));
+                        if let Some(files) = self.commit_files.get(&c.hash) {
+                            let file_limit = *self
+                                .commit_file_limits
+                                .get(&c.hash)
+                                .unwrap_or(&DEFAULT_COMMIT_FILE_PAGE);
+                            for (status, path) in files.iter().take(file_limit) {
+                                children.push(row_between(vec![
+                                    UiNode::row(
+                                        4.0,
+                                        vec![
+                                            UiNode::badge(status.clone()),
+                                            UiNode::button(format!("open:{path}"), path.clone()),
+                                        ],
+                                    ),
+                                    UiNode::button(
+                                        format!("commit-file-diff:{}:{path}", c.hash),
+                                        "Diff",
+                                    )
+                                    .with_tooltip("View file diff in commit"),
+                                ]));
+                            }
+                            if files.len() > file_limit {
+                                children.push(
+                                    UiNode::button(
+                                        format!("load-more-commit-files:{}", c.hash),
+                                        format!("Load more files ({file_limit}/{})", files.len()),
+                                    )
+                                    .with_tooltip("Load more files in this commit"),
+                                );
+                            }
+                        } else {
+                            children.push(txt("Loading changed files…", true, false, false));
+                        }
+                    }
+                    body.push(UiNode::Collapsible {
+                        id: format!("commit:{}", c.hash),
+                        title: format!("{} · {} ({})", c.hash, c.subject, c.when),
+                        badge: self
+                            .commit_files
+                            .get(&c.hash)
+                            .map(|f| f.len().to_string()),
+                        open: is_open,
+                        children,
+                    });
+                }
+                if self.has_more_commits {
+                    body.push(
+                        UiNode::button(
+                            "load-more-commits",
+                            format!("Load more commits… ({} loaded)", self.commits.len()),
+                        )
+                        .with_tooltip("Fetch the next 25 commits from git history"),
+                    );
                 }
             }
             Tab::Branches => {
-                body.push(UiNode::text_input(
-                    "git-new-branch",
-                    self.new_branch_name.clone(),
-                    "New branch name (Enter)...",
-                    Some("Create"),
-                ));
-                for b in self.branches.iter().take(40) {
+                body.push(UiNode::TextInput {
+                    id: "git-new-branch".to_string(),
+                    value: self.new_branch_name.clone(),
+                    placeholder: "New branch name (Enter)...".to_string(),
+                    submit_label: Some("Create".to_string()),
+                    style: Some("inline".to_string()),
+                    clear_on_submit: Some(true),
+                });
+                let branch_limit = if self.branch_limit == 0 {
+                    DEFAULT_BRANCH_PAGE
+                } else {
+                    self.branch_limit
+                };
+                for b in self.branches.iter().take(branch_limit) {
                     let right = if b.current {
                         UiNode::badge("current")
                     } else {
-                        UiNode::button(format!("checkout:{}", b.name), "Checkout")
+                        UiNode::row(
+                            2.0,
+                            vec![
+                                UiNode::button(format!("checkout:{}", b.name), "Checkout")
+                                    .with_tooltip("Switch to branch"),
+                                UiNode::button(format!("merge:{}", b.name), "Merge")
+                                    .with_tooltip("Merge branch into current branch"),
+                                UiNode::button(format!("delete-branch:{}", b.name), "Delete")
+                                    .with_tooltip("Delete local branch"),
+                            ],
+                        )
                     };
                     body.push(row_between(vec![
                         txt(&b.name, false, b.current, true),
                         right,
                     ]));
                 }
+                if self.branches.len() > branch_limit {
+                    body.push(
+                        UiNode::button(
+                            "load-more-branches",
+                            format!("Load more branches ({branch_limit}/{})", self.branches.len()),
+                        )
+                        .with_tooltip("Load more local branches"),
+                    );
+                }
+                let stash_limit = if self.stash_limit == 0 {
+                    DEFAULT_STASH_PAGE
+                } else {
+                    self.stash_limit
+                };
+                let mut stash_nodes = vec![UiNode::button("git-stash-push", "Stash Push")];
+                for (r, msg) in self.stashes.iter().take(stash_limit) {
+                    stash_nodes.push(row_between(vec![
+                        UiNode::row(4.0, vec![UiNode::badge(r.clone()), txt(msg, true, false, false)]),
+                        UiNode::row(
+                            2.0,
+                            vec![
+                                UiNode::button(format!("stash-pop:{r}"), "Pop")
+                                    .with_tooltip("Apply and remove stash"),
+                                UiNode::button(format!("stash-drop:{r}"), "Drop")
+                                    .with_tooltip("Discard stash"),
+                            ],
+                        ),
+                    ]));
+                }
+                if self.stashes.len() > stash_limit {
+                    stash_nodes.push(
+                        UiNode::button(
+                            "load-more-stashes",
+                            format!("Load more stashes ({stash_limit}/{})", self.stashes.len()),
+                        )
+                        .with_tooltip("Load more git stashes"),
+                    );
+                }
+                body.push(UiNode::section(
+                    format!("Stashes ({})", self.stashes.len()),
+                    stash_nodes,
+                ));
             }
         }
 
@@ -825,14 +1331,15 @@ impl Plugin for GitStudioPlugin {
             Some(cur) => format!("Running git {}...", cur.cmd_label),
             None => "Ready".to_string(),
         };
+        let total_changed = self.changes.len() + self.truncated_changes;
         let status = UiNode::status_bar(
-            format!("{branch_label} · {} changed", self.changes.len()),
+            format!("{branch_label} · {total_changed} changed"),
             right_status,
         );
 
         UiNode::column(
-            6.0,
-            6.0,
+            0.0,
+            0.0,
             vec![
                 toolbar,
                 UiNode::scroll_column("git-studio-scroll", 4.0, body),
@@ -843,3 +1350,58 @@ impl Plugin for GitStudioPlugin {
 }
 
 export_plugin!(GitStudioPlugin);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn has_button_id(node: &UiNode, needle: &str) -> bool {
+        match node {
+            UiNode::Button { id, .. } => id == needle,
+            UiNode::Column { children, .. }
+            | UiNode::Row { children, .. }
+            | UiNode::ScrollColumn { children, .. }
+            | UiNode::Toolbar { children }
+            | UiNode::Section { children, .. }
+            | UiNode::Card { children, .. }
+            | UiNode::Collapsible { children, .. } => {
+                children.iter().any(|c| has_button_id(c, needle))
+            }
+            _ => false,
+        }
+    }
+
+    #[test]
+    fn tree_section_emits_lazy_load_buttons_and_expands_limits_on_click() {
+        let mut p = GitStudioPlugin::default();
+        for d in 0..30 {
+            p.changes.push(FileChange {
+                index_status: ' ',
+                work_status: 'M',
+                path: format!("dir_{d:02}/file.rs"),
+            });
+        }
+        let nodes = p.render_tree_section("unstaged", false);
+        assert!(nodes.iter().any(|n| has_button_id(n, "load-more-dirs:unstaged")));
+        p.on_event(UiEvent::Click {
+            id: "load-more-dirs:unstaged".into(),
+        });
+        let nodes2 = p.render_tree_section("unstaged", false);
+        assert!(!nodes2.iter().any(|n| has_button_id(n, "load-more-dirs:unstaged")));
+    }
+
+    #[test]
+    fn parse_log_append_preserves_previous_commits_and_tracks_has_more() {
+        let mut p = GitStudioPlugin::default();
+        let batch1: String = (0..25)
+            .map(|i| format!("h{i}\tAlice\t1h\tmsg {i}\n"))
+            .collect();
+        p.parse_log(&batch1, false);
+        assert_eq!(p.commits.len(), 25);
+        assert!(p.has_more_commits);
+
+        p.parse_log("h25\tBob\t2h\tlast\n", true);
+        assert_eq!(p.commits.len(), 26);
+        assert!(!p.has_more_commits);
+    }
+}

@@ -6,12 +6,13 @@ use gpui_kit::{
 };
 use tul_core::LayoutSettings;
 use tul_gpui::{register_keybindings, WorkspaceModel};
-use tul_studio::studio::commands::{apply_studio_keybindings_and_menus, snapshot_base_keybindings};
+use tul_studio::studio::commands::snapshot_base_keybindings;
 use tul_studio::studio::debugger::DebugSubTab;
 use tul_studio::studio::panels::{
     sync_kit_theme, CodegenPanel, ConsolePanel, DebuggerPanel, FileEditorPanel, InspectorPanel,
     LauncherPanel, PerfPanel, PluginPanelView, PreviewPanel, ProjectFilesPanel, ScriptEditorPanel,
-    SettingsPanel, StateInspectorPanel, TerminalPanel, TracePanel,
+    SearchReplacePanel, SettingsPanel, StateInspectorPanel, TerminalPanel, TracePanel,
+    WelcomePanel,
 };
 use tul_studio::studio::{
     bind_studio_menu_handlers, studio_default_layout, StudioRootView, StudioState,
@@ -87,10 +88,36 @@ fn main() {
             snapshot_base_keybindings(cx);
 
             let studio = cx.new(StudioState::new);
-            let initial_settings = studio.read(cx).settings.clone();
-            let initial_theme = initial_settings.theme_id();
-            sync_kit_theme(initial_theme, cx);
-            apply_studio_keybindings_and_menus(&initial_settings, cx);
+            let (
+                initial_settings,
+                initial_theme,
+                initial_plugin_theme,
+                init_plugin_menus,
+                init_plugin_panels,
+            ) = {
+                let s = studio.read(cx);
+                let (pm, pp) = s.snapshot_plugin_menus_and_panels();
+                (
+                    s.settings.clone(),
+                    s.settings.theme_id(),
+                    s.active_plugin_theme.clone(),
+                    pm,
+                    pp,
+                )
+            };
+            if let Some(ref contrib) = initial_plugin_theme {
+                let custom = tul_studio::studio::panels::theme_from_contribution(contrib);
+                let kit_id = tul_studio::studio::panels::kit_theme_id_for_tul_theme(&custom);
+                sync_kit_theme(kit_id, cx);
+            } else {
+                sync_kit_theme(initial_theme, cx);
+            }
+            tul_studio::studio::apply_studio_keybindings_and_menus_with_context(
+                &initial_settings,
+                &init_plugin_menus,
+                &init_plugin_panels,
+                cx,
+            );
             studio.update(cx, |s, cx| {
                 if let Some(ref target) = cli.target {
                     s.set_target_binary_path(target.clone(), cx);
@@ -127,8 +154,148 @@ fn main() {
                 s.workspace = Some(workspace.downgrade());
             });
 
+            {
+                let st_close_ctx = studio.clone();
+                let st_contrib = studio.clone();
+                workspace.update(cx, |ws, _cx| {
+                    ws.on_open_tab_context_menu = Some(std::rc::Rc::new(move |cx| {
+                        st_close_ctx.update(cx, |s, cx| s.close_context_menu(cx));
+                    }));
+                    ws.tab_context_menu_contributor = Some(std::rc::Rc::new(
+                        move |stack_id, comp_id, ws_model| {
+                            use tul_gpui::TabContextMenuItem;
+                            let mut extra = Vec::new();
+
+                            let saved_ids: Vec<tul_core::NodeId> = ws_model
+                                .engine
+                                .node(stack_id)
+                                .map(|st| st.children.clone())
+                                .unwrap_or_default();
+                            if !saved_ids.is_empty() {
+                                let st_saved = st_contrib.clone();
+                                let sid_saved = stack_id.clone();
+                                extra.push(TabContextMenuItem::Action {
+                                    id: "ctx-close-saved".into(),
+                                    label: "Close Saved Tabs".into(),
+                                    disabled: false,
+                                    danger: false,
+                                    on_select: std::rc::Rc::new(move |cx| {
+                                        let dirty = st_saved.read(cx).dirty_files.clone();
+                                        let ws_opt = st_saved.read(cx).workspace_entity();
+                                        if let Some(ws_e) = ws_opt {
+                                            ws_e.update(cx, |w, cx| {
+                                                let to_close: Vec<tul_core::NodeId> = w
+                                                    .engine
+                                                    .node(&sid_saved)
+                                                    .map(|n| {
+                                                        n.children
+                                                            .iter()
+                                                            .filter(|cid| {
+                                                                w.engine
+                                                                    .get_component_by_id(cid)
+                                                                    .and_then(|cn| cn.as_component())
+                                                                    .is_some_and(|c| {
+                                                                        if !c.is_closeable {
+                                                                            return false;
+                                                                        }
+                                                                        if c.component_name == "file_editor"
+                                                                            && let Some(p) = c
+                                                                                .component_state
+                                                                                .get("path")
+                                                                                .and_then(|v| v.as_str())
+                                                                        {
+                                                                            return !dirty.contains(
+                                                                                &std::path::PathBuf::from(p),
+                                                                            );
+                                                                        }
+                                                                        true
+                                                                    })
+                                                            })
+                                                            .cloned()
+                                                            .collect()
+                                                    })
+                                                    .unwrap_or_default();
+                                                for cid in to_close {
+                                                    w.close_component(&cid, cx);
+                                                }
+                                            });
+                                        }
+                                    }),
+                                });
+                            }
+
+                            if let Some(comp) = ws_model
+                                .engine
+                                .get_component_by_id(comp_id)
+                                .and_then(|n| n.as_component())
+                                && comp.component_name == "file_editor"
+                                && let Some(path_str) = comp
+                                    .component_state
+                                    .get("path")
+                                    .and_then(|v| v.as_str())
+                                    .map(ToString::to_string)
+                            {
+                                let path_abs = path_str.clone();
+                                extra.push(TabContextMenuItem::Action {
+                                    id: "ctx-copy-path".into(),
+                                    label: "Copy Path".into(),
+                                    disabled: false,
+                                    danger: false,
+                                    on_select: std::rc::Rc::new(move |cx| {
+                                        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
+                                            path_abs.clone(),
+                                        ));
+                                    }),
+                                });
+
+                                let path_rel_src = path_str.clone();
+                                let st_rel = st_contrib.clone();
+                                extra.push(TabContextMenuItem::Action {
+                                    id: "ctx-copy-rel-path".into(),
+                                    label: "Copy Relative Path".into(),
+                                    disabled: false,
+                                    danger: false,
+                                    on_select: std::rc::Rc::new(move |cx| {
+                                        let root = st_rel.read(cx).project_root.clone();
+                                        let p = std::path::PathBuf::from(&path_rel_src);
+                                        let rel = p
+                                            .strip_prefix(&root)
+                                            .unwrap_or(&p)
+                                            .to_string_lossy()
+                                            .into_owned();
+                                        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(rel));
+                                    }),
+                                });
+
+                                let path_rev = path_str;
+                                let st_rev = st_contrib.clone();
+                                extra.push(TabContextMenuItem::Action {
+                                    id: "ctx-reveal-tree".into(),
+                                    label: "Reveal in Project Tree".into(),
+                                    disabled: false,
+                                    danger: false,
+                                    on_select: std::rc::Rc::new(move |cx| {
+                                        let target = std::path::PathBuf::from(&path_rev);
+                                        st_rev.update(cx, |s, cx| {
+                                            s.reveal_in_project_tree(target, cx);
+                                        });
+                                    }),
+                                });
+                            }
+
+                            extra
+                        },
+                    ));
+                });
+            }
+
             workspace.update(cx, |ws, cx| {
-                ws.set_theme(initial_theme, cx);
+                if let Some(ref contrib) = initial_plugin_theme {
+                    let custom = tul_studio::studio::panels::theme_from_contribution(contrib);
+                    ws.set_custom_theme(custom, cx);
+                } else {
+                    ws.set_theme(initial_theme, cx);
+                }
                 let s = studio.clone();
                 ws.register_component("launcher", move |ctx, w, cx| {
                     let st = s.clone();
@@ -139,6 +306,12 @@ fn main() {
                 ws.register_component("project_files", move |ctx, w, cx| {
                     let st = s.clone();
                     cx.new(|cx| ProjectFilesPanel::new(ctx, st, w, cx)).into()
+                });
+
+                let s = studio.clone();
+                ws.register_component("search_replace", move |ctx, w, cx| {
+                    let st = s.clone();
+                    cx.new(|cx| SearchReplacePanel::new(ctx, st, w, cx)).into()
                 });
 
                 let s = studio.clone();
@@ -211,6 +384,12 @@ fn main() {
                 ws.register_component("settings", move |ctx, w, cx| {
                     let st = s.clone();
                     cx.new(|cx| SettingsPanel::new(ctx, st, w, cx)).into()
+                });
+
+                let s = studio.clone();
+                ws.register_component("welcome", move |ctx, _w, cx| {
+                    let st = s.clone();
+                    cx.new(|cx| WelcomePanel::new(ctx, st, cx)).into()
                 });
 
                 let plugin_panels: Vec<(String, String, String)> = {
@@ -350,7 +529,7 @@ fn main() {
                         .plugins
                         .values()
                         .map(|inst| {
-                            let m = inst.manifest();
+                            let m = inst.lock().unwrap_or_else(|e| e.into_inner()).manifest().clone();
                             serde_json::json!({
                                 "id": m.id,
                                 "name": m.name,
@@ -378,7 +557,7 @@ fn main() {
                         .plugins
                         .values()
                         .map(|inst| {
-                            let m = inst.manifest();
+                            let m = inst.lock().unwrap_or_else(|e| e.into_inner()).manifest().clone();
                             serde_json::json!({
                                 "id": m.id,
                                 "name": m.name,
@@ -499,11 +678,15 @@ fn main() {
                         .and_then(serde_json::Value::as_str)
                         .ok_or_else(|| "Missing required `plugin_id`".to_string())?;
                     let pm = st_plg_trace.read(cx).plugin_manager.clone();
-                    let mut guard = pm.lock().map_err(|_| "Plugin lock poisoned".to_string())?;
-                    let inst = guard
-                        .plugins
-                        .get_mut(pid)
-                        .ok_or_else(|| format!("Plugin `{pid}` not found"))?;
+                    let inst_arc = {
+                        let guard = pm.lock().map_err(|_| "Plugin lock poisoned".to_string())?;
+                        guard
+                            .plugin_handle(pid)
+                            .ok_or_else(|| format!("Plugin `{pid}` not found"))?
+                    };
+                    let mut inst = inst_arc
+                        .lock()
+                        .map_err(|_| "Plugin instance lock poisoned".to_string())?;
                     if let Some(en) = args.get("enable").and_then(serde_json::Value::as_bool) {
                         inst.set_debug_enabled(en);
                     }
@@ -533,11 +716,15 @@ fn main() {
                         .and_then(serde_json::Value::as_str)
                         .ok_or_else(|| "Missing required `plugin_id`".to_string())?;
                     let pm = st_plg_inspect.read(cx).plugin_manager.clone();
-                    let guard = pm.lock().map_err(|_| "Plugin lock poisoned".to_string())?;
-                    let inst = guard
-                        .plugins
-                        .get(pid)
-                        .ok_or_else(|| format!("Plugin `{pid}` not found"))?;
+                    let inst_arc = {
+                        let guard = pm.lock().map_err(|_| "Plugin lock poisoned".to_string())?;
+                        guard
+                            .plugin_handle(pid)
+                            .ok_or_else(|| format!("Plugin `{pid}` not found"))?
+                    };
+                    let inst = inst_arc
+                        .lock()
+                        .map_err(|_| "Plugin instance lock poisoned".to_string())?;
                     let snap = inst.inspect_snapshot();
                     serde_json::to_value(&snap).map_err(|e| e.to_string())
                 });
@@ -549,11 +736,15 @@ fn main() {
                         .and_then(serde_json::Value::as_str)
                         .ok_or_else(|| "Missing required `plugin_id`".to_string())?;
                     let pm = st_plg_replay.read(cx).plugin_manager.clone();
-                    let mut guard = pm.lock().map_err(|_| "Plugin lock poisoned".to_string())?;
-                    let inst = guard
-                        .plugins
-                        .get_mut(pid)
-                        .ok_or_else(|| format!("Plugin `{pid}` not found"))?;
+                    let inst_arc = {
+                        let guard = pm.lock().map_err(|_| "Plugin lock poisoned".to_string())?;
+                        guard
+                            .plugin_handle(pid)
+                            .ok_or_else(|| format!("Plugin `{pid}` not found"))?
+                    };
+                    let mut inst = inst_arc
+                        .lock()
+                        .map_err(|_| "Plugin instance lock poisoned".to_string())?;
                     let replayed = if let Some(ev_val) = args.get("event") {
                         let ev: tul_plugin_abi::UiEvent = serde_json::from_value(ev_val.clone())
                             .map_err(|e| format!("Invalid UiEvent: {e}"))?;
@@ -601,11 +792,11 @@ fn main() {
                 size(px(1440.0), px(900.0)),
                 cx,
             ));
-            gpui_kit::open_window(
+            let win_task = gpui_kit::open_window(
                 WindowOptions {
                     window_bounds: Some(bounds),
                     titlebar: Some(TitlebarOptions {
-                        title: Some("TulStudio — GPUI Playwright Sandbox".into()),
+                        title: Some("TulStudio".into()),
                         ..Default::default()
                     }),
                     focus: true,
@@ -613,11 +804,14 @@ fn main() {
                     ..Default::default()
                 },
                 cx,
-                |window, cx| {
+                move |window, cx| {
                     cx.new(|cx| StudioRootView::new(workspace.clone(), studio.clone(), window, cx))
                 },
-            )
-            .expect("Failed to open TulStudio window");
+            );
+            cx.spawn(async move |_| {
+                win_task.await.expect("Failed to open TulStudio window");
+            })
+            .detach();
 
             cx.activate(true);
         });

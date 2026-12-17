@@ -10,10 +10,12 @@ pub mod plugin_panel;
 pub mod preview;
 pub mod project_files;
 pub mod script_editor;
+pub mod search_replace;
 pub mod settings;
 pub mod state_inspector;
 pub mod terminal;
 pub mod trace;
+pub mod welcome;
 
 pub use codegen::CodegenPanel;
 pub use command_palette::CommandPaletteView;
@@ -23,14 +25,16 @@ pub use file_editor::FileEditorPanel;
 pub use inspector::InspectorPanel;
 pub use launcher::LauncherPanel;
 pub use perf::PerfPanel;
-pub use plugin_panel::{theme_from_contribution, PluginPanelView};
+pub use plugin_panel::{kit_theme_id_for_tul_theme, theme_from_contribution, PluginPanelView};
 pub use preview::PreviewPanel;
 pub use project_files::ProjectFilesPanel;
 pub use script_editor::ScriptEditorPanel;
+pub use search_replace::SearchReplacePanel;
 pub use settings::SettingsPanel;
 pub use state_inspector::StateInspectorPanel;
 pub use terminal::TerminalPanel;
 pub use trace::TracePanel;
+pub use welcome::WelcomePanel;
 
 pub use tul_ui::{
     empty_state, panel_toolbar, section_heading, segmented_item, segmented_track, sync_kit_theme,

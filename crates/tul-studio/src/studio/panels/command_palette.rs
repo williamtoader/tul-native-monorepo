@@ -42,6 +42,11 @@ pub fn register_palette_keybindings(cx: &mut App) {
 #[derive(Clone)]
 pub enum PaletteEntry {
     Command(&'static CommandSpec),
+    PluginCommand {
+        plugin_id: String,
+        label: String,
+        command: String,
+    },
     RunConfiguration(RunConfig),
     File {
         relative: String,
@@ -66,7 +71,7 @@ impl PaletteEntry {
             Self::File { .. } => "Files",
             Self::Symbol { .. } => "Symbols",
             Self::Text(_) => "Text",
-            Self::Command(_) => "Actions",
+            Self::Command(_) | Self::PluginCommand { .. } => "Actions",
             Self::RunConfiguration(_) => "Run Configurations",
         }
     }
@@ -86,7 +91,7 @@ impl PaletteEntry {
                 ..
             } => Some((abs_path.clone(), relative.clone(), Some(*line))),
             Self::Text(m) => Some((m.abs_path.clone(), m.relative.clone(), Some(m.line))),
-            Self::Command(_) | Self::RunConfiguration(_) => None,
+            Self::Command(_) | Self::PluginCommand { .. } | Self::RunConfiguration(_) => None,
         }
     }
 
@@ -95,13 +100,14 @@ impl PaletteEntry {
             Self::File { relative, .. } | Self::Symbol { relative, .. } => Some(relative.as_str()),
             Self::Text(m) => Some(m.relative.as_str()),
             Self::Command(spec) => Some(spec.id),
+            Self::PluginCommand { command, .. } => Some(command.as_str()),
             Self::RunConfiguration(cfg) => Some(cfg.name.as_str()),
         }
     }
 
     fn primary_action_label(&self) -> &'static str {
         match self {
-            Self::Command(_) | Self::RunConfiguration(_) => "Run",
+            Self::Command(_) | Self::PluginCommand { .. } | Self::RunConfiguration(_) => "Run",
             Self::File { .. } | Self::Symbol { .. } | Self::Text(_) => "Open",
         }
     }
@@ -242,6 +248,58 @@ fn match_legacy_files(
         .collect()
 }
 
+fn match_tier_score(query: &str, candidate: &str) -> Option<i32> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Some(0);
+    }
+    let c = candidate.trim();
+    if c == q {
+        return Some(20_000);
+    }
+    if c.eq_ignore_ascii_case(q) {
+        return Some(18_000);
+    }
+    let len_penalty = (c.len().saturating_sub(q.len())).min(200) as i32;
+    if c.starts_with(q) {
+        return Some(14_000 - len_penalty);
+    }
+    let q_lower = q.to_ascii_lowercase();
+    let c_lower = c.to_ascii_lowercase();
+    if c_lower.starts_with(&q_lower) {
+        return Some(12_000 - len_penalty);
+    }
+    if let Some(pos) = c.find(q) {
+        let before_ok = pos == 0 || !c.as_bytes()[pos - 1].is_ascii_alphanumeric();
+        let after_idx = pos + q.len();
+        let after_ok = after_idx >= c.len() || !c.as_bytes()[after_idx].is_ascii_alphanumeric();
+        if before_ok && after_ok {
+            return Some(10_500 - pos.min(200) as i32);
+        }
+        return Some(8_000 - pos.min(200) as i32);
+    }
+    if let Some(pos) = c_lower.find(&q_lower) {
+        let before_ok = pos == 0 || !c_lower.as_bytes()[pos - 1].is_ascii_alphanumeric();
+        let after_idx = pos + q_lower.len();
+        let after_ok =
+            after_idx >= c_lower.len() || !c_lower.as_bytes()[after_idx].is_ascii_alphanumeric();
+        if before_ok && after_ok {
+            return Some(9_500 - pos.min(200) as i32);
+        }
+        return Some(7_000 - pos.min(200) as i32);
+    }
+    fuzzy_score(q, c)
+}
+
+fn unified_search_score(query: &str, primary: &str, secondary: Option<&str>) -> i32 {
+    let p_score = match_tier_score(query, primary).unwrap_or(0);
+    let s_score = secondary
+        .and_then(|s| match_tier_score(query, s))
+        .map(|s| s.saturating_sub(500))
+        .unwrap_or(0);
+    p_score.max(s_score)
+}
+
 fn build_search_entries(
     scope: SearchScope,
     query: &str,
@@ -303,32 +361,71 @@ fn build_search_entries(
                     out.push(PaletteEntry::Command(spec));
                 }
             } else {
-                for (f, target_line) in search_files(snap, query, 12) {
-                    out.push(PaletteEntry::File {
-                        relative: f.relative.clone(),
-                        abs_path: f.abs_path.clone(),
-                        ext: f.ext.clone(),
-                        target_line,
-                    });
+                let mut ranked: Vec<(i32, u8, String, PaletteEntry)> = Vec::new();
+                for (f, target_line) in search_files(snap, query, 20) {
+                    let score = unified_search_score(query, f.file_name(), Some(&f.relative));
+                    ranked.push((
+                        score,
+                        1,
+                        f.relative.clone(),
+                        PaletteEntry::File {
+                            relative: f.relative.clone(),
+                            abs_path: f.abs_path.clone(),
+                            ext: f.ext.clone(),
+                            target_line,
+                        },
+                    ));
                 }
-                for (sym, file) in search_symbols(snap, query, 12) {
-                    out.push(PaletteEntry::Symbol {
-                        name: sym.name.clone(),
-                        kind: sym.kind,
-                        relative: file.relative.clone(),
-                        abs_path: file.abs_path.clone(),
-                        line: sym.line,
-                        col: sym.col,
-                    });
+                for (sym, file) in search_symbols(snap, query, 20) {
+                    let score = unified_search_score(query, &sym.name, None);
+                    ranked.push((
+                        score,
+                        0,
+                        sym.name.clone(),
+                        PaletteEntry::Symbol {
+                            name: sym.name.clone(),
+                            kind: sym.kind,
+                            relative: file.relative.clone(),
+                            abs_path: file.abs_path.clone(),
+                            line: sym.line,
+                            col: sym.col,
+                        },
+                    ));
                 }
-                for m in text_hits.iter().take(10) {
-                    out.push(PaletteEntry::Text(m.clone()));
+                for m in text_hits.iter().take(25) {
+                    let score = unified_search_score(query, &m.line_text, Some(&m.relative));
+                    ranked.push((
+                        score,
+                        2,
+                        format!("{}:{}", m.relative, m.line),
+                        PaletteEntry::Text(m.clone()),
+                    ));
                 }
-                for cfg in filter_run_configs(query, run_configs).into_iter().take(5) {
-                    out.push(PaletteEntry::RunConfiguration(cfg));
+                for cfg in filter_run_configs(query, run_configs).into_iter().take(10) {
+                    let score = unified_search_score(query, &cfg.name, Some(&cfg.id));
+                    ranked.push((
+                        score,
+                        3,
+                        cfg.name.clone(),
+                        PaletteEntry::RunConfiguration(cfg),
+                    ));
                 }
-                for spec in filter_commands(query).into_iter().take(10) {
-                    out.push(PaletteEntry::Command(spec));
+                for spec in filter_commands(query).into_iter().take(20) {
+                    let score = unified_search_score(query, spec.title, Some(spec.id));
+                    ranked.push((
+                        score,
+                        4,
+                        spec.title.to_string(),
+                        PaletteEntry::Command(spec),
+                    ));
+                }
+                ranked.sort_by(|a, b| {
+                    b.0.cmp(&a.0)
+                        .then_with(|| a.1.cmp(&b.1))
+                        .then_with(|| a.2.cmp(&b.2))
+                });
+                for (_, _, _, entry) in ranked.into_iter().take(40) {
+                    out.push(entry);
                 }
             }
         }
@@ -617,7 +714,32 @@ impl CommandPaletteView {
             let s = self.studio.read(cx);
             (s.search_index.snapshot(), s.run_configs.configs.clone())
         };
-        let entries = build_search_entries(eff_scope, q, &snap, &self.text_results, &run_configs);
+        let mut entries =
+            build_search_entries(eff_scope, q, &snap, &self.text_results, &run_configs);
+        if matches!(eff_scope, SearchScope::Actions | SearchScope::All) {
+            let plugin_menus = self
+                .studio
+                .read(cx)
+                .plugin_manager
+                .try_lock()
+                .ok()
+                .map(|pm| pm.all_menus())
+                .unwrap_or_default();
+            let q_trim = q.trim();
+            for (pid, m) in plugin_menus {
+                if q_trim.is_empty()
+                    || fuzzy_score(q_trim, &m.label).is_some()
+                    || fuzzy_score(q_trim, &m.command).is_some()
+                    || fuzzy_score(q_trim, &pid).is_some()
+                {
+                    entries.push(PaletteEntry::PluginCommand {
+                        plugin_id: pid,
+                        label: m.label,
+                        command: m.command,
+                    });
+                }
+            }
+        }
         (eff_scope, entries, snap)
     }
 
@@ -693,6 +815,13 @@ impl CommandPaletteView {
                 } else {
                     window.dispatch_action((spec.make_action)(), cx);
                 }
+            }
+            PaletteEntry::PluginCommand {
+                plugin_id, command, ..
+            } => {
+                self.studio.update(cx, |s, cx| {
+                    s.dispatch_plugin_command(plugin_id, command, cx);
+                });
             }
         }
     }
@@ -997,7 +1126,7 @@ impl Render for CommandPaletteView {
                     ),
             );
 
-        // Optional JetBrains-style Directory Scope bar (shown in Text scope or whenever a folder filter is active)
+        // Optional enterpise-style Directory Scope bar (shown in Text scope or whenever a folder filter is active)
         let show_dir_bar = eff_scope == SearchScope::Text || self.text_dir_filter.is_some();
         if show_dir_bar {
             let dir_label = self
@@ -1074,6 +1203,7 @@ impl Render for CommandPaletteView {
                         .xsmall()
                         .icon(IconName::FolderOpen)
                         .label("Browse…")
+                        .tooltip("Choose a directory filter from disk")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.browse_text_dir_dialog(cx);
                         })),
@@ -1085,6 +1215,7 @@ impl Render for CommandPaletteView {
                         .xsmall()
                         .icon(IconName::Close)
                         .label("Clear")
+                        .tooltip("Clear directory filter")
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.set_text_dir_filter(None, window, cx);
                         })),
@@ -1227,7 +1358,8 @@ impl Render for CommandPaletteView {
                 )))
                 .xsmall()
                 .w_full()
-                .label(label);
+                .label(label.clone())
+                .tooltip(format!("Filter Command Palette scope to {}", scope.label()));
                 btn = if is_cur { btn.outline() } else { btn.ghost() };
                 scope_menu = scope_menu.child(btn.on_click(cx.listener(
                     move |this, _, window, cx| {
@@ -1238,7 +1370,7 @@ impl Render for CommandPaletteView {
             modal = modal.child(scope_menu);
         }
 
-        // Floating Directory Picker Popover (JetBrains-style folder filter)
+        // Floating Directory Picker Popover (enterpise-style folder filter)
         if self.dir_menu_open {
             let dir_q = self.dir_filter_input.read(cx).value().to_string();
             let filtered_dirs = filter_indexed_dirs(&snap, &dir_q, 40);
@@ -1266,7 +1398,8 @@ impl Render for CommandPaletteView {
             let mut whole_btn = Button::new("cmd-palette-dir-opt-all")
                 .xsmall()
                 .w_full()
-                .label("Whole Project");
+                .label("Whole Project")
+                .tooltip("Search across the entire workspace root");
             whole_btn = if is_whole {
                 whole_btn.outline()
             } else {
@@ -1290,6 +1423,7 @@ impl Render for CommandPaletteView {
                             .w_full()
                             .icon(IconName::FolderOpen)
                             .label(format!("Current File Folder: {cur_dir}"))
+                            .tooltip(format!("Restrict search to `{cur_dir}`"))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.set_text_dir_filter(Some(cur_dir_click.clone()), window, cx);
                             })),
@@ -1304,7 +1438,8 @@ impl Render for CommandPaletteView {
                 let mut btn = Button::new(SharedString::from(format!("cmd-palette-dir-opt-{idx}")))
                     .xsmall()
                     .w_full()
-                    .label(d_owned);
+                    .label(d_owned.clone())
+                    .tooltip(format!("Restrict search to `{d_owned}`"));
                 btn = if is_sel { btn.outline() } else { btn.ghost() };
                 dir_list = dir_list.child(
                     div().flex_none().child(btn.on_click(cx.listener(
@@ -1346,19 +1481,10 @@ impl Render for CommandPaletteView {
             modal = modal.child(dir_menu);
         }
 
-        div()
-            .id("command-palette-backdrop")
-            .occlude()
-            .absolute()
-            .inset_0()
-            .bg(rgba(0x00000084))
-            .pt(px(56.0))
-            .flex()
+        tul_ui::modal_backdrop("command-palette-backdrop")
             .flex_col()
-            .items_center()
-            .on_scroll(|_, _, cx| {
-                cx.stop_propagation();
-            })
+            .justify_start()
+            .pt(px(56.0))
             .on_mouse_down(gpui_kit::MouseButton::Left, move |_, _, cx| {
                 st_close.update(cx, |s, cx| s.close_command_palette(cx));
             })
@@ -1603,6 +1729,47 @@ fn render_result_row(
                 )
                 .into_any_element()
         }
+        PaletteEntry::PluginCommand { label, command, .. } => div()
+            .w_full()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .px(px(5.0))
+                            .py(px(1.0))
+                            .rounded(px(4.0))
+                            .bg(theme.bg_tab)
+                            .text_size(px(10.0))
+                            .text_color(theme.text_secondary)
+                            .child("Plugin"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .text_color(theme.text_primary)
+                            .truncate()
+                            .child(label.clone()),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(px(10.5))
+                    .text_color(theme.text_secondary)
+                    .child(command.clone()),
+            )
+            .into_any_element(),
         PaletteEntry::Command(spec) => {
             let shortcut = effective_shortcut(spec, settings).map(|s| format_shortcut_display(&s));
             let mut row = div()
@@ -1746,6 +1913,33 @@ fn render_detail_pane(
             preview,
             theme,
         ),
+        PaletteEntry::PluginCommand {
+            plugin_id,
+            label,
+            command,
+        } => div()
+            .flex_1()
+            .size_full()
+            .p(px(18.0))
+            .flex()
+            .flex_col()
+            .justify_center()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .text_size(px(14.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.text_primary)
+                    .child(label.clone()),
+            )
+            .child(
+                div()
+                    .text_size(px(11.5))
+                    .text_color(theme.text_secondary)
+                    .child(format!("{plugin_id} · {command}")),
+            )
+            .into_any_element(),
         PaletteEntry::Command(spec) => {
             let shortcut = effective_shortcut(spec, settings)
                 .map(|s| format_shortcut_display(&s))
@@ -2148,5 +2342,43 @@ mod tests {
         let mixed = filter_palette_entries("settings", &files);
         assert!(mixed.iter().any(|e| matches!(e, PaletteEntry::Command(_))));
         assert!(mixed.iter().any(|e| matches!(e, PaletteEntry::File { .. })));
+    }
+
+    #[test]
+    fn search_everywhere_prioritizes_exact_matches_over_type() {
+        use crate::studio::search::{IndexedFile, IndexedSymbol};
+        let mut snap = IndexSnapshot {
+            root: PathBuf::from("/repo"),
+            files: Vec::new(),
+            dirs: Vec::new(),
+            symbols: Vec::new(),
+            files_ready: true,
+            symbols_ready: true,
+        };
+        snap.files.push(IndexedFile {
+            relative: "src/foo_bar_extra.rs".to_string(),
+            abs_path: PathBuf::from("/repo/src/foo_bar_extra.rs"),
+            file_name_start: 4,
+            ext: "rs".to_string(),
+        });
+        snap.symbols.push(IndexedSymbol {
+            name: "alpha_helper".to_string(),
+            kind: SymbolKind::Function,
+            file_idx: 0,
+            line: 10,
+            col: 1,
+        });
+        let text_hits = vec![TextMatch {
+            relative: "src/foo_bar_extra.rs".to_string(),
+            abs_path: PathBuf::from("/repo/src/foo_bar_extra.rs"),
+            line: 42,
+            col: 0,
+            line_text: "foo".to_string(),
+        }];
+        let entries = build_search_entries(SearchScope::All, "foo", &snap, &text_hits, &[]);
+        assert!(
+            matches!(&entries[0], PaletteEntry::Text(m) if m.line_text == "foo"),
+            "exact text match must rank before fuzzy/prefix file match"
+        );
     }
 }

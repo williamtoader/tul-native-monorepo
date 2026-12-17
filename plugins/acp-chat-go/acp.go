@@ -151,38 +151,68 @@ func setAcpModel(modelID string) {
 	saveModelSettingsToKV()
 }
 
+func findEffortConfigOption() *acpConfigOption {
+	for i := range configOptions {
+		lower := strings.ToLower(configOptions[i].ID + " " + configOptions[i].Category + " " + configOptions[i].Name)
+		if strings.Contains(lower, "effort") || strings.Contains(lower, "thought") || strings.Contains(lower, "thinking") {
+			return &configOptions[i]
+		}
+	}
+	return nil
+}
+
+func matchConfigOptionValue(opt *acpConfigOption, val string) (string, bool) {
+	if opt == nil {
+		return "", false
+	}
+	if len(opt.Options) == 0 {
+		return val, true
+	}
+	for _, o := range opt.Options {
+		if strings.EqualFold(o.Value, val) || strings.EqualFold(o.Name, val) {
+			return o.Value, true
+		}
+	}
+	return "", false
+}
+
 func setAcpConfigOption(configID, value string) {
+	canonical := value
+	for i := range configOptions {
+		if configOptions[i].ID == configID {
+			matched, ok := matchConfigOptionValue(&configOptions[i], value)
+			if !ok {
+				return
+			}
+			canonical = matched
+			configOptions[i].CurrentValue = canonical
+			break
+		}
+	}
 	if savedConfigValues == nil {
 		savedConfigValues = map[string]string{}
 	}
-	savedConfigValues[configID] = value
-	for i := range configOptions {
-		if configOptions[i].ID == configID {
-			configOptions[i].CurrentValue = value
-		}
+	savedConfigValues[configID] = canonical
+	if effOpt := findEffortConfigOption(); effOpt != nil && effOpt.ID == configID {
+		selectedEffort = strings.ToLower(canonical)
 	}
 	if strings.EqualFold(configID, "model") {
-		currentModelID = value
-		syncEffortFromModel(value)
+		currentModelID = canonical
+		syncEffortFromModel(canonical)
 	}
 	if toolHandle > 0 && sessionID != "" {
 		sendJsonRpc("session/set_config_option", map[string]any{
 			"sessionId": sessionID,
 			"configId":  configID,
-			"value":     value,
+			"value":     canonical,
 		})
 	}
 	saveModelSettingsToKV()
 }
 
 func currentEffort() string {
-	for _, opt := range configOptions {
-		lower := strings.ToLower(opt.ID + " " + opt.Category)
-		if strings.Contains(lower, "effort") || strings.Contains(lower, "thought") {
-			if opt.CurrentValue != "" {
-				return strings.ToLower(opt.CurrentValue)
-			}
-		}
+	if opt := findEffortConfigOption(); opt != nil && opt.CurrentValue != "" {
+		return strings.ToLower(opt.CurrentValue)
 	}
 	for _, eff := range []string{"xhigh", "high", "medium", "low"} {
 		if strings.HasSuffix(strings.ToLower(currentModelID), "-"+eff) {
@@ -197,14 +227,16 @@ func setAcpEffort(effort string) bool {
 	if eff == "" {
 		return false
 	}
-	selectedEffort = eff
-	for _, opt := range configOptions {
-		lower := strings.ToLower(opt.ID + " " + opt.Category)
-		if strings.Contains(lower, "effort") || strings.Contains(lower, "thought") {
-			setAcpConfigOption(opt.ID, eff)
-			return true
+	if opt := findEffortConfigOption(); opt != nil {
+		canonical, ok := matchConfigOptionValue(opt, eff)
+		if !ok {
+			return false
 		}
+		selectedEffort = strings.ToLower(canonical)
+		setAcpConfigOption(opt.ID, canonical)
+		return true
 	}
+	selectedEffort = eff
 	if currentModelID != "" {
 		base := currentModelID
 		for _, suffix := range []string{"-xhigh", "-high", "-medium", "-low"} {
@@ -350,15 +382,23 @@ func parseSessionNewResult(res map[string]any) {
 			}
 		}
 		for cid, val := range savedConfigValues {
-			for _, opt := range configOptions {
-				if opt.ID == cid && opt.CurrentValue != val {
-					setAcpConfigOption(cid, val)
+			for i := range configOptions {
+				if configOptions[i].ID == cid {
+					if canonical, ok := matchConfigOptionValue(&configOptions[i], val); ok && configOptions[i].CurrentValue != canonical {
+						setAcpConfigOption(cid, canonical)
+					}
 					break
 				}
 			}
 		}
-		if wantEffort != "" && wantEffort != currentEffort() {
-			setAcpEffort(wantEffort)
+		if wantEffort != "" && !strings.EqualFold(wantEffort, currentEffort()) {
+			if effOpt := findEffortConfigOption(); effOpt != nil {
+				if canonical, ok := matchConfigOptionValue(effOpt, wantEffort); ok {
+					setAcpEffort(canonical)
+				}
+			} else {
+				setAcpEffort(wantEffort)
+			}
 		}
 		if wantMode != "" && wantMode != currentThread().Mode {
 			modeAvailable := len(availableModes) == 0
@@ -383,6 +423,9 @@ func parseConfigOptions(raw any) {
 	var parsed []acpConfigOption
 	if json.Unmarshal(b, &parsed) == nil {
 		configOptions = parsed
+		if opt := findEffortConfigOption(); opt != nil && opt.CurrentValue != "" {
+			selectedEffort = strings.ToLower(opt.CurrentValue)
+		}
 	}
 }
 

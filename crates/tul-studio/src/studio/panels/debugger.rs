@@ -8,11 +8,12 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Disableable as _, Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    div, px, rgb, rgba, AppContext, Context, CursorStyle, Entity, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    TestSupportExt as _, Window,
+    div, px, rgb, rgba, AppContext, ClipboardItem, Context, CursorStyle, Entity, FontWeight,
+    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, TestSupportExt as _, Window,
 };
 use tul_gpui::{ComponentContext, Theme};
+use tul_ui::ContextMenuItem;
 
 use crate::studio::debugger::{
     Breakpoint, DebugConsoleCategory, DebugSessionStatus, DebugSubTab, DebugVariable,
@@ -45,7 +46,12 @@ impl DebuggerPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&studio, |_, _, cx| cx.notify()).detach();
+        let (debug_domain, chrome_domain) = {
+            let st = studio.read(cx);
+            (st.debug_domain.clone(), st.chrome_domain.clone())
+        };
+        cx.observe(&debug_domain, |_, _, cx| cx.notify()).detach();
+        cx.observe(&chrome_domain, |_, _, cx| cx.notify()).detach();
 
         let args_input = cx.new(|cx| InputState::new(window, cx).placeholder("Program args..."));
         let eval_input =
@@ -131,7 +137,15 @@ impl DebuggerPanel {
 
         let hover_bg = theme.bg_tab;
         let st_expand = self.studio.clone();
+        let st_var_ctx = self.studio.clone();
         let click_path = path.clone();
+        let ctx_path = path.clone();
+        let var_val = var.value.clone();
+        let var_expr = var
+            .evaluate_name
+            .clone()
+            .unwrap_or_else(|| display_name.clone());
+        let is_expanded = var.expanded;
 
         let mut row = div()
             .id(SharedString::from(row_id))
@@ -152,7 +166,52 @@ impl DebuggerPanel {
             .text_size(px(11.5))
             .line_height(px(16.0))
             .hover(move |s| s.bg(hover_bg))
-            .tooltip(move |window, cx| Tooltip::new(SharedString::from(tip.clone())).build(window, cx));
+            .tooltip(move |window, cx| Tooltip::new(SharedString::from(tip.clone())).build(window, cx))
+            .on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, _, cx| {
+                let val_c = var_val.clone();
+                let expr_c = var_expr.clone();
+                let expr_w = var_expr.clone();
+                let st_w = st_var_ctx.clone();
+                let st_exp = st_var_ctx.clone();
+                let exp_p = ctx_path.clone();
+                let mut items = vec![
+                    ContextMenuItem::action("dbg-var-copy-val", "Copy Value", move |_, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(val_c.clone()));
+                    })
+                    .with_icon(IconName::Copy)
+                    .with_disabled(var_val.is_empty()),
+                    ContextMenuItem::action(
+                        "dbg-var-copy-expr",
+                        "Copy Expression",
+                        move |_, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(expr_c.clone()));
+                        },
+                    ),
+                    ContextMenuItem::action("dbg-var-add-watch", "Add to Watch", move |_, cx| {
+                        st_w.update(cx, |s, cx| s.debug_add_watch(expr_w.clone(), cx));
+                    })
+                    .with_icon(IconName::Eye),
+                ];
+                if expandable {
+                    items.push(ContextMenuItem::Separator);
+                    items.push(ContextMenuItem::action(
+                        "dbg-var-toggle-expand",
+                        if is_expanded { "Collapse" } else { "Expand" },
+                        move |_, cx| {
+                            st_exp.update(cx, |s, cx| match target {
+                                VarTreeTarget::Scope(sidx) => {
+                                    s.debug_toggle_expand_variable(sidx, exp_p.clone(), cx);
+                                }
+                                VarTreeTarget::Watch(widx) => {
+                                    s.debug_toggle_expand_watch(widx, exp_p.clone(), cx);
+                                }
+                            });
+                        },
+                    ));
+                }
+                st_var_ctx.update(cx, |s, cx| s.open_context_menu(ev.position, items, cx));
+                cx.stop_propagation();
+            });
 
         if expandable {
             row = row
@@ -367,7 +426,7 @@ impl Render for DebuggerPanel {
             .unwrap_or_else(|| "No active binary".to_string());
         let total_bps: usize = breakpoints_map.values().map(Vec::len).sum();
 
-        // Left vertical IntelliJ-style action rail
+        // Debug session control actions (consolidated into top_bar)
         let st_start = self.studio.clone();
         let st_resume = self.studio.clone();
         let st_pause = self.studio.clone();
@@ -375,123 +434,7 @@ impl Render for DebuggerPanel {
         let st_bps = self.studio.clone();
         let st_mute = self.studio.clone();
 
-        let left_rail = div()
-            .flex_none()
-            .w(px(34.0))
-            .h_full()
-            .overflow_hidden()
-            .py(px(6.0))
-            .bg(theme.bg_tab)
-            .border_r_1()
-            .border_color(theme.border)
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap(px(5.0))
-            .child(
-                Button::new("dbg-btn-start")
-                    .ghost()
-                    .xsmall()
-                    .icon(if is_active {
-                        IconName::RotateCcw
-                    } else {
-                        IconName::BugPlay
-                    })
-                    .text_color(rgb(0x22c55e))
-                    .tooltip(if is_active {
-                        "Rerun Debug (F5)"
-                    } else {
-                        "Debug Target (F5)"
-                    })
-                    .on_click(move |_, _, cx| {
-                        st_start.update(cx, |s, cx| {
-                            if s.debug_status.is_active() {
-                                s.debug_restart(cx);
-                            } else {
-                                s.rerun_last_debug_binary(cx);
-                            }
-                        });
-                    }),
-            )
-            .child(
-                Button::new("dbg-btn-resume")
-                    .ghost()
-                    .xsmall()
-                    .disabled(!is_paused)
-                    .icon(IconName::Play)
-                    .text_color(if is_paused {
-                        rgb(0x22c55e).into()
-                    } else {
-                        theme.text_secondary
-                    })
-                    .tooltip("Resume Program (F9)")
-                    .on_click(move |_, _, cx| {
-                        st_resume.update(cx, |s, cx| s.debug_resume(cx));
-                    }),
-            )
-            .child(
-                Button::new("dbg-btn-pause")
-                    .ghost()
-                    .xsmall()
-                    .disabled(!is_running)
-                    .icon(IconName::Pause)
-                    .text_color(if is_running {
-                        rgb(0xf59e0b).into()
-                    } else {
-                        theme.text_secondary
-                    })
-                    .tooltip("Pause Program")
-                    .on_click(move |_, _, cx| {
-                        st_pause.update(cx, |s, cx| s.debug_pause(cx));
-                    }),
-            )
-            .child(
-                Button::new("dbg-btn-stop")
-                    .ghost()
-                    .xsmall()
-                    .disabled(!is_active)
-                    .icon(IconName::Square)
-                    .text_color(if is_active {
-                        rgb(0xef4444).into()
-                    } else {
-                        theme.text_secondary
-                    })
-                    .tooltip("Stop (⌘F2)")
-                    .on_click(move |_, _, cx| {
-                        st_stop.update(cx, |s, cx| s.debug_stop(cx));
-                    }),
-            )
-            .child(div().w(px(20.0)).h(px(1.0)).bg(theme.border).my(px(2.0)))
-            .child(
-                Button::new("dbg-btn-breakpoints")
-                    .ghost()
-                    .xsmall()
-                    .icon(IconName::CircleDot)
-                    .text_color(rgb(0xef4444))
-                    .tooltip("View Breakpoints")
-                    .on_click(move |_, _, cx| {
-                        st_bps.update(cx, |s, cx| {
-                            s.debug_sub_tab = DebugSubTab::Breakpoints;
-                            cx.notify();
-                        });
-                    }),
-            )
-            .child({
-                let b = Button::new("dbg-btn-mute")
-                    .xsmall()
-                    .icon(IconName::Ban)
-                    .tooltip("Mute All Breakpoints");
-                let b = if muted {
-                    b.secondary().text_color(rgb(0xf59e0b))
-                } else {
-                    b.ghost()
-                };
-                b.on_click(move |_, _, cx| {
-                    st_mute.update(cx, |s, cx| s.toggle_mute_breakpoints(cx));
-                })
-            });
-
-        // Top IntelliJ toolbar: Active binary pill + Stepping buttons + Sub-tabs
+        // Top  toolbar: Active binary pill + Debug/Step controls + Sub-tabs
         let st_entry = self.studio.clone();
         let st_over = self.studio.clone();
         let st_into = self.studio.clone();
@@ -567,11 +510,120 @@ impl Render for DebuggerPanel {
                     .child(div().w(px(120.0)).child(Input::new(&self.args_input).xsmall()))
                     .child(v_divider(&theme))
                     .child(
+                        Button::new("dbg-btn-start")
+                            .ghost()
+                            .xsmall()
+                            .icon(if is_active {
+                                IconName::RotateCcw
+                            } else {
+                                IconName::BugPlay
+                            })
+                            .label(if is_active { "Rerun" } else { "Debug" })
+                            .text_color(theme.success)
+                            .tooltip(if is_active {
+                                "Rerun Debug (F5)"
+                            } else {
+                                "Debug Target (F5)"
+                            })
+                            .on_click(move |_, _, cx| {
+                                st_start.update(cx, |s, cx| {
+                                    if s.debug_status.is_active() {
+                                        s.debug_restart(cx);
+                                    } else {
+                                        s.rerun_last_debug_binary(cx);
+                                    }
+                                });
+                            }),
+                    )
+                    .child(
+                        Button::new("dbg-btn-resume")
+                            .ghost()
+                            .xsmall()
+                            .disabled(!is_paused)
+                            .icon(IconName::Play)
+                            .label("Resume")
+                            .text_color(if is_paused {
+                                theme.success
+                            } else {
+                                theme.text_secondary
+                            })
+                            .tooltip("Resume Program (F9)")
+                            .on_click(move |_, _, cx| {
+                                st_resume.update(cx, |s, cx| s.debug_resume(cx));
+                            }),
+                    )
+                    .child(
+                        Button::new("dbg-btn-pause")
+                            .ghost()
+                            .xsmall()
+                            .disabled(!is_running)
+                            .icon(IconName::Pause)
+                            .label("Pause")
+                            .text_color(if is_running {
+                                theme.warning
+                            } else {
+                                theme.text_secondary
+                            })
+                            .tooltip("Pause Program")
+                            .on_click(move |_, _, cx| {
+                                st_pause.update(cx, |s, cx| s.debug_pause(cx));
+                            }),
+                    )
+                    .child(
+                        Button::new("dbg-btn-stop")
+                            .ghost()
+                            .xsmall()
+                            .disabled(!is_active)
+                            .icon(IconName::Square)
+                            .label("Stop")
+                            .text_color(if is_active {
+                                theme.danger
+                            } else {
+                                theme.text_secondary
+                            })
+                            .tooltip("Stop (⌘F2)")
+                            .on_click(move |_, _, cx| {
+                                st_stop.update(cx, |s, cx| s.debug_stop(cx));
+                            }),
+                    )
+                    .child(
+                        Button::new("dbg-btn-breakpoints")
+                            .ghost()
+                            .xsmall()
+                            .icon(IconName::CircleDot)
+                            .label("BPs")
+                            .text_color(theme.danger)
+                            .tooltip("View Breakpoints")
+                            .on_click(move |_, _, cx| {
+                                st_bps.update(cx, |s, cx| {
+                                    s.debug_sub_tab = DebugSubTab::Breakpoints;
+                                    cx.notify();
+                                });
+                            }),
+                    )
+                    .child({
+                        let b = Button::new("dbg-btn-mute")
+                            .xsmall()
+                            .icon(IconName::Ban)
+                            .label("Mute")
+                            .tooltip("Mute All Breakpoints");
+                        let b = if muted {
+                            b.secondary().text_color(theme.warning)
+                        } else {
+                            b.ghost()
+                        };
+                        b.on_click(move |_, _, cx| {
+                            st_mute.update(cx, |s, cx| s.toggle_mute_breakpoints(cx));
+                        })
+                    })
+                    .child(v_divider(&theme))
+                    .child(
                         Button::new("dbg-btn-step-over")
                             .ghost()
                             .xsmall()
                             .disabled(!is_paused)
                             .icon(IconName::Redo2)
+                            .label("Over")
                             .text_color(stepping_col)
                             .tooltip("Step Over (F8)")
                             .on_click(move |_, _, cx| {
@@ -584,6 +636,7 @@ impl Render for DebuggerPanel {
                             .xsmall()
                             .disabled(!is_paused)
                             .icon(IconName::ArrowDownToLine)
+                            .label("Into")
                             .text_color(stepping_col)
                             .tooltip("Step Into (F7)")
                             .on_click(move |_, _, cx| {
@@ -596,6 +649,7 @@ impl Render for DebuggerPanel {
                             .xsmall()
                             .disabled(!is_paused)
                             .icon(IconName::ArrowUpFromLine)
+                            .label("Out")
                             .text_color(stepping_col)
                             .tooltip("Step Out (⇧F8)")
                             .on_click(move |_, _, cx| {
@@ -608,6 +662,7 @@ impl Render for DebuggerPanel {
                             .xsmall()
                             .disabled(active_loc.is_none() && !is_paused)
                             .icon(IconName::ArrowRightToLine)
+                            .label("Cursor")
                             .text_color(stepping_col)
                             .tooltip("Run to Cursor")
                             .on_click(move |_, _, cx| {
@@ -782,7 +837,7 @@ impl Render for DebuggerPanel {
                                         .flex_none()
                                         .whitespace_nowrap()
                                         .text_color(if is_sel {
-                                            rgb(0x93c5fd).into()
+                                            theme.info
                                         } else {
                                             theme.text_secondary
                                         })
@@ -833,9 +888,23 @@ impl Render for DebuggerPanel {
                         &theme,
                     ));
                 } else {
+                    let stack_trace_text: String = frames
+                        .iter()
+                        .enumerate()
+                        .map(|(i, fr)| {
+                            let loc = match (&fr.source_name, fr.line) {
+                                (Some(name), l) if l > 0 => format!("{name}:{l}"),
+                                (Some(name), _) => name.clone(),
+                                _ => "<unknown>".to_string(),
+                            };
+                            format!("#{i} {} ({loc})", fr.name)
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n");
                     for (idx, f) in frames.iter().enumerate() {
                         let is_sel = selected_frame == Some(idx);
                         let st_f = self.studio.clone();
+                        let st_frame_ctx = self.studio.clone();
                         let hover_bg = theme.bg_tab;
                         let loc_str = match (&f.source_name, f.line) {
                             (Some(name), l) if l > 0 => format!("{name}:{l}"),
@@ -852,6 +921,9 @@ impl Render for DebuggerPanel {
                         } else {
                             format!("{} ({loc_str})", f.name)
                         };
+                        let frame_source_path = f.source_path.clone();
+                        let frame_line0 = f.line.saturating_sub(1);
+                        let stack_copy = stack_trace_text.clone();
 
                         frames_col = frames_col.child(
                             div()
@@ -876,6 +948,51 @@ impl Render for DebuggerPanel {
                                     Tooltip::new(SharedString::from(frame_tip.clone()))
                                         .build(window, cx)
                                 })
+                                .on_mouse_down(
+                                    MouseButton::Right,
+                                    move |ev: &MouseDownEvent, _, cx| {
+                                        let st_go = st_frame_ctx.clone();
+                                        let src_opt = frame_source_path.clone();
+                                        let trace_c = stack_copy.clone();
+                                        let items = vec![
+                                            ContextMenuItem::action(
+                                                "dbg-frame-goto",
+                                                "Go to Source",
+                                                move |_, cx| {
+                                                    if let Some(ref sp) = src_opt {
+                                                        st_go.update(cx, |s, cx| {
+                                                            s.debug_select_frame(idx, cx);
+                                                            s.open_file_in_workspace(
+                                                                sp.clone(),
+                                                                Some((frame_line0, 0)),
+                                                                cx,
+                                                            );
+                                                        });
+                                                    } else {
+                                                        st_go.update(cx, |s, cx| {
+                                                            s.debug_select_frame(idx, cx);
+                                                        });
+                                                    }
+                                                },
+                                            )
+                                            .with_icon(IconName::File),
+                                            ContextMenuItem::action(
+                                                "dbg-frame-copy-trace",
+                                                "Copy Stack Trace",
+                                                move |_, cx| {
+                                                    cx.write_to_clipboard(
+                                                        ClipboardItem::new_string(trace_c.clone()),
+                                                    );
+                                                },
+                                            )
+                                            .with_icon(IconName::Copy),
+                                        ];
+                                        st_frame_ctx.update(cx, |s, cx| {
+                                            s.open_context_menu(ev.position, items, cx)
+                                        });
+                                        cx.stop_propagation();
+                                    },
+                                )
                                 .on_click(move |_, _, cx| {
                                     st_f.update(cx, |s, cx| s.debug_select_frame(idx, cx));
                                 })
@@ -986,6 +1103,7 @@ impl Render for DebuggerPanel {
                             .secondary()
                             .xsmall()
                             .label("Eval")
+                            .tooltip("Evaluate expression once in the active debug frame")
                             .on_click(move |_, _, cx| {
                                 let expr = eval_in_eval.read(cx).value().to_string();
                                 st_eval_btn.update(cx, |s, cx| {
@@ -999,6 +1117,7 @@ impl Render for DebuggerPanel {
                             .xsmall()
                             .icon(IconName::Eye)
                             .label("+ Watch")
+                            .tooltip("Add expression to Watch list")
                             .on_click(move |_, _, cx| {
                                 let expr = eval_in_watch.read(cx).value().to_string();
                                 st_watch_btn.update(cx, |s, cx| s.debug_add_watch(expr, cx));
@@ -1042,6 +1161,7 @@ impl Render for DebuggerPanel {
                                         .ghost()
                                         .xsmall()
                                         .icon(IconName::X)
+                                        .label("Clear")
                                         .tooltip("Clear Eval Result")
                                         .on_click(move |_, _, cx| {
                                             st_eval_clear.update(cx, |s, cx| {
@@ -1066,9 +1186,9 @@ impl Render for DebuggerPanel {
                                 .text_size(px(11.5))
                                 .line_height(px(16.0))
                                 .text_color(if *is_err {
-                                    rgb(0xfca5a5)
+                                    theme.danger
                                 } else {
-                                    rgb(0x93c5fd)
+                                    theme.info
                                 })
                                 .child(
                                     div()
@@ -1180,13 +1300,17 @@ impl Render for DebuggerPanel {
                                     .min_w(px(60.0))
                                     .truncate()
                                     .text_color(if w.is_error {
-                                        rgb(0xfca5a5)
+                                        theme.danger
                                     } else {
-                                        rgb(0x34d399)
+                                        theme.success
                                     })
                                     .child(w.value.clone()),
                             );
 
+                        let st_w_ctx = self.studio.clone();
+                        let w_val_c = w.value.clone();
+                        let w_expr_c = w.expression.clone();
+                        let w_exp_flag = w.expanded;
                         let watch_row = div()
                             .id(SharedString::from(format!("dbg-watch-{widx}")))
                             .test_support()
@@ -1199,6 +1323,58 @@ impl Render for DebuggerPanel {
                             .py(px(3.5))
                             .rounded(px(4.0))
                             .bg(theme.bg_tab)
+                            .on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, _, cx| {
+                                let vc = w_val_c.clone();
+                                let ec = w_expr_c.clone();
+                                let st_r = st_w_ctx.clone();
+                                let st_e = st_w_ctx.clone();
+                                let mut items = vec![
+                                    ContextMenuItem::action(
+                                        "dbg-watch-copy-val",
+                                        "Copy Value",
+                                        move |_, cx| {
+                                            cx.write_to_clipboard(ClipboardItem::new_string(
+                                                vc.clone(),
+                                            ));
+                                        },
+                                    )
+                                    .with_icon(IconName::Copy)
+                                    .with_disabled(w_val_c.is_empty()),
+                                    ContextMenuItem::action(
+                                        "dbg-watch-copy-expr",
+                                        "Copy Expression",
+                                        move |_, cx| {
+                                            cx.write_to_clipboard(ClipboardItem::new_string(
+                                                ec.clone(),
+                                            ));
+                                        },
+                                    ),
+                                    ContextMenuItem::action(
+                                        "dbg-watch-remove",
+                                        "Remove Watch",
+                                        move |_, cx| {
+                                            st_r.update(cx, |s, cx| s.debug_remove_watch(widx, cx));
+                                        },
+                                    )
+                                    .with_danger(true),
+                                ];
+                                if expandable {
+                                    items.push(ContextMenuItem::Separator);
+                                    items.push(ContextMenuItem::action(
+                                        "dbg-watch-expand",
+                                        if w_exp_flag { "Collapse" } else { "Expand" },
+                                        move |_, cx| {
+                                            st_e.update(cx, |s, cx| {
+                                                s.debug_toggle_expand_watch(widx, Vec::new(), cx);
+                                            });
+                                        },
+                                    ));
+                                }
+                                st_w_ctx.update(cx, |s, cx| {
+                                    s.open_context_menu(ev.position, items, cx)
+                                });
+                                cx.stop_propagation();
+                            })
                             .flex()
                             .flex_row()
                             .items_center()
@@ -1212,7 +1388,9 @@ impl Render for DebuggerPanel {
                                 Button::new(SharedString::from(format!("dbg-watch-rm-{widx}")))
                                     .ghost()
                                     .xsmall()
-                                    .icon(IconName::X)
+                                    .min_w(px(22.0))
+                                    .label("×")
+                                    .tooltip("Remove Watch")
                                     .on_click(move |_, _, cx| {
                                         st_rm.update(cx, |s, cx| s.debug_remove_watch(widx, cx));
                                     }),
@@ -1357,9 +1535,9 @@ impl Render for DebuggerPanel {
                     let col = match line.category {
                         DebugConsoleCategory::Stdout => theme.text_primary,
                         DebugConsoleCategory::Stderr | DebugConsoleCategory::Error => {
-                            rgb(0xfca5a5).into()
+                            theme.danger
                         }
-                        DebugConsoleCategory::Command => rgb(0x93c5fd).into(),
+                        DebugConsoleCategory::Command => theme.info,
                         DebugConsoleCategory::Console => theme.text_secondary,
                     };
                     log_box = log_box.child(div().text_color(col).child(line.text.clone()));
@@ -1394,6 +1572,7 @@ impl Render for DebuggerPanel {
                                     .ghost()
                                     .xsmall()
                                     .label("Clear")
+                                    .tooltip("Clear debugger REPL and stdout logs")
                                     .on_click(move |_, _, cx| {
                                         st_clr.update(cx, |s, cx| s.clear_debug_console(cx));
                                     }),
@@ -1425,6 +1604,7 @@ impl Render for DebuggerPanel {
                                     .secondary()
                                     .xsmall()
                                     .label("Run")
+                                    .tooltip("Execute expression or debugger command in REPL")
                                     .on_click(move |_, window, cx| {
                                         let expr = repl_in_btn.read(cx).value().to_string();
                                         repl_in_btn.update(cx, |st, cx| st.set_value("", window, cx));
@@ -1509,6 +1689,85 @@ impl Render for DebuggerPanel {
                                         .items_center()
                                         .gap(px(6.0))
                                         .cursor(CursorStyle::PointingHand)
+                                        .on_mouse_down(MouseButton::Right, {
+                                            let st_bp_ctx = self.studio.clone();
+                                            let jump_ctx = bp.path.clone();
+                                            let cond_inp = self.bp_cond_input.clone();
+                                            let cur_cond = bp.condition.clone().unwrap_or_default();
+                                            let bp_enabled = bp.enabled;
+                                            move |ev: &MouseDownEvent, window, cx| {
+                                                let st_src = st_bp_ctx.clone();
+                                                let st_t = st_bp_ctx.clone();
+                                                let st_d = st_bp_ctx.clone();
+                                                let jp = jump_ctx.clone();
+                                                let ci = cond_inp.clone();
+                                                let cc = cur_cond.clone();
+                                                let win_h = window.window_handle();
+                                                let items = vec![
+                                                    ContextMenuItem::action(
+                                                        "bp-ctx-goto",
+                                                        "Go to Source",
+                                                        move |_, cx| {
+                                                            st_src.update(cx, |s, cx| {
+                                                                s.open_file_in_workspace(
+                                                                    jp.clone(),
+                                                                    Some((line0, 0)),
+                                                                    cx,
+                                                                );
+                                                            });
+                                                        },
+                                                    )
+                                                    .with_icon(IconName::File),
+                                                    ContextMenuItem::action(
+                                                        "bp-ctx-edit-cond",
+                                                        "Edit Condition…",
+                                                        move |_, cx| {
+                                                            let ci_c = ci.clone();
+                                                            let cc_c = cc.clone();
+                                                            let _ = cx.update_window(
+                                                                win_h,
+                                                                |_, w, cx| {
+                                                                    ci_c.update(cx, |inp, cx| {
+                                                                        inp.set_value(cc_c, w, cx);
+                                                                        inp.focus(w, cx);
+                                                                    });
+                                                                },
+                                                            );
+                                                        },
+                                                    ),
+                                                    ContextMenuItem::action(
+                                                        "bp-ctx-toggle",
+                                                        if bp_enabled {
+                                                            "Disable Breakpoint"
+                                                        } else {
+                                                            "Enable Breakpoint"
+                                                        },
+                                                        move |_, cx| {
+                                                            st_t.update(cx, |s, cx| {
+                                                                s.toggle_breakpoint_enabled(
+                                                                    bp_id, cx,
+                                                                );
+                                                            });
+                                                        },
+                                                    ),
+                                                    ContextMenuItem::Separator,
+                                                    ContextMenuItem::action(
+                                                        "bp-ctx-remove",
+                                                        "Remove Breakpoint",
+                                                        move |_, cx| {
+                                                            st_d.update(cx, |s, cx| {
+                                                                s.remove_breakpoint(bp_id, cx);
+                                                            });
+                                                        },
+                                                    )
+                                                    .with_danger(true),
+                                                ];
+                                                st_bp_ctx.update(cx, |s, cx| {
+                                                    s.open_context_menu(ev.position, items, cx)
+                                                });
+                                                cx.stop_propagation();
+                                            }
+                                        })
                                         .on_click(move |_, _, cx| {
                                             st_jmp.update(cx, |s, cx| {
                                                 s.open_file_in_workspace(
@@ -1541,6 +1800,7 @@ impl Render for DebuggerPanel {
                                                 .outline()
                                                 .xsmall()
                                                 .label(if bp.enabled { "Enabled" } else { "Disabled" })
+                                                .tooltip("Toggle whether this breakpoint is active")
                                                 .on_click(move |_, _, cx| {
                                                     st_en.update(cx, |s, cx| {
                                                         s.toggle_breakpoint_enabled(bp_id, cx);
@@ -1552,6 +1812,7 @@ impl Render for DebuggerPanel {
                                                 .ghost()
                                                 .xsmall()
                                                 .label("Set Cond")
+                                                .tooltip("Apply condition expression above to this breakpoint")
                                                 .on_click(move |_, _, cx| {
                                                     let cond = cond_in.read(cx).value().to_string();
                                                     st_cond.update(cx, |s, cx| {
@@ -1563,7 +1824,9 @@ impl Render for DebuggerPanel {
                                             Button::new(SharedString::from(format!("bp-del-{bp_id}")))
                                                 .ghost()
                                                 .xsmall()
-                                                .icon(IconName::Trash)
+                                                .min_w(px(22.0))
+                                                .label("×")
+                                                .tooltip("Remove Breakpoint")
                                                 .on_click(move |_, _, cx| {
                                                     st_rm.update(cx, |s, cx| {
                                                         s.remove_breakpoint(bp_id, cx);
@@ -1601,6 +1864,7 @@ impl Render for DebuggerPanel {
                                     .ghost()
                                     .xsmall()
                                     .label("Clear All")
+                                    .tooltip("Clear All Breakpoints — removes every breakpoint in workspace")
                                     .on_click(move |_, _, cx| {
                                         st_clr_bps.update(cx, |s, cx| s.clear_breakpoints(cx));
                                     }),
@@ -1622,12 +1886,14 @@ impl Render for DebuggerPanel {
                     let snap = pid
                         .as_deref()
                         .and_then(|id| guard.plugins.get(id))
-                        .map(|inst| inst.inspect_snapshot());
+                        .map(|arc| arc.lock().unwrap_or_else(|e| e.into_inner()).inspect_snapshot());
                     (ids, pid, snap)
                 };
 
                 let mut selector_row = div()
                     .flex_none()
+                    .w_full()
+                    .min_w_0()
                     .px(px(10.0))
                     .py(px(6.0))
                     .border_b_1()
@@ -1635,28 +1901,97 @@ impl Render for DebuggerPanel {
                     .bg(theme.bg_header)
                     .flex()
                     .flex_row()
+                    .flex_wrap()
                     .items_center()
                     .justify_between()
-                    .gap(px(8.0));
+                    .gap(px(6.0));
 
-                let mut pid_pills = div().flex().flex_row().items_center().gap(px(4.0));
-                for pid in &plugin_ids {
-                    let is_sel = active_pid.as_deref() == Some(pid.as_str());
-                    let pid_click = pid.clone();
-                    let st_pick = self.studio.clone();
-                    let mut btn = Button::new(SharedString::from(format!("dbg-plg-pick-{pid}")))
-                        .xsmall()
-                        .label(pid.clone());
-                    btn = if is_sel { btn.outline() } else { btn.ghost() };
-                    pid_pills = pid_pills.child(btn.on_click(move |_, _, cx| {
-                        st_pick.update(cx, |s, cx| {
-                            s.debug_plugin_id = Some(pid_click.clone());
-                            cx.notify();
-                        });
-                    }));
-                }
+                let dropdown_label = active_pid
+                    .clone()
+                    .unwrap_or_else(|| "Select Plugin…".to_string());
+                let plugin_ids_menu = plugin_ids.clone();
+                let active_pid_menu = active_pid.clone();
+                let st_dropdown = self.studio.clone();
+                let plugin_dropdown = div()
+                    .flex_none()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(theme.text_secondary)
+                            .child("Plugin"),
+                    )
+                    .child(
+                        Button::new("dbg-plugin-dropdown-btn")
+                            .xsmall()
+                            .outline()
+                            .icon(IconName::ChevronDown)
+                            .label(dropdown_label)
+                            .tooltip("Select a loaded plugin or browse for a plugin folder")
+                            .on_click(move |ev: &gpui_kit::ClickEvent, _, cx| {
+                                let pos = ev.position();
+                                let mut items: Vec<ContextMenuItem> = Vec::new();
+                                if plugin_ids_menu.is_empty() {
+                                    items.push(
+                                        ContextMenuItem::action(
+                                            "dbg-plg-none",
+                                            "No plugins loaded",
+                                            |_, _| {},
+                                        )
+                                        .with_disabled(true),
+                                    );
+                                } else {
+                                    for pid in &plugin_ids_menu {
+                                        let is_sel = active_pid_menu.as_deref() == Some(pid.as_str());
+                                        let pid_pick = pid.clone();
+                                        let st_pick = st_dropdown.clone();
+                                        let mut item = ContextMenuItem::action(
+                                            SharedString::from(format!("dbg-plg-pick-{pid}")),
+                                            pid.clone(),
+                                            move |_, cx| {
+                                                let pid_val = pid_pick.clone();
+                                                st_pick.update(cx, |s, cx| {
+                                                    s.debug_plugin_id = Some(pid_val);
+                                                    s.notify_debug(cx);
+                                                });
+                                            },
+                                        );
+                                        if is_sel {
+                                            item = item.with_icon(IconName::Check);
+                                        }
+                                        items.push(item);
+                                    }
+                                }
+                                items.push(ContextMenuItem::Separator);
+                                let st_browse = st_dropdown.clone();
+                                items.push(
+                                    ContextMenuItem::action(
+                                        "dbg-plugin-browse",
+                                        "Browse Plugin Folder…",
+                                        move |_, cx| {
+                                            st_browse.update(cx, |s, cx| {
+                                                s.browse_and_load_plugin(cx);
+                                            });
+                                        },
+                                    )
+                                    .with_icon(IconName::FolderOpen),
+                                );
+                                st_dropdown.update(cx, |s, cx| {
+                                    s.open_context_menu(pos, items, cx);
+                                });
+                            }),
+                    );
 
-                let mut actions_row = div().flex().flex_row().items_center().gap(px(4.0));
+                let mut actions_row = div()
+                    .flex()
+                    .flex_row()
+                    .flex_wrap()
+                    .min_w_0()
+                    .items_center()
+                    .gap(px(4.0));
                 if let (Some(pid), Some(snap)) = (active_pid.clone(), snap_opt.as_ref()) {
                     let st_tr = self.studio.clone();
                     let pid_tr = pid.clone();
@@ -1667,10 +2002,12 @@ impl Render for DebuggerPanel {
                                 .xsmall()
                                 .outline()
                                 .label(if trace_on { "Trace: On" } else { "Trace: Off" })
+                                .tooltip("Toggle structured ABI/host call tracing for this plugin")
                                 .on_click(move |_, _, cx| {
                                     let pm = st_tr.read(cx).plugin_manager.clone();
-                                    if let Ok(mut g) = pm.lock()
-                                        && let Some(inst) = g.plugins.get_mut(&pid_tr)
+                                    if let Ok(g) = pm.lock()
+                                        && let Some(arc) = g.plugins.get(&pid_tr)
+                                        && let Ok(mut inst) = arc.lock()
                                     {
                                         inst.set_debug_enabled(!trace_on);
                                     }
@@ -1685,10 +2022,12 @@ impl Render for DebuggerPanel {
                                 .xsmall()
                                 .ghost()
                                 .label(if rec_on { "Rec: On" } else { "Rec: Off" })
+                                .tooltip("Toggle recording plugin UI events for deterministic replay")
                                 .on_click(move |_, _, cx| {
                                     let pm = st_rec.read(cx).plugin_manager.clone();
-                                    if let Ok(mut g) = pm.lock()
-                                        && let Some(inst) = g.plugins.get_mut(&pid_rec)
+                                    if let Ok(g) = pm.lock()
+                                        && let Some(arc) = g.plugins.get(&pid_rec)
+                                        && let Ok(mut inst) = arc.lock()
                                     {
                                         inst.set_record_events(!rec_on);
                                     }
@@ -1702,10 +2041,12 @@ impl Render for DebuggerPanel {
                                 .xsmall()
                                 .ghost()
                                 .label(format!("Replay ({})", snap.recorded_events.len()))
+                                .tooltip("Replay recorded plugin UI events into the WASM instance")
                                 .on_click(move |_, _, cx| {
                                     let pm = st_rep.read(cx).plugin_manager.clone();
-                                    if let Ok(mut g) = pm.lock()
-                                        && let Some(inst) = g.plugins.get_mut(&pid_rep)
+                                    if let Ok(g) = pm.lock()
+                                        && let Some(arc) = g.plugins.get(&pid_rep)
+                                        && let Ok(mut inst) = arc.lock()
                                     {
                                         let evs = inst.inspect_snapshot().recorded_events;
                                         let _ = inst.replay_events(&evs);
@@ -1720,6 +2061,7 @@ impl Render for DebuggerPanel {
                                 .xsmall()
                                 .ghost()
                                 .label("Hot-Reload")
+                                .tooltip("Reload WASM plugin binary from disk preserving state")
                                 .on_click(move |_, _, cx| {
                                     st_rel.update(cx, |s, cx| {
                                         let _ = s.reload_plugins(Some(&pid_rel), false, cx);
@@ -1775,10 +2117,12 @@ impl Render for DebuggerPanel {
                                 .xsmall()
                                 .ghost()
                                 .label("Clear")
+                                .tooltip("Clear captured plugin debug trace entries")
                                 .on_click(move |_, _, cx| {
                                     let pm = st_clr.read(cx).plugin_manager.clone();
-                                    if let Ok(mut g) = pm.lock()
-                                        && let Some(inst) = g.plugins.get_mut(&pid_clr)
+                                    if let Ok(g) = pm.lock()
+                                        && let Some(arc) = g.plugins.get(&pid_clr)
+                                        && let Ok(mut inst) = arc.lock()
                                     {
                                         inst.clear_debug_trace();
                                     }
@@ -1786,7 +2130,7 @@ impl Render for DebuggerPanel {
                                 })
                         });
                 }
-                selector_row = selector_row.child(pid_pills).child(actions_row);
+                selector_row = selector_row.child(plugin_dropdown).child(actions_row);
 
                 let content = if let Some(snap) = snap_opt {
                     let mut trace_col = div()
@@ -1884,9 +2228,11 @@ impl Render for DebuggerPanel {
                                 .flex_none()
                                 .p(px(6.0))
                                 .rounded(px(5.0))
-                                .bg(rgb(0x450a0a))
+                                .bg(rgba(0xef44441a))
+                                .border_1()
+                                .border_color(theme.danger)
                                 .text_size(px(11.0))
-                                .text_color(rgb(0xfca5a5))
+                                .text_color(theme.danger)
                                 .child(format!("Last Trap/Error: {err}")),
                         );
                     }
@@ -1976,20 +2322,10 @@ impl Render for DebuggerPanel {
             .size_full()
             .overflow_hidden()
             .flex()
-            .flex_row()
+            .flex_col()
             .bg(theme.bg_panel)
             .text_color(theme.text_primary)
-            .child(left_rail)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .overflow_hidden()
-                    .flex()
-                    .flex_col()
-                    .child(top_bar)
-                    .child(body),
-            )
+            .child(top_bar)
+            .child(body)
     }
 }

@@ -42,7 +42,12 @@ impl PreviewPanel {
         studio: Entity<StudioState>,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&studio, |_, _, cx| cx.notify()).detach();
+        let (devtools_domain, chrome_domain) = {
+            let st = studio.read(cx);
+            (st.devtools_domain.clone(), st.chrome_domain.clone())
+        };
+        cx.observe(&devtools_domain, |_, _, cx| cx.notify()).detach();
+        cx.observe(&chrome_domain, |_, _, cx| cx.notify()).detach();
         Self {
             ctx,
             studio,
@@ -308,7 +313,8 @@ impl Render for PreviewPanel {
                             "Live Preview: On"
                         } else {
                             "Live Preview: Off"
-                        });
+                        })
+                        .tooltip("Toggle continuous sandbox screenshot & DOM streaming");
                     let b = if live_preview_enabled {
                         b.info().outline()
                     } else {
@@ -326,6 +332,7 @@ impl Render for PreviewPanel {
                         .xsmall()
                         .icon(IconName::Scan)
                         .label("Refresh")
+                        .tooltip("Refresh sandbox UI snapshot & screenshot (⌘⇧S)")
                         .on_click(move |_, _, cx| {
                             st_refresh.update(cx, |s, cx| s.refresh_snapshot_and_screenshot(cx));
                         }),
@@ -336,6 +343,7 @@ impl Render for PreviewPanel {
                         .xsmall()
                         .icon(IconName::Image)
                         .label("Screenshot")
+                        .tooltip("Capture a still screenshot from the running sandbox")
                         .on_click(move |_, _, cx| {
                             st_shot.update(cx, |s, cx| s.take_screenshot(cx));
                         }),
@@ -349,7 +357,8 @@ impl Render for PreviewPanel {
                             "Picking…"
                         } else {
                             "Pick Locator"
-                        });
+                        })
+                        .tooltip("Toggle interactive element locator picker (⌘⇧C)");
                     let b = if agent_mode == AgentMode::PickLocator {
                         b.info().outline()
                     } else {
@@ -367,7 +376,8 @@ impl Render for PreviewPanel {
                             "Recording…"
                         } else {
                             "Record"
-                        });
+                        })
+                        .tooltip("Toggle recording sandbox interactions as test steps");
                     let b = if agent_mode == AgentMode::Record {
                         b.danger().outline()
                     } else {
@@ -384,7 +394,8 @@ impl Render for PreviewPanel {
                             "Paint Flash: On"
                         } else {
                             "Paint Flash"
-                        });
+                        })
+                        .tooltip("Toggle repaint-region highlight overlay in sandbox");
                     let b = if paint_flashing {
                         b.info().outline()
                     } else {
@@ -403,7 +414,8 @@ impl Render for PreviewPanel {
                 let st_win = self.studio.clone();
                 let b = Button::new(SharedString::from(format!("preview-win-{idx}")))
                     .xsmall()
-                    .label(format!("Win #{idx}"));
+                    .label(format!("Win #{idx}"))
+                    .tooltip(format!("Switch live preview to target window #{idx}"));
                 let b = if idx == active_idx {
                     b.secondary()
                 } else {
@@ -519,6 +531,7 @@ impl Render for PreviewPanel {
                                 .outline()
                                 .xsmall()
                                 .label("Show Live Capture")
+                                .tooltip("Exit historical trace frame and resume live sandbox view")
                                 .on_click(move |_, _, cx| {
                                     st_clear_trace.update(cx, |s, cx| s.select_trace_step(None, cx));
                                 }),
@@ -763,6 +776,7 @@ impl Render for PreviewPanel {
                             .small()
                             .icon(IconName::Image)
                             .label("Capture Screenshot")
+                            .tooltip("Capture initial screenshot from connected sandbox")
                             .on_click(move |_, _, cx| {
                                 st_empty_cta.update(cx, |s, cx| s.take_screenshot(cx));
                             }),
@@ -780,6 +794,7 @@ impl Render for PreviewPanel {
                             .small()
                             .icon(IconName::Eye)
                             .label("Enable Live Preview")
+                            .tooltip("Turn on live screenshot streaming for connected sandbox")
                             .on_click(move |_, _, cx| {
                                 st_empty_cta.update(cx, |s, cx| s.set_live_preview_enabled(true, cx));
                             }),
@@ -794,6 +809,7 @@ impl Render for PreviewPanel {
                         .small()
                         .icon(IconName::Play)
                         .label("Launch Target App")
+                        .tooltip("Launch the configured sandbox target app (⌘L)")
                         .on_click(move |_, _, cx| {
                             st_empty_cta.update(cx, |s, cx| s.launch(cx));
                         }),

@@ -758,6 +758,115 @@ impl LspManager {
         Ok(links)
     }
 
+    pub fn code_actions(
+        &self,
+        path: &Path,
+        range: lsp_types::Range,
+        diagnostics: Vec<lsp_types::Diagnostic>,
+    ) -> anyhow::Result<Vec<lsp_types::CodeActionOrCommand>> {
+        let Some((_, kind)) = self.resolve_language_for_path(path) else {
+            return Ok(Vec::new());
+        };
+        let Some(client) = self.client_for(&kind) else {
+            return Ok(Vec::new());
+        };
+        let uri = path_to_uri(path)?;
+        let params = json!({
+            "textDocument": { "uri": uri },
+            "range": range,
+            "context": { "diagnostics": diagnostics },
+        });
+        let val = client
+            .request("textDocument/codeAction", params, Duration::from_secs(3))
+            .map_err(|e| anyhow::anyhow!(e))?;
+        if val.is_null() {
+            return Ok(Vec::new());
+        }
+        Ok(serde_json::from_value(val).unwrap_or_default())
+    }
+
+    pub fn rename(
+        &self,
+        path: &Path,
+        position: lsp_types::Position,
+        new_name: &str,
+    ) -> anyhow::Result<Option<lsp_types::WorkspaceEdit>> {
+        let Some((_, kind)) = self.resolve_language_for_path(path) else {
+            return Ok(None);
+        };
+        let Some(client) = self.client_for(&kind) else {
+            return Ok(None);
+        };
+        let uri = path_to_uri(path)?;
+        let params = json!({
+            "textDocument": { "uri": uri },
+            "position": { "line": position.line, "character": position.character },
+            "newName": new_name,
+        });
+        let val = client
+            .request("textDocument/rename", params, Duration::from_secs(3))
+            .map_err(|e| anyhow::anyhow!(e))?;
+        if val.is_null() {
+            return Ok(None);
+        }
+        Ok(Some(serde_json::from_value(val)?))
+    }
+
+    pub fn references(
+        &self,
+        path: &Path,
+        position: lsp_types::Position,
+    ) -> anyhow::Result<Vec<lsp_types::Location>> {
+        let Some((_, kind)) = self.resolve_language_for_path(path) else {
+            return Ok(Vec::new());
+        };
+        let Some(client) = self.client_for(&kind) else {
+            return Ok(Vec::new());
+        };
+        let uri = path_to_uri(path)?;
+        let params = json!({
+            "textDocument": { "uri": uri },
+            "position": { "line": position.line, "character": position.character },
+            "context": { "includeDeclaration": true },
+        });
+        let val = client
+            .request("textDocument/references", params, Duration::from_secs(3))
+            .map_err(|e| anyhow::anyhow!(e))?;
+        if val.is_null() {
+            return Ok(Vec::new());
+        }
+        Ok(serde_json::from_value(val).unwrap_or_default())
+    }
+
+    pub fn formatting(
+        &self,
+        path: &Path,
+        tab_size: u32,
+        insert_spaces: bool,
+    ) -> anyhow::Result<Vec<lsp_types::TextEdit>> {
+        let Some((_, kind)) = self.resolve_language_for_path(path) else {
+            return Ok(Vec::new());
+        };
+        let Some(client) = self.client_for(&kind) else {
+            return Ok(Vec::new());
+        };
+        let uri = path_to_uri(path)?;
+        let params = json!({
+            "textDocument": { "uri": uri },
+            "options": {
+                "tabSize": tab_size,
+                "insertSpaces": insert_spaces,
+            },
+        });
+        let val = client
+            .request("textDocument/formatting", params, Duration::from_secs(3))
+            .map_err(|e| anyhow::anyhow!(e))?;
+        if val.is_null() {
+            return Ok(Vec::new());
+        }
+        Ok(serde_json::from_value(val).unwrap_or_default())
+    }
+
     pub fn shutdown_all_async(&self) {
         let slot_arcs: Vec<_> = self.slots.lock().unwrap().values().cloned().collect();
         let mut clients = Vec::new();

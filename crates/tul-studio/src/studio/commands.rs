@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
@@ -9,7 +10,7 @@ use gpui_kit::{
 };
 
 use crate::studio::lsp::completions::fuzzy_score;
-use crate::studio::menus::build_studio_menus;
+use crate::studio::menus::build_studio_menus_with_context;
 use crate::studio::settings::StudioSettings;
 
 actions!(
@@ -20,18 +21,35 @@ actions!(
         QuitApp,
         SelectTargetApp,
         OpenProjectFolder,
+        NewFile,
         SaveActiveFile,
+        SaveAllFiles,
+        RevertActiveFile,
+        ReopenClosedTab,
         CloseActiveTab,
+        CloseAllTabs,
+        RevealActiveFileInFinder,
         OpenSuiteFolder,
         ReloadSuiteFolder,
         OpenFindInFile,
         OpenReplaceInFile,
+        FindInWorkspace,
+        ReplaceInWorkspace,
+        GoToLine,
+        ToggleLineComment,
+        FormatDocument,
+        FindReferences,
+        RenameSymbol,
+        ShowCodeActions,
         ToggleEditorSoftWrap,
         FoldAllEditor,
         UnfoldAllEditor,
+        ToggleMarkdownPreview,
+        ToggleMarkdownSplitPreview,
         ResetWorkspaceLayout,
         FocusLauncherPanel,
         FocusProjectFilesPanel,
+        FocusSearchReplacePanel,
         FocusPreviewPanel,
         FocusScriptEditorPanel,
         FocusCodegenPanel,
@@ -41,6 +59,16 @@ actions!(
         FocusDebuggerPanel,
         FocusInspectorPanel,
         FocusStateInspectorPanel,
+        FocusTerminalPanel,
+        FocusWelcomePanel,
+        ToggleDocumentOutline,
+        ToggleLeftDock,
+        ToggleBottomDock,
+        ToggleRightDock,
+        ToggleMaximizeActiveStack,
+        EditorZoomIn,
+        EditorZoomOut,
+        EditorZoomReset,
         CycleTheme,
         SetThemeOrbit,
         SetThemeExecutive,
@@ -69,12 +97,150 @@ actions!(
         DebugToggleMuteBreakpoints,
         DebugToggleStopOnEntry,
         DebugClearAllBreakpoints,
+        RunActiveConfig,
+        DebugActiveContext,
+        StopActiveProcess,
+        EditRunConfigs,
+        NewTerminalShell,
+        ReloadAllPlugins,
+        OpenPluginManager,
+        WindowMinimize,
+        WindowZoom,
+        PopoutActiveStack,
+        CloseCurrentWindow,
+        ShowKeyboardShortcuts,
+        ShowWorkspaceDiagnostics,
         RunPerfBenchmark,
         ToggleLiveProfiling,
         ExportPerfMarkdown,
         ExportPerfJson,
     ]
 );
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct TriggerPluginMenuItem {
+    pub plugin_id: String,
+    pub command: String,
+}
+
+impl Action for TriggerPluginMenuItem {
+    fn boxed_clone(&self) -> Box<dyn Action> {
+        Box::new(self.clone())
+    }
+
+    fn partial_eq(&self, action: &dyn Action) -> bool {
+        action
+            .as_any()
+            .downcast_ref::<Self>()
+            .is_some_and(|other| other == self)
+    }
+
+    fn name(&self) -> &'static str {
+        "tul_studio::TriggerPluginMenuItem"
+    }
+
+    fn name_for_type() -> &'static str {
+        "tul_studio::TriggerPluginMenuItem"
+    }
+
+    fn build(_: serde_json::Value) -> anyhow::Result<Box<dyn Action>> {
+        Err(anyhow::anyhow!(
+            "TriggerPluginMenuItem requires plugin_id and command parameters"
+        ))
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct OpenRecentProject {
+    pub path: PathBuf,
+}
+
+impl Action for OpenRecentProject {
+    fn boxed_clone(&self) -> Box<dyn Action> {
+        Box::new(self.clone())
+    }
+
+    fn partial_eq(&self, action: &dyn Action) -> bool {
+        action
+            .as_any()
+            .downcast_ref::<Self>()
+            .is_some_and(|other| other == self)
+    }
+
+    fn name(&self) -> &'static str {
+        "tul_studio::OpenRecentProject"
+    }
+
+    fn name_for_type() -> &'static str {
+        "tul_studio::OpenRecentProject"
+    }
+
+    fn build(_: serde_json::Value) -> anyhow::Result<Box<dyn Action>> {
+        Err(anyhow::anyhow!("OpenRecentProject requires path"))
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct OpenRecentFile {
+    pub path: PathBuf,
+}
+
+impl Action for OpenRecentFile {
+    fn boxed_clone(&self) -> Box<dyn Action> {
+        Box::new(self.clone())
+    }
+
+    fn partial_eq(&self, action: &dyn Action) -> bool {
+        action
+            .as_any()
+            .downcast_ref::<Self>()
+            .is_some_and(|other| other == self)
+    }
+
+    fn name(&self) -> &'static str {
+        "tul_studio::OpenRecentFile"
+    }
+
+    fn name_for_type() -> &'static str {
+        "tul_studio::OpenRecentFile"
+    }
+
+    fn build(_: serde_json::Value) -> anyhow::Result<Box<dyn Action>> {
+        Err(anyhow::anyhow!("OpenRecentFile requires path"))
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct FocusPluginPanel {
+    pub plugin_id: String,
+    pub panel_id: String,
+    pub title: String,
+}
+
+impl Action for FocusPluginPanel {
+    fn boxed_clone(&self) -> Box<dyn Action> {
+        Box::new(self.clone())
+    }
+
+    fn partial_eq(&self, action: &dyn Action) -> bool {
+        action
+            .as_any()
+            .downcast_ref::<Self>()
+            .is_some_and(|other| other == self)
+    }
+
+    fn name(&self) -> &'static str {
+        "tul_studio::FocusPluginPanel"
+    }
+
+    fn name_for_type() -> &'static str {
+        "tul_studio::FocusPluginPanel"
+    }
+
+    fn build(_: serde_json::Value) -> anyhow::Result<Box<dyn Action>> {
+        Err(anyhow::anyhow!("FocusPluginPanel requires plugin panel fields"))
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CommandCategory {
@@ -87,6 +253,10 @@ pub enum CommandCategory {
     Sandbox,
     Test,
     Debug,
+    Run,
+    Tools,
+    Window,
+    Help,
     Performance,
 }
 
@@ -102,6 +272,10 @@ impl CommandCategory {
             Self::Sandbox => "Sandbox",
             Self::Test => "Test",
             Self::Debug => "Debug",
+            Self::Run => "Run",
+            Self::Tools => "Tools",
+            Self::Window => "Window",
+            Self::Help => "Help",
             Self::Performance => "Perf",
         }
     }
@@ -117,6 +291,10 @@ impl CommandCategory {
             Self::Sandbox => IconName::Play,
             Self::Test => IconName::Check,
             Self::Debug => IconName::Bug,
+            Self::Run => IconName::Play,
+            Self::Tools => IconName::Blocks,
+            Self::Window => IconName::LayoutDashboard,
+            Self::Help => IconName::Info,
             Self::Performance => IconName::Gauge,
         }
     }
@@ -298,6 +476,24 @@ const COMMANDS: &[CommandSpec] = &[
         make_action: || Box::new(ResetWorkspaceLayout),
     },
     CommandSpec {
+        id: "markdown.toggle_preview",
+        title: "Toggle Markdown Preview",
+        category: CommandCategory::View,
+        keywords: &["markdown", "preview", "md", "render"],
+        default_shortcut: Some("secondary-shift-v"),
+        key_context: None,
+        make_action: || Box::new(ToggleMarkdownPreview),
+    },
+    CommandSpec {
+        id: "markdown.toggle_split_preview",
+        title: "Toggle Markdown Split Preview",
+        category: CommandCategory::View,
+        keywords: &["markdown", "split", "preview", "side by side", "md"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(ToggleMarkdownSplitPreview),
+    },
+    CommandSpec {
         id: "panel.project_files",
         title: "Focus Panel: Project Files",
         category: CommandCategory::Panels,
@@ -305,6 +501,15 @@ const COMMANDS: &[CommandSpec] = &[
         default_shortcut: Some("secondary-1"),
         key_context: None,
         make_action: || Box::new(FocusProjectFilesPanel),
+    },
+    CommandSpec {
+        id: "panel.search_replace",
+        title: "Workspace Find & Replace",
+        category: CommandCategory::Panels,
+        keywords: &["search", "find", "replace", "workspace", "grep"],
+        default_shortcut: Some("secondary-shift-h"),
+        key_context: None,
+        make_action: || Box::new(FocusSearchReplacePanel),
     },
     CommandSpec {
         id: "panel.preview",
@@ -684,6 +889,339 @@ const COMMANDS: &[CommandSpec] = &[
         key_context: None,
         make_action: || Box::new(ExportPerfJson),
     },
+    CommandSpec {
+        id: "file.new_file",
+        title: "New File…",
+        category: CommandCategory::File,
+        keywords: &["create", "file", "new"],
+        default_shortcut: Some("secondary-n"),
+        key_context: None,
+        make_action: || Box::new(NewFile),
+    },
+    CommandSpec {
+        id: "file.save_all",
+        title: "Save All Files",
+        category: CommandCategory::File,
+        keywords: &["save", "all", "dirty", "buffers"],
+        default_shortcut: Some("secondary-alt-s"),
+        key_context: None,
+        make_action: || Box::new(SaveAllFiles),
+    },
+    CommandSpec {
+        id: "file.revert",
+        title: "Revert Active File",
+        category: CommandCategory::File,
+        keywords: &["reload", "discard", "revert", "disk"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(RevertActiveFile),
+    },
+    CommandSpec {
+        id: "file.reopen_closed_tab",
+        title: "Reopen Closed Tab",
+        category: CommandCategory::File,
+        keywords: &["restore", "undo", "closed", "tab"],
+        default_shortcut: Some("secondary-shift-t"),
+        key_context: None,
+        make_action: || Box::new(ReopenClosedTab),
+    },
+    CommandSpec {
+        id: "file.close_all_tabs",
+        title: "Close All Tabs",
+        category: CommandCategory::File,
+        keywords: &["close", "tabs", "clear"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(CloseAllTabs),
+    },
+    CommandSpec {
+        id: "file.reveal_in_finder",
+        title: "Reveal Active File in Finder",
+        category: CommandCategory::File,
+        keywords: &["finder", "reveal", "folder", "explorer"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(RevealActiveFileInFinder),
+    },
+    CommandSpec {
+        id: "edit.find_in_workspace",
+        title: "Find in Workspace…",
+        category: CommandCategory::Edit,
+        keywords: &["grep", "search", "files", "workspace"],
+        default_shortcut: Some("secondary-shift-f"),
+        key_context: None,
+        make_action: || Box::new(FindInWorkspace),
+    },
+    CommandSpec {
+        id: "edit.replace_in_workspace",
+        title: "Replace in Workspace…",
+        category: CommandCategory::Edit,
+        keywords: &["replace", "workspace", "refactor"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(ReplaceInWorkspace),
+    },
+    CommandSpec {
+        id: "edit.go_to_line",
+        title: "Go to Line…",
+        category: CommandCategory::Edit,
+        keywords: &["jump", "line", "goto"],
+        default_shortcut: Some("ctrl-g"),
+        key_context: None,
+        make_action: || Box::new(GoToLine),
+    },
+    CommandSpec {
+        id: "edit.toggle_line_comment",
+        title: "Toggle Line Comment",
+        category: CommandCategory::Edit,
+        keywords: &["comment", "uncomment", "line"],
+        default_shortcut: Some("secondary-/"),
+        key_context: None,
+        make_action: || Box::new(ToggleLineComment),
+    },
+    CommandSpec {
+        id: "edit.format_document",
+        title: "Format Document",
+        category: CommandCategory::Edit,
+        keywords: &["format", "prettier", "rustfmt", "gofmt", "lsp"],
+        default_shortcut: Some("shift-alt-f"),
+        key_context: None,
+        make_action: || Box::new(FormatDocument),
+    },
+    CommandSpec {
+        id: "edit.find_references",
+        title: "Find References",
+        category: CommandCategory::Edit,
+        keywords: &["references", "usages", "lsp"],
+        default_shortcut: Some("shift-f12"),
+        key_context: None,
+        make_action: || Box::new(FindReferences),
+    },
+    CommandSpec {
+        id: "edit.rename_symbol",
+        title: "Rename Symbol",
+        category: CommandCategory::Edit,
+        keywords: &["rename", "refactor", "lsp"],
+        default_shortcut: Some("f2"),
+        key_context: None,
+        make_action: || Box::new(RenameSymbol),
+    },
+    CommandSpec {
+        id: "edit.code_actions",
+        title: "Code Actions…",
+        category: CommandCategory::Edit,
+        keywords: &["quick fix", "refactor", "lsp", "actions"],
+        default_shortcut: Some("secondary-."),
+        key_context: None,
+        make_action: || Box::new(ShowCodeActions),
+    },
+    CommandSpec {
+        id: "panel.terminal",
+        title: "Focus Panel: Terminal",
+        category: CommandCategory::Panels,
+        keywords: &["shell", "zsh", "bash", "terminal"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(FocusTerminalPanel),
+    },
+    CommandSpec {
+        id: "panel.welcome",
+        title: "Focus Panel: Welcome",
+        category: CommandCategory::Panels,
+        keywords: &["home", "welcome", "start"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(FocusWelcomePanel),
+    },
+    CommandSpec {
+        id: "view.toggle_outline",
+        title: "Toggle Document Outline",
+        category: CommandCategory::View,
+        keywords: &["symbols", "outline", "toc", "headings"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(ToggleDocumentOutline),
+    },
+    CommandSpec {
+        id: "view.toggle_left_dock",
+        title: "Toggle Left Dock",
+        category: CommandCategory::View,
+        keywords: &["sidebar", "left", "dock", "explorer"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(ToggleLeftDock),
+    },
+    CommandSpec {
+        id: "view.toggle_bottom_dock",
+        title: "Toggle Bottom Dock",
+        category: CommandCategory::View,
+        keywords: &["bottom", "dock", "terminal", "panel"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(ToggleBottomDock),
+    },
+    CommandSpec {
+        id: "view.toggle_right_dock",
+        title: "Toggle Right Dock",
+        category: CommandCategory::View,
+        keywords: &["right", "dock", "inspector", "plugins"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(ToggleRightDock),
+    },
+    CommandSpec {
+        id: "view.toggle_maximize_stack",
+        title: "Maximize / Restore Active Stack",
+        category: CommandCategory::View,
+        keywords: &["maximize", "restore", "zen", "stack"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(ToggleMaximizeActiveStack),
+    },
+    CommandSpec {
+        id: "view.zoom_in",
+        title: "Zoom In (Increase Editor Font Size)",
+        category: CommandCategory::View,
+        keywords: &["font", "bigger", "zoom in"],
+        default_shortcut: Some("secondary-="),
+        key_context: None,
+        make_action: || Box::new(EditorZoomIn),
+    },
+    CommandSpec {
+        id: "view.zoom_out",
+        title: "Zoom Out (Decrease Editor Font Size)",
+        category: CommandCategory::View,
+        keywords: &["font", "smaller", "zoom out"],
+        default_shortcut: Some("secondary--"),
+        key_context: None,
+        make_action: || Box::new(EditorZoomOut),
+    },
+    CommandSpec {
+        id: "view.zoom_reset",
+        title: "Reset Font Size",
+        category: CommandCategory::View,
+        keywords: &["font", "default", "reset zoom"],
+        default_shortcut: Some("secondary-0"),
+        key_context: None,
+        make_action: || Box::new(EditorZoomReset),
+    },
+    CommandSpec {
+        id: "run.active_config",
+        title: "Run Active Configuration",
+        category: CommandCategory::Run,
+        keywords: &["run", "configuration", "execute"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(RunActiveConfig),
+    },
+    CommandSpec {
+        id: "run.debug_context",
+        title: "Debug Active Context",
+        category: CommandCategory::Run,
+        keywords: &["debug", "launch", "active"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(DebugActiveContext),
+    },
+    CommandSpec {
+        id: "run.stop",
+        title: "Stop Active Process",
+        category: CommandCategory::Run,
+        keywords: &["stop", "kill", "terminate"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(StopActiveProcess),
+    },
+    CommandSpec {
+        id: "run.edit_configs",
+        title: "Edit Run Configurations…",
+        category: CommandCategory::Run,
+        keywords: &["configurations", "settings", "run"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(EditRunConfigs),
+    },
+    CommandSpec {
+        id: "run.new_terminal",
+        title: "New Terminal Shell",
+        category: CommandCategory::Run,
+        keywords: &["terminal", "shell", "new"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(NewTerminalShell),
+    },
+    CommandSpec {
+        id: "tools.reload_plugins",
+        title: "Reload All Plugins",
+        category: CommandCategory::Tools,
+        keywords: &["plugins", "wasm", "hot reload"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(ReloadAllPlugins),
+    },
+    CommandSpec {
+        id: "tools.plugin_manager",
+        title: "Plugin Manager…",
+        category: CommandCategory::Tools,
+        keywords: &["plugins", "extensions", "permissions", "settings"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(OpenPluginManager),
+    },
+    CommandSpec {
+        id: "window.minimize",
+        title: "Minimize Window",
+        category: CommandCategory::Window,
+        keywords: &["minimize", "window"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(WindowMinimize),
+    },
+    CommandSpec {
+        id: "window.zoom",
+        title: "Zoom Window",
+        category: CommandCategory::Window,
+        keywords: &["zoom", "maximize", "window"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(WindowZoom),
+    },
+    CommandSpec {
+        id: "window.popout_stack",
+        title: "Popout Active Stack",
+        category: CommandCategory::Window,
+        keywords: &["popout", "detach", "window"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(PopoutActiveStack),
+    },
+    CommandSpec {
+        id: "window.close",
+        title: "Close Window",
+        category: CommandCategory::Window,
+        keywords: &["close", "window"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(CloseCurrentWindow),
+    },
+    CommandSpec {
+        id: "help.keyboard_shortcuts",
+        title: "Keyboard Shortcuts Reference",
+        category: CommandCategory::Help,
+        keywords: &["keybindings", "shortcuts", "keys", "help"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(ShowKeyboardShortcuts),
+    },
+    CommandSpec {
+        id: "help.workspace_diagnostics",
+        title: "Workspace Diagnostics",
+        category: CommandCategory::Help,
+        keywords: &["diagnostics", "lsp", "health", "status"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(ShowWorkspaceDiagnostics),
+    },
 ];
 
 pub fn all_commands() -> &'static [CommandSpec] {
@@ -994,7 +1532,12 @@ pub fn snapshot_base_keybindings(cx: &mut App) {
     cx.set_global(BaseKeybindings(bindings));
 }
 
-pub fn apply_studio_keybindings_and_menus(settings: &StudioSettings, cx: &mut App) {
+pub fn apply_studio_keybindings_and_menus_with_context(
+    settings: &StudioSettings,
+    plugin_menus: &[(String, tul_plugin_abi::MenuContribution)],
+    plugin_panels: &[(String, String, String)],
+    cx: &mut App,
+) {
     if cx.has_global::<BaseKeybindings>() {
         let base = cx.global::<BaseKeybindings>().0.clone();
         cx.clear_key_bindings();
@@ -1017,7 +1560,15 @@ pub fn apply_studio_keybindings_and_menus(settings: &StudioSettings, cx: &mut Ap
     }
 
     cx.bind_keys(studio_bindings);
-    cx.set_menus(build_studio_menus(settings));
+    cx.set_menus(build_studio_menus_with_context(
+        settings,
+        plugin_menus,
+        plugin_panels,
+    ));
+}
+
+pub fn apply_studio_keybindings_and_menus(settings: &StudioSettings, cx: &mut App) {
+    apply_studio_keybindings_and_menus_with_context(settings, &[], &[], cx);
 }
 
 #[cfg(test)]

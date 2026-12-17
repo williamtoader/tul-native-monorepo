@@ -25,7 +25,12 @@ impl PerfPanel {
         studio: Entity<StudioState>,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&studio, |_, _, cx| cx.notify()).detach();
+        let (devtools_domain, chrome_domain) = {
+            let st = studio.read(cx);
+            (st.devtools_domain.clone(), st.chrome_domain.clone())
+        };
+        cx.observe(&devtools_domain, |_, _, cx| cx.notify()).detach();
+        cx.observe(&chrome_domain, |_, _, cx| cx.notify()).detach();
         Self {
             ctx,
             studio,
@@ -116,12 +121,14 @@ impl Render for PerfPanel {
                         .danger()
                         .xsmall()
                         .label("Stop Live")
+                        .tooltip("Stop live performance profiling")
                 } else {
                     Button::new("perf-live-btn")
                         .outline()
                         .xsmall()
                         .icon(IconName::Play)
                         .label("Start Live")
+                        .tooltip("Start live CPU/FPS/memory profiling")
                 }
                 .on_click(move |_, _, cx| {
                     st_live.update(cx, |s, cx| {
@@ -183,6 +190,7 @@ impl Render for PerfPanel {
                         IconName::Copy
                     })
                     .label(if copied { "Copied" } else { "Copy MD" })
+                    .tooltip("Copy Markdown performance report to clipboard")
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(md.clone()));
                         this.last_copied_gen_ms = Some(gen_ms);
@@ -196,6 +204,7 @@ impl Render for PerfPanel {
                 .ghost()
                 .xsmall()
                 .label("Clear")
+                .tooltip("Clear recorded performance samples and report")
                 .on_click(move |_, _, cx| {
                     st_clear.update(cx, |s, cx| s.clear_perf_data(cx));
                 }),
@@ -426,6 +435,7 @@ impl Render for PerfPanel {
                     .small()
                     .icon(IconName::Play)
                     .label("Run Benchmark (12×)")
+                    .tooltip("Run 12× burst RPC & frame latency benchmark")
                     .on_click(move |_, _, cx| {
                         st_empty_cta.update(cx, |s, cx| s.run_perf_benchmark(12, cx));
                     })
@@ -435,6 +445,7 @@ impl Render for PerfPanel {
                     .small()
                     .icon(IconName::Play)
                     .label("Launch Target App")
+                    .tooltip("Launch the configured sandbox target app")
                     .on_click(move |_, _, cx| {
                         st_empty_cta.update(cx, |s, cx| s.launch(cx));
                     })

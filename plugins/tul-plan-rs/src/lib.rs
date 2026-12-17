@@ -132,40 +132,44 @@ pub struct TulPlanPlugin {
     pending: Option<PendingCmd>,
 }
 
-fn txt(text: impl Into<String>, muted: bool, bold: bool, mono: bool) -> UiNode {
-    UiNode::Text {
-        text: text.into(),
-        muted,
-        bold,
-        mono,
-    }
-}
-
-fn tab_btn(id: &str, label: &str, active: bool) -> UiNode {
-    if active {
-        UiNode::primary_button(id, label)
-    } else {
-        UiNode::button(id, label)
-    }
-}
-
 impl TulPlanPlugin {
+    fn resolve_tul_plan_bin() -> &'static str {
+        if let Some(root) = host::context::active()
+            .ok()
+            .map(|c| c.workspace_root)
+            .filter(|s| !s.trim().is_empty())
+        {
+            let _ = root;
+        }
+        // Try standard workspace debug/release binaries first, then PATH lookup.
+        "./target/debug/tul-plan"
+    }
+
     fn spawn_cmd(&mut self, args: Vec<String>, kind: CmdKind) {
         if let Some(prev) = self.pending.take() {
             let _ = prev.handle.kill();
         }
-        match host::tools::spawn("./target/debug/tul-plan", args, None) {
-            Ok(handle) => {
-                self.pending = Some(PendingCmd {
-                    handle,
-                    kind,
-                    buf: String::new(),
-                    empty_ticks: 0,
-                });
+        let candidates = ["tul-plan", "./target/release/tul-plan", "./target/debug/tul-plan"];
+        let mut last_err = None;
+        for bin in candidates {
+            match host::tools::spawn(bin, args.clone(), None) {
+                Ok(handle) => {
+                    self.pending = Some(PendingCmd {
+                        handle,
+                        kind,
+                        buf: String::new(),
+                        empty_ticks: 0,
+                    });
+                    return;
+                }
+                Err(err) => {
+                    last_err = Some(err);
+                }
             }
-            Err(err) => {
-                self.last_error = Some(format!("Failed to run tul-plan: {err:?}"));
-            }
+        }
+        let _ = Self::resolve_tul_plan_bin();
+        if let Some(err) = last_err {
+            self.last_error = Some(format!("Failed to run tul-plan: {err:?}"));
         }
     }
 
@@ -190,10 +194,16 @@ impl TulPlanPlugin {
     fn render_task_card(&self, t: &Task) -> UiNode {
         let mut actions = Vec::new();
         if t.status != "in_progress" && t.status != "done" {
-            actions.push(UiNode::button(format!("task-start:{}", t.id), "Start"));
+            actions.push(
+                UiNode::button(format!("task-start:{}", t.id), "Start")
+                    .with_tooltip("Mark task in progress"),
+            );
         }
         if t.status != "done" {
-            actions.push(UiNode::primary_button(format!("task-done:{}", t.id), "Done"));
+            actions.push(
+                UiNode::primary_button(format!("task-done:{}", t.id), "Done")
+                    .with_tooltip("Mark task done"),
+            );
         }
         let mut header = vec![
             UiNode::badge(t.id.clone()),
@@ -350,6 +360,7 @@ impl Plugin for TulPlanPlugin {
                     "tab-tasks" => self.tab = Tab::Tasks,
                     "tab-problems" => self.tab = Tab::Problems,
                     "tab-notes" => self.tab = Tab::Notes,
+                    "dismiss-error" => self.last_error = None,
                     "refresh-btn" => self.spawn_refresh(),
                     "plans-filter-toggle" => self.plans_active_only = !self.plans_active_only,
                     "tasks-filter-toggle" => self.tasks_open_only = !self.tasks_open_only,
@@ -433,27 +444,48 @@ impl Plugin for TulPlanPlugin {
     }
 
     fn render(&self, _panel_id: &str) -> UiNode {
+        let active_tab_id = match self.tab {
+            Tab::Overview => "tab-overview",
+            Tab::Plans => "tab-plans",
+            Tab::Tasks => "tab-tasks",
+            Tab::Problems => "tab-problems",
+            Tab::Notes => "tab-notes",
+        };
         let toolbar = UiNode::toolbar(vec![
-            UiNode::row(
-                4.0,
-                vec![
-                    tab_btn("tab-overview", "Overview", self.tab == Tab::Overview),
-                    tab_btn("tab-plans", "Plans", self.tab == Tab::Plans),
-                    tab_btn("tab-tasks", "Tasks", self.tab == Tab::Tasks),
-                    tab_btn("tab-problems", "Problems", self.tab == Tab::Problems),
-                    tab_btn("tab-notes", "Notes", self.tab == Tab::Notes),
+            segmented(
+                "tul-plan-tabs",
+                &[
+                    ("tab-overview", "Overview"),
+                    ("tab-plans", "Plans"),
+                    ("tab-tasks", "Tasks"),
+                    ("tab-problems", "Problems"),
+                    ("tab-notes", "Notes"),
                 ],
+                active_tab_id,
             ),
-            UiNode::button("refresh-btn", "Refresh"),
+            UiNode::button("refresh-btn", "Refresh").with_tooltip("Reload tul-plan notebook"),
         ]);
 
         let mut body = Vec::new();
         if let Some(ref err) = self.last_error {
-            body.push(UiNode::card(
-                8.0,
-                4.0,
-                vec![txt("Error", false, true, false), txt(err, true, false, false)],
-            ));
+            body.push(UiNode::Card {
+                tone: Some("error".to_string()),
+                pad: Some(8.0),
+                gap: Some(4.0),
+                children: vec![
+                    UiNode::Row {
+                        gap: Some(6.0),
+                        pad: None,
+                        justify: Some("between".to_string()),
+                        children: vec![
+                            txt("Error", false, true, false),
+                            UiNode::button("dismiss-error", "Dismiss")
+                                .with_tooltip("Dismiss error banner"),
+                        ],
+                    },
+                    txt(err, true, false, false),
+                ],
+            });
         }
 
         match self.tab {
@@ -494,33 +526,50 @@ impl Plugin for TulPlanPlugin {
                     .map(|n| self.render_note_card(n))
                     .collect();
 
-                if !active_plans.is_empty() {
-                    body.push(UiNode::section("Active Plans", active_plans));
-                }
-                if open_tasks.is_empty() {
-                    body.push(UiNode::section(
-                        "Open Tasks",
-                        vec![txt("All tasks are done.", true, false, false)],
+                if active_plans.is_empty()
+                    && open_tasks.is_empty()
+                    && open_problems.is_empty()
+                    && recent_notes.is_empty()
+                {
+                    body.push(UiNode::empty_state_with_icon(
+                        "plan",
+                        "No Active Plan Items",
+                        "All plans, tasks, and problems are empty or completed.",
+                        Some("refresh-btn"),
+                        Some("Refresh"),
                     ));
                 } else {
-                    body.push(UiNode::section("Open Tasks", open_tasks));
-                }
-                if !open_problems.is_empty() {
-                    body.push(UiNode::section("Open Problems", open_problems));
-                }
-                if !recent_notes.is_empty() {
-                    body.push(UiNode::section("Recent Notes", recent_notes));
+                    if !active_plans.is_empty() {
+                        body.push(UiNode::section("Active Plans", active_plans));
+                    }
+                    if open_tasks.is_empty() {
+                        body.push(UiNode::section(
+                            "Open Tasks",
+                            vec![txt("All tasks are done.", true, false, false)],
+                        ));
+                    } else {
+                        body.push(UiNode::section("Open Tasks", open_tasks));
+                    }
+                    if !open_problems.is_empty() {
+                        body.push(UiNode::section("Open Problems", open_problems));
+                    }
+                    if !recent_notes.is_empty() {
+                        body.push(UiNode::section("Recent Notes", recent_notes));
+                    }
                 }
             }
             Tab::Plans => {
-                body.push(UiNode::button(
-                    "plans-filter-toggle",
-                    if self.plans_active_only {
-                        "Showing: Active Only"
-                    } else {
-                        "Showing: All Plans"
-                    },
-                ));
+                body.push(
+                    UiNode::button(
+                        "plans-filter-toggle",
+                        if self.plans_active_only {
+                            "Showing: Active Only"
+                        } else {
+                            "Showing: All Plans"
+                        },
+                    )
+                    .with_tooltip("Toggle active/all plans filter"),
+                );
                 let cards: Vec<_> = self
                     .notebook
                     .plans
@@ -530,7 +579,17 @@ impl Plugin for TulPlanPlugin {
                     .take(30)
                     .map(|p| self.render_plan_card(p))
                     .collect();
-                body.extend(cards);
+                if cards.is_empty() {
+                    body.push(UiNode::empty_state_with_icon(
+                        "plan",
+                        "No Plans",
+                        "No plans match the current filter.",
+                        None,
+                        None,
+                    ));
+                } else {
+                    body.extend(cards);
+                }
             }
             Tab::Tasks => {
                 body.push(UiNode::row(
@@ -543,13 +602,16 @@ impl Plugin for TulPlanPlugin {
                             } else {
                                 "Showing: All Tasks"
                             },
-                        ),
-                        UiNode::text_input(
-                            "quick-add-task",
-                            self.task_draft.clone(),
-                            "Quick-add P1 task (Enter)...",
-                            None,
-                        ),
+                        )
+                        .with_tooltip("Toggle open/all tasks filter"),
+                        UiNode::TextInput {
+                            id: "quick-add-task".to_string(),
+                            value: self.task_draft.clone(),
+                            placeholder: "Quick-add P1 task (Enter)...".to_string(),
+                            submit_label: None,
+                            style: Some("inline".to_string()),
+                            clear_on_submit: Some(true),
+                        },
                     ],
                 ));
                 let cards: Vec<_> = self
@@ -561,17 +623,30 @@ impl Plugin for TulPlanPlugin {
                     .take(30)
                     .map(|t| self.render_task_card(t))
                     .collect();
-                body.extend(cards);
+                if cards.is_empty() {
+                    body.push(UiNode::empty_state_with_icon(
+                        "plan",
+                        "No Tasks",
+                        "No tasks match the current filter.",
+                        None,
+                        None,
+                    ));
+                } else {
+                    body.extend(cards);
+                }
             }
             Tab::Problems => {
-                body.push(UiNode::button(
-                    "problems-filter-toggle",
-                    if self.problems_open_only {
-                        "Showing: Open Only"
-                    } else {
-                        "Showing: All Problems"
-                    },
-                ));
+                body.push(
+                    UiNode::button(
+                        "problems-filter-toggle",
+                        if self.problems_open_only {
+                            "Showing: Open Only"
+                        } else {
+                            "Showing: All Problems"
+                        },
+                    )
+                    .with_tooltip("Toggle open/all problems filter"),
+                );
                 let cards: Vec<_> = self
                     .notebook
                     .problems
@@ -581,15 +656,27 @@ impl Plugin for TulPlanPlugin {
                     .take(25)
                     .map(|p| self.render_problem_card(p))
                     .collect();
-                body.extend(cards);
+                if cards.is_empty() {
+                    body.push(UiNode::empty_state_with_icon(
+                        "plan",
+                        "No Open Problems",
+                        "No problems match the current filter.",
+                        None,
+                        None,
+                    ));
+                } else {
+                    body.extend(cards);
+                }
             }
             Tab::Notes => {
-                body.push(UiNode::text_input(
-                    "quick-add-note",
-                    self.note_draft.clone(),
-                    "Add progress note (Enter)...",
-                    None,
-                ));
+                body.push(UiNode::TextInput {
+                    id: "quick-add-note".to_string(),
+                    value: self.note_draft.clone(),
+                    placeholder: "Add progress note (Enter)...".to_string(),
+                    submit_label: None,
+                    style: Some("inline".to_string()),
+                    clear_on_submit: Some(true),
+                });
                 let cards: Vec<_> = self
                     .notebook
                     .notes
@@ -598,7 +685,17 @@ impl Plugin for TulPlanPlugin {
                     .take(25)
                     .map(|n| self.render_note_card(n))
                     .collect();
-                body.extend(cards);
+                if cards.is_empty() {
+                    body.push(UiNode::empty_state_with_icon(
+                        "plan",
+                        "No Notes Yet",
+                        "Add a progress note above or via `tul-plan note add`.",
+                        None,
+                        None,
+                    ));
+                } else {
+                    body.extend(cards);
+                }
             }
         }
 
@@ -638,8 +735,8 @@ impl Plugin for TulPlanPlugin {
         );
 
         UiNode::column(
-            6.0,
-            6.0,
+            0.0,
+            0.0,
             vec![
                 toolbar,
                 UiNode::scroll_column("tul-plan-scroll", 6.0, body),

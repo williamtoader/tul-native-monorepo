@@ -114,6 +114,21 @@ pub struct ActiveDragCursor {
 
 type EventListener = Box<dyn Fn(&LayoutEvent, &WorkspaceModel, &mut App)>;
 
+#[derive(Clone)]
+pub enum TabContextMenuItem {
+    Action {
+        id: SharedString,
+        label: SharedString,
+        disabled: bool,
+        danger: bool,
+        on_select: Rc<dyn Fn(&mut App)>,
+    },
+    Separator,
+}
+
+pub type TabContextMenuContributor =
+    Rc<dyn Fn(&NodeId, &NodeId, &WorkspaceModel) -> Vec<TabContextMenuItem>>;
+
 pub struct WorkspaceModel {
     pub engine: LayoutEngine,
     pub theme_id: ThemeId,
@@ -131,6 +146,8 @@ pub struct WorkspaceModel {
     pub active_drop_preview: Option<ActiveDropPreview>,
     pub popout_windows: HashMap<String, AnyWindowHandle>,
     pub popout_window_stacks: HashMap<WindowId, NodeId>,
+    pub tab_context_menu_contributor: Option<TabContextMenuContributor>,
+    pub on_open_tab_context_menu: Option<Rc<dyn Fn(&mut App)>>,
     next_toast_id: u64,
     next_listener_id: u64,
     listeners: Vec<(u64, EventListener)>,
@@ -155,6 +172,8 @@ impl WorkspaceModel {
             active_drop_preview: None,
             popout_windows: HashMap::new(),
             popout_window_stacks: HashMap::new(),
+            tab_context_menu_contributor: None,
+            on_open_tab_context_menu: None,
             next_toast_id: 1,
             next_listener_id: 1,
             listeners: Vec::new(),
@@ -463,6 +482,84 @@ impl WorkspaceModel {
         self.notify_all(cx);
     }
 
+    pub fn close_tabs_to_right(
+        &mut self,
+        stack_id: &NodeId,
+        anchor_comp_id: &NodeId,
+        cx: &mut Context<Self>,
+    ) {
+        self.context_menu = None;
+        let to_close: Vec<NodeId> = self
+            .engine
+            .node(stack_id)
+            .and_then(|s| {
+                let pos = s.children.iter().position(|c| c == anchor_comp_id)?;
+                Some(
+                    s.children[pos + 1..]
+                        .iter()
+                        .filter(|cid| {
+                            self.engine
+                                .get_component_by_id(cid)
+                                .and_then(|n| n.as_component())
+                                .is_some_and(|c| c.is_closeable)
+                        })
+                        .cloned()
+                        .collect(),
+                )
+            })
+            .unwrap_or_default();
+        for cid in to_close {
+            self.engine.close_component(&cid);
+        }
+        self.notify_all(cx);
+    }
+
+    pub fn split_tab(
+        &mut self,
+        stack_id: &NodeId,
+        comp_id: &NodeId,
+        edge: DropEdge,
+        cx: &mut Context<Self>,
+    ) {
+        self.context_menu = None;
+        let child_count = self
+            .engine
+            .node(stack_id)
+            .map(|n| n.children.len())
+            .unwrap_or(0);
+        if child_count > 1 {
+            self.engine.execute_drop(
+                DragPayload::ExistingTab {
+                    component_id: comp_id.clone(),
+                    source_stack_id: stack_id.clone(),
+                },
+                DropTarget::Stack {
+                    stack_id: stack_id.clone(),
+                    edge,
+                },
+            );
+        } else if let Some(comp) = self
+            .engine
+            .get_component_by_id(comp_id)
+            .and_then(|n| n.as_component())
+            .cloned()
+        {
+            let mut cfg = ItemConfig::component(comp.component_name, comp.title)
+                .with_closeable(comp.is_closeable);
+            if !comp.component_state.is_null() {
+                cfg = cfg.with_state(comp.component_state);
+            }
+            self.engine.execute_drop(
+                DragPayload::ExternalConfig(cfg),
+                DropTarget::Stack {
+                    stack_id: stack_id.clone(),
+                    edge,
+                },
+            );
+        }
+        self.notify_all(cx);
+    }
+
     pub fn close_stack(&mut self, stack_id: &NodeId, cx: &mut Context<Self>) {
         self.context_menu = None;
         self.engine.close_stack(stack_id);
@@ -567,6 +664,12 @@ impl WorkspaceModel {
             position,
             window_id,
         });
+        if let Some(cb) = self.on_open_tab_context_menu.clone() {
+            cx.spawn(async move |_, cx| {
+                let _ = cx.update(|cx| cb(cx));
+            })
+            .detach();
+        }
         cx.notify();
         cx.refresh_windows();
     }
@@ -1083,7 +1186,10 @@ impl WorkspaceModel {
         let window_bounds =
             WindowBounds::Windowed(Bounds::centered(None, size(px(w), px(h)), cx));
 
-        let open_res = cx.open_window(
+        let ws_for_result = workspace.clone();
+        let pid_for_result = record.popout_id.clone();
+        let stack_for_result = record.stack_id.clone();
+        let open_task = cx.open_window(
             WindowOptions {
                 window_bounds: Some(window_bounds),
                 titlebar: Some(TitlebarOptions {
@@ -1123,25 +1229,24 @@ impl WorkspaceModel {
             },
         );
 
-        match open_res {
+        cx.spawn(async move |cx| match open_task.await {
             Ok(win_handle) => {
-                let pid = record.popout_id;
                 let wid = win_handle.window_id();
-                workspace.update(cx, |ws, cx| {
-                    ws.popout_windows.insert(pid, win_handle.into());
-                    ws.popout_window_stacks.insert(wid, record.stack_id);
+                let _ = ws_for_result.update(cx, |ws, cx| {
+                    ws.popout_windows.insert(pid_for_result, win_handle.into());
+                    ws.popout_window_stacks.insert(wid, stack_for_result);
                     ws.notify_all(cx);
                 });
             }
             Err(_) => {
-                let pid = record.popout_id;
-                workspace.update(cx, |ws, cx| {
-                    ws.engine.restore_popout(&pid, false);
+                let _ = ws_for_result.update(cx, |ws, cx| {
+                    ws.engine.restore_popout(&pid_for_result, false);
                     ws.show_toast("Failed to open popout window", ToastKind::Error, cx);
                     ws.notify_all(cx);
                 });
             }
-        }
+        })
+        .detach();
     }
 }
 

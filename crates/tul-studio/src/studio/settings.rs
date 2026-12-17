@@ -9,6 +9,7 @@ use tul_gpui::ThemeId;
 #[serde(default)]
 pub struct StudioSettings {
     pub theme: String,
+    pub plugin_theme_id: Option<String>,
     pub editor_font_size: f32,
     pub terminal_font_family: String,
     pub terminal_font_size: f32,
@@ -25,13 +26,18 @@ pub struct StudioSettings {
     pub buffer_word_completions: bool,
     pub debug_stop_on_entry: bool,
     pub auto_open_debugger: bool,
+    pub mermaid_use_cli_fallback: bool,
+    pub mermaid_cli_path: Option<String>,
     pub keybindings: BTreeMap<String, String>,
+    pub recent_projects: Vec<PathBuf>,
+    pub recent_files: Vec<PathBuf>,
 }
 
 impl Default for StudioSettings {
     fn default() -> Self {
         Self {
             theme: theme_id_to_slug(ThemeId::Orbit).to_string(),
+            plugin_theme_id: None,
             editor_font_size: 13.0,
             terminal_font_family: "Meslo LG S for Powerline".to_string(),
             terminal_font_size: 12.5,
@@ -48,7 +54,11 @@ impl Default for StudioSettings {
             buffer_word_completions: true,
             debug_stop_on_entry: false,
             auto_open_debugger: true,
+            mermaid_use_cli_fallback: false,
+            mermaid_cli_path: None,
             keybindings: BTreeMap::new(),
+            recent_projects: Vec::new(),
+            recent_files: Vec::new(),
         }
     }
 }
@@ -90,6 +100,18 @@ impl StudioSettings {
 
     pub fn clamped_terminal_font_size(&self) -> f32 {
         self.terminal_font_size.clamp(9.0, 24.0)
+    }
+
+    pub fn record_recent_project(&mut self, path: PathBuf) {
+        self.recent_projects.retain(|p| p != &path);
+        self.recent_projects.insert(0, path);
+        self.recent_projects.truncate(10);
+    }
+
+    pub fn record_recent_file(&mut self, path: PathBuf) {
+        self.recent_files.retain(|p| p != &path);
+        self.recent_files.insert(0, path);
+        self.recent_files.truncate(12);
     }
 
     pub fn resolve_installed_terminal_font(configured: &str, available: &[String]) -> String {
@@ -270,6 +292,7 @@ mod tests {
 
         let mut s = StudioSettings::default();
         s.set_theme_id(ThemeId::Cyber);
+        s.plugin_theme_id = Some("tokyo-night-storm".to_string());
         s.editor_font_size = 15.5;
         s.default_tab_size = 2;
         s.soft_wrap = true;

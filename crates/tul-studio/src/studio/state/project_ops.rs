@@ -133,6 +133,9 @@ impl StudioState {
         self.restore_pending_project_files(cx);
 
         self.refresh_debug_targets(cx);
+        self.settings.record_recent_project(self.project_root.clone());
+        let _ = self.settings.save_default();
+        self.schedule_menu_refresh(cx);
         self.status_text = format!("Project root: {}", self.project_root.display());
         self.notify_all(cx);
     }
@@ -152,13 +155,17 @@ impl StudioState {
             .to_string();
 
         self.active_file_path = Some(canon.clone());
+        self.settings.record_recent_file(canon.clone());
+        let _ = self.settings.save_default();
+        self.schedule_menu_refresh(cx);
         if let Some((line, col)) = goto {
             self.next_nav_seq += 1;
             self.pending_navigation = Some((canon.clone(), line, col, self.next_nav_seq));
         }
 
         let Some(ws_entity) = self.workspace_entity() else {
-            cx.notify();
+            self.notify_project(cx);
+            self.notify_chrome(cx);
             return;
         };
 
@@ -203,20 +210,34 @@ impl StudioState {
     }
 
     fn find_center_stack(ws: &tul_gpui::WorkspaceModel) -> Option<tul_core::NodeId> {
-        ws.engine
+        Self::find_center_stack_in_engine(&ws.engine)
+    }
+
+    pub(crate) fn find_center_stack_in_engine(
+        engine: &tul_core::LayoutEngine,
+    ) -> Option<tul_core::NodeId> {
+        engine
             .find_first_stack_with_component_type("file_editor")
-            .or_else(|| ws.engine.find_first_stack_with_component_type("settings"))
-            .or_else(|| ws.engine.find_first_stack_with_component_type("preview"))
-            .or_else(|| ws.engine.find_first_stack_with_component_type("script_editor"))
-            .or_else(|| ws.engine.find_first_stack_with_component_type("codegen"))
+            .or_else(|| engine.find_first_stack_with_component_type("welcome"))
+            .or_else(|| engine.find_first_stack_with_component_type("settings"))
+            .or_else(|| engine.find_first_stack_with_component_type("preview"))
+            .or_else(|| engine.find_first_stack_with_component_type("script_editor"))
+            .or_else(|| engine.find_first_stack_with_component_type("codegen"))
             .or_else(|| {
-                ws.engine.get_all_stacks().into_iter().find(|sid| {
-                    ws.engine
+                engine.get_all_stacks().into_iter().find(|sid| {
+                    engine.node(sid).is_some_and(|n| {
+                        matches!(&n.kind, NodeKind::Stack(s) if s.tab_position == tul_core::TabPosition::Top)
+                    })
+                })
+            })
+            .or_else(|| {
+                engine.get_all_stacks().into_iter().find(|sid| {
+                    engine
                         .node(sid)
                         .is_some_and(|n| n.children.is_empty())
                 })
             })
-            .or_else(|| ws.engine.active_stack().cloned())
+            .or_else(|| engine.active_stack().cloned())
     }
 
     fn find_bottom_stack(ws: &tul_gpui::WorkspaceModel) -> Option<tul_core::NodeId> {
@@ -257,7 +278,8 @@ impl StudioState {
             let cfg = ItemConfig::component(component_name, title);
             ws.add_component(target_stack.as_ref(), cfg, cx);
         });
-        cx.notify();
+        self.notify_project(cx);
+        self.notify_chrome(cx);
     }
 
     pub fn activate_workspace_panel(&self, component_name: &str, cx: &mut Context<Self>) {
@@ -316,7 +338,7 @@ impl StudioState {
                     .find_first_stack_with_component_type("inspector")
                     .or_else(|| ws.engine.find_first_stack_with_component_type("state_inspector"))
                     .or_else(|| ws.engine.active_stack().cloned()),
-                "launcher" | "project_files" => ws
+                "launcher" | "project_files" | "search_replace" => ws
                     .engine
                     .find_first_stack_with_component_type("project_files")
                     .or_else(|| ws.engine.find_first_stack_with_component_type("launcher"))
@@ -335,7 +357,8 @@ impl StudioState {
         cx: &mut Context<Self>,
     ) {
         self.open_or_activate_panel(component_name, title, cx);
-        cx.notify();
+        self.notify_project(cx);
+        self.notify_chrome(cx);
     }
 
     pub fn open_settings(&self, cx: &mut Context<Self>) {
@@ -346,7 +369,8 @@ impl StudioState {
         self.settings_requested_category = Some("debugger".to_string());
         self.settings_category_seq += 1;
         self.open_settings(cx);
-        cx.notify();
+        self.notify_project(cx);
+        self.notify_chrome(cx);
     }
 
     pub fn request_save_active_file(&mut self, cx: &mut Context<Self>) {
@@ -399,5 +423,30 @@ impl StudioState {
         if had_status {
             self.notify_chrome(cx);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn find_center_stack_prefers_welcome_top_stack_over_active_right_stack() {
+        let cfg = crate::studio::studio_default_layout();
+        let mut engine = tul_core::LayoutEngine::new(tul_core::LayoutSettings::default());
+        engine.load_layout(cfg).unwrap();
+
+        let welcome_stack = engine
+            .find_first_stack_with_component_type("welcome")
+            .expect("default layout has welcome stack");
+        let inspector_stack = engine
+            .find_first_stack_with_component_type("inspector")
+            .expect("default layout has inspector stack");
+        assert_ne!(welcome_stack, inspector_stack);
+
+        // Simulate plugin panels being added to the right inspector stack at startup.
+        engine.set_active_stack(Some(inspector_stack));
+        let chosen = StudioState::find_center_stack_in_engine(&engine);
+        assert_eq!(chosen, Some(welcome_stack));
     }
 }

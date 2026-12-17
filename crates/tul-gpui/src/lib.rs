@@ -9,7 +9,9 @@ pub use actions::{
     register_keybindings, CloseActiveTab, FocusDown, FocusLeft, FocusRight, FocusUp, SaveLayout,
 };
 pub use drag::{drag_ghost, DragGhostView, TulDragPayload};
-pub use model::{ActiveToast, BoundsCache, WorkspaceModel};
+pub use model::{
+    ActiveToast, BoundsCache, TabContextMenuContributor, TabContextMenuItem, WorkspaceModel,
+};
 pub use registry::{ComponentContext, ComponentFactory, ComponentRegistry};
 pub use theme::{Theme, ThemeId};
 pub use views::workspace::{PopoutWorkspaceView, WorkspaceView};

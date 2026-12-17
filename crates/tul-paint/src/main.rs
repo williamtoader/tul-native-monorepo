@@ -241,7 +241,8 @@ fn main() {
                 size(px(1440.0), px(920.0)),
                 cx,
             ));
-            let (win_handle, _) = gpui_kit::open_window(
+            let app_state_for_win = app_state.clone();
+            let win_task = gpui_kit::open_window(
                 WindowOptions {
                     window_bounds: Some(bounds),
                     titlebar: Some(TitlebarOptions {
@@ -253,13 +254,17 @@ fn main() {
                     ..Default::default()
                 },
                 cx,
-                |_window, cx| cx.new(|cx| PaintShell::new(workspace.clone(), app_state.clone(), cx)),
-            )
-            .expect("Failed to open TulPaint window");
-
-            app_state.update(cx, |s, _| {
-                s.main_window = Some(win_handle);
-            });
+                move |_window, cx| {
+                    cx.new(|cx| PaintShell::new(workspace.clone(), app_state.clone(), cx))
+                },
+            );
+            cx.spawn(async move |cx| {
+                let (win_handle, _) = win_task.await.expect("Failed to open TulPaint window");
+                let _ = app_state_for_win.update(cx, |s, _| {
+                    s.main_window = Some(win_handle);
+                });
+            })
+            .detach();
 
             cx.activate(true);
         });

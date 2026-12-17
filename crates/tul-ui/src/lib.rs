@@ -1,3 +1,4 @@
+pub mod context_menu;
 pub mod controls;
 pub mod layout;
 pub mod lists;
@@ -7,6 +8,10 @@ pub mod style;
 pub mod theme_sync;
 pub mod tokens;
 
+pub use context_menu::{
+    compute_context_menu_origin, estimate_context_menu_size, render_context_menu, ContextMenuItem,
+    ContextMenuState,
+};
 pub use controls::{
     badge_pill, empty_state, icon_button, kbd_shortcut, segmented_item, segmented_track,
 };
@@ -19,8 +24,8 @@ pub use store::StoreEntity;
 pub use style::{apply_theme_vars, hsla_to_hex, theme_vars, StyleExt};
 pub use theme_sync::{contrast_check_color, contrast_text_color, sync_kit_theme};
 pub use tokens::{
-    Density, GAP_L, GAP_M, GAP_S, GAP_XS, MIN_HIT_TARGET_PX, PAD, PAD_L, PAD_S,
-    PRIMARY_HIT_TARGET_PX, RADIUS_LG, RADIUS_MD, RADIUS_SM,
+    Density, FONT_L, FONT_M, FONT_S, FONT_XS, GAP_L, GAP_M, GAP_S, GAP_XS, MIN_HIT_TARGET_PX,
+    PAD, PAD_L, PAD_S, PRIMARY_HIT_TARGET_PX, RADIUS_LG, RADIUS_MD, RADIUS_SM,
 };
 
 #[cfg(test)]

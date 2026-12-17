@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 use tul_gpui::ComponentContext;
 
-use crate::studio::panels::{empty_state, section_heading};
+use crate::studio::panels::{empty_state, panel_toolbar, section_heading};
 use crate::studio::state::StudioState;
 
 pub struct StateInspectorPanel {
@@ -23,7 +23,12 @@ impl StateInspectorPanel {
         studio: Entity<StudioState>,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&studio, |_, _, cx| cx.notify()).detach();
+        let (devtools_domain, chrome_domain) = {
+            let st = studio.read(cx);
+            (st.devtools_domain.clone(), st.chrome_domain.clone())
+        };
+        cx.observe(&devtools_domain, |_, _, cx| cx.notify()).detach();
+        cx.observe(&chrome_domain, |_, _, cx| cx.notify()).detach();
         Self { ctx, studio }
     }
 }
@@ -49,20 +54,12 @@ impl Render for StateInspectorPanel {
             .id("tul-studio-state-inspector-root")
             .test_support()
             .size_full()
-            .p(px(12.0))
             .flex()
             .flex_col()
-            .gap(px(10.0))
             .bg(theme.bg_panel)
             .text_color(theme.text_primary)
             .child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(6.0))
+                panel_toolbar(&theme)
                     .child(section_heading("FOCUS & APP STATE", &theme))
                     .child(
                         Button::new("state-inspector-refresh-btn")
@@ -70,6 +67,7 @@ impl Render for StateInspectorPanel {
                             .xsmall()
                             .icon(IconName::RotateCcw)
                             .label("Refresh")
+                            .tooltip("Refresh focus chain, key contexts, actions, and state slices")
                             .on_click(move |_, _, cx| {
                                 st_refresh.update(cx, |s, cx| s.refresh_focus_and_states(cx));
                             }),
@@ -77,22 +75,25 @@ impl Render for StateInspectorPanel {
             );
 
         if !is_connected {
-            return root.child(empty_state(
-                IconName::Scan,
-                "No Sandbox Running",
-                "Launch a target app to inspect its GPUI focus chain, KeyContext stack, available actions, and registered state slices.",
-                Some(
-                    Button::new("state-inspector-launch-btn")
-                        .secondary()
-                        .small()
-                        .icon(IconName::Play)
-                        .label("Launch Target App")
-                        .on_click(move |_, _, cx| {
-                            st_launch.update(cx, |s, cx| s.launch(cx));
-                        }),
-                ),
-                &theme,
-            ));
+            return root.child(
+                div().flex_1().min_h_0().p(px(12.0)).child(empty_state(
+                    IconName::Scan,
+                    "No Sandbox Running",
+                    "Launch a target app to inspect its GPUI focus chain, KeyContext stack, available actions, and registered state slices.",
+                    Some(
+                        Button::new("state-inspector-launch-btn")
+                            .secondary()
+                            .small()
+                            .icon(IconName::Play)
+                            .label("Launch Target App")
+                            .tooltip("Launch the configured sandbox target app")
+                            .on_click(move |_, _, cx| {
+                                st_launch.update(cx, |s, cx| s.launch(cx));
+                            }),
+                    ),
+                    &theme,
+                )),
+            );
         }
 
         if let Some(ref fi) = focus_info {
@@ -203,9 +204,11 @@ impl Render for StateInspectorPanel {
                 let st_pick = self.studio.clone();
                 let name_clone = st_name.clone();
                 let active = selected_state_name.as_deref() == Some(st_name.as_str());
+                let tip = format!("Inspect registered state slice `{name_clone}`");
                 let b = Button::new(SharedString::from(format!("state-inspector-slice-{st_name}")))
                     .xsmall()
-                    .label(st_name);
+                    .label(st_name)
+                    .tooltip(tip);
                 let b = if active { b.secondary() } else { b.outline() };
                 pills = pills.child(b.on_click(move |_, _, cx| {
                     st_pick.update(cx, |s, cx| s.select_state_name(name_clone.clone(), cx));
@@ -233,6 +236,15 @@ impl Render for StateInspectorPanel {
             }
         }
 
-        root.child(state_section)
+        root.child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .p(px(12.0))
+                .flex()
+                .flex_col()
+                .gap(px(10.0))
+                .child(state_section),
+        )
     }
 }

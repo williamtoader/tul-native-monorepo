@@ -25,16 +25,25 @@ use crate::runner::{
     decode_png_base64, resolve_workspace_binary, LaunchConfig, LogEntry, LogSource, SandboxSession,
 };
 use crate::script::{append_recorded_step, demo_form_script, TestScript};
-use crate::studio::commands::{apply_studio_keybindings_and_menus, validate_keystroke_sequence};
+use crate::studio::commands::{
+    apply_studio_keybindings_and_menus_with_context, validate_keystroke_sequence,
+};
 use crate::studio::debugger::{
     Breakpoint, CargoDebugTarget, DebugConsoleLine, DebugScope, DebugSession, DebugSessionStatus,
     DebugStackFrame, DebugSubTab, DebugThread, WatchItem,
 };
 use crate::studio::lsp::{LspManager, LspServerStatus};
-use crate::studio::menus::build_studio_menus;
+use crate::studio::menus::build_studio_menus_with_context;
 use crate::studio::panels::sync_kit_theme;
 use crate::studio::settings::StudioSettings;
 use crate::trace::RunTrace;
+
+#[derive(Clone, Debug)]
+pub struct ClosedTabEntry {
+    pub component_name: String,
+    pub title: String,
+    pub state: serde_json::Value,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EditorCommand {
@@ -44,6 +53,16 @@ pub enum EditorCommand {
     UnfoldAll,
     OpenFind,
     OpenReplace,
+    ToggleMarkdownPreview,
+    ToggleMarkdownSplitPreview,
+    GoToLine,
+    ToggleLineComment,
+    FormatDocument,
+    GoToDefinition,
+    FindReferences,
+    RenameSymbol,
+    ShowCodeActions,
+    ToggleOutline,
 }
 
 pub fn default_self_binary_path() -> String {
@@ -325,6 +344,9 @@ pub struct StudioState {
     pub pending_navigation: Option<(PathBuf, u32, u32, u64)>,
     pub(super) next_nav_seq: u64,
     pub save_request_seq: u64,
+    pub save_all_request_seq: u64,
+    pub revert_request_seq: u64,
+    pub closed_tab_history: Vec<ClosedTabEntry>,
     pub lsp_manager: Arc<LspManager>,
     pub search_index: Arc<crate::studio::search::ProjectSearchIndex>,
     pub lsp_rust_status: LspServerStatus,
@@ -334,7 +356,7 @@ pub struct StudioState {
     pub lsp_diagnostics: HashMap<PathBuf, Vec<lsp_types::Diagnostic>>,
     pub lsp_diagnostics_rev: u64,
 
-    // IntelliJ-style Rust Debugger (DAP / lldb-dap) state
+    // enterpise-style Rust Debugger (DAP / lldb-dap) state
     pub debug_targets: Vec<CargoDebugTarget>,
     pub debug_selected_target: usize,
     pub debug_active_target_label: Option<String>,
@@ -375,6 +397,7 @@ pub struct StudioState {
     pub plugin_editor_decorations: HashMap<String, Vec<tul_plugin_abi::EditorDecoration>>,
     pub builtin_editor_decorations: HashMap<String, Vec<tul_plugin_abi::EditorDecoration>>,
     pub buffer_revisions: HashMap<PathBuf, u64>,
+    pub dirty_files: HashSet<PathBuf>,
     pub terminal_manager: Arc<std::sync::Mutex<crate::studio::terminal::TerminalManager>>,
     pub run_configs: crate::studio::run_configs::RunConfigStore,
     pub pending_restore_files: Vec<String>,
@@ -383,6 +406,12 @@ pub struct StudioState {
     pub settings_requested_category: Option<String>,
     pub settings_category_seq: u64,
     pub active_plugin_theme: Option<tul_plugin_abi::ThemeContribution>,
+    pub active_editor_status: Arc<std::sync::Mutex<Option<String>>>,
+    pub active_context_menu: Option<tul_ui::ContextMenuState>,
+    pub search_folder_filter: Option<String>,
+    pub search_folder_seq: u64,
+    pub reveal_in_tree_path: Option<PathBuf>,
+    pub reveal_in_tree_seq: u64,
 }
 
 impl StudioState {
@@ -433,7 +462,8 @@ impl StudioState {
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
         if let Some(ref pid) = debug_plugin_id
-            && let Some(inst) = plugin_mgr.plugins.get_mut(pid)
+            && let Some(arc) = plugin_mgr.plugins.get(pid)
+            && let Ok(mut inst) = arc.lock()
         {
             inst.set_debug_enabled(true);
         }
@@ -592,6 +622,9 @@ impl StudioState {
             pending_navigation: None,
             next_nav_seq: 1,
             save_request_seq: 0,
+            save_all_request_seq: 0,
+            revert_request_seq: 0,
+            closed_tab_history: Vec::new(),
             lsp_manager,
             search_index,
             lsp_rust_status: LspServerStatus::Stopped,
@@ -638,6 +671,7 @@ impl StudioState {
             plugin_editor_decorations: HashMap::new(),
             builtin_editor_decorations: HashMap::new(),
             buffer_revisions: HashMap::new(),
+            dirty_files: HashSet::new(),
             terminal_manager,
             run_configs,
             pending_restore_files: ws_state.open_files,
@@ -646,6 +680,12 @@ impl StudioState {
             settings_requested_category: None,
             settings_category_seq: 0,
             active_plugin_theme: None,
+            active_editor_status: Arc::new(std::sync::Mutex::new(None)),
+            active_context_menu: None,
+            search_folder_filter: None,
+            search_folder_seq: 0,
+            reveal_in_tree_path: None,
+            reveal_in_tree_seq: 0,
         };
         if let (Some(pid), Ok(proxy_file)) = (
             state.debug_plugin_id.clone(),
@@ -655,7 +695,11 @@ impl StudioState {
                 .plugin_manager
                 .lock()
                 .ok()
-                .and_then(|pm| pm.plugins.get(&pid).map(|i| i.manifest().clone()))
+                .and_then(|pm| {
+                    pm.plugins
+                        .get(&pid)
+                        .map(|i| i.lock().unwrap_or_else(|e| e.into_inner()).manifest().clone())
+                })
                 .or_else(|| {
                     let toml_path = state
                         .project_root
@@ -690,7 +734,22 @@ impl StudioState {
             }
         }
         state.refresh_debug_targets(cx);
+        state.restore_saved_plugin_theme();
         state
+    }
+
+    pub fn restore_saved_plugin_theme(&mut self) {
+        let Some(ref target_id) = self.settings.plugin_theme_id else {
+            return;
+        };
+        if let Ok(pm) = self.plugin_manager.lock() {
+            for (_pid, contrib) in pm.all_themes() {
+                if &contrib.id == target_id {
+                    self.active_plugin_theme = Some(contrib);
+                    return;
+                }
+            }
+        }
     }
 
     pub fn sync_plugin_editor_decorations(&mut self) {
@@ -738,6 +797,14 @@ impl StudioState {
         self.project_domain.update(cx, |_, cx| cx.notify());
     }
 
+    pub fn reveal_in_project_tree(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.active_file_path = Some(path.clone());
+        self.reveal_in_tree_path = Some(path);
+        self.reveal_in_tree_seq += 1;
+        self.open_or_activate_panel("project_files", "Project Files", cx);
+        self.notify_project(cx);
+    }
+
     pub fn notify_debug(&self, cx: &mut Context<Self>) {
         self.debug_domain.update(cx, |_, cx| cx.notify());
     }
@@ -770,10 +837,18 @@ impl StudioState {
         cx: &mut Context<Self>,
     ) {
         self.active_plugin_theme = Some(contrib.clone());
+        self.settings.plugin_theme_id = Some(contrib.id.clone());
+        self.settings_revision += 1;
         let custom = crate::studio::panels::theme_from_contribution(contrib);
+        let kit_id = crate::studio::panels::kit_theme_id_for_tul_theme(&custom);
         if let Some(ws) = self.workspace.as_ref().and_then(|w| w.upgrade()) {
             ws.update(cx, |w, cx| w.set_custom_theme(custom, cx));
         }
+        sync_kit_theme(kit_id, cx);
+        if let Err(err) = self.settings.save_default() {
+            self.last_error = Some(err);
+        }
+        self.schedule_menu_refresh(cx);
         self.status_text = format!("Applied plugin theme: {}", contrib.name);
         self.notify_all(cx);
     }
@@ -796,7 +871,7 @@ impl StudioState {
                 w.add_component(target_stack.as_ref(), cfg, cx);
             });
         }
-        cx.notify();
+        self.notify_all(cx);
     }
 
     pub fn reload_plugins(
@@ -821,10 +896,59 @@ impl StudioState {
             }
         };
         self.plugin_ui_revision += 1;
+        self.restore_saved_plugin_theme();
+        if let Some(ref contrib) = self.active_plugin_theme {
+            let custom = crate::studio::panels::theme_from_contribution(contrib);
+            let kit_id = crate::studio::panels::kit_theme_id_for_tul_theme(&custom);
+            if let Some(ws) = self.workspace.as_ref().and_then(|w| w.upgrade()) {
+                ws.update(cx, |w, cx| w.set_custom_theme(custom, cx));
+            }
+            sync_kit_theme(kit_id, cx);
+        }
         self.status_text = format!("Reloaded {} plugin(s)", report.reloaded.len());
+        self.schedule_menu_refresh(cx);
         self.notify_chrome(cx);
-        cx.notify();
         Ok(report)
+    }
+
+    pub fn browse_and_load_plugin(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Select Plugin Folder (containing plugin.toml)".into()),
+        });
+        cx.spawn(async move |weak, cx| {
+            let Ok(Ok(Some(paths))) = rx.await else {
+                return;
+            };
+            let Some(dir) = paths.into_iter().next() else {
+                return;
+            };
+            let _ = weak.update(cx, |s, cx| {
+                let res = s
+                    .plugin_manager
+                    .lock()
+                    .map_err(|_| "Plugin manager lock poisoned".to_string())
+                    .and_then(|mut mgr| mgr.load_plugin_dir(&dir));
+                match res {
+                    Ok(pid) => {
+                        s.debug_plugin_id = Some(pid.clone());
+                        s.plugin_ui_revision += 1;
+                        s.status_text = format!("Loaded plugin `{pid}`");
+                        s.schedule_menu_refresh(cx);
+                        s.notify_debug(cx);
+                        s.notify_chrome(cx);
+                    }
+                    Err(err) => {
+                        s.last_error = Some(err.clone());
+                        s.status_text = format!("Failed to load plugin: {err}");
+                        s.notify_chrome(cx);
+                    }
+                }
+            });
+        })
+        .detach();
     }
 
     pub fn open_terminal_tab(
@@ -850,6 +974,14 @@ impl StudioState {
 
     pub fn spawn_terminal_shell(&mut self, cx: &mut Context<Self>) -> Result<String, String> {
         let cwd = self.project_root.clone();
+        self.spawn_terminal_shell_in_dir(cwd, cx)
+    }
+
+    pub fn spawn_terminal_shell_in_dir(
+        &mut self,
+        cwd: PathBuf,
+        cx: &mut Context<Self>,
+    ) -> Result<String, String> {
         let (id, title) = {
             let mut tm = self
                 .terminal_manager
@@ -864,8 +996,16 @@ impl StudioState {
         };
         self.open_terminal_tab(&id, &title, cx);
         self.status_text = format!("Opened terminal {title}");
-        cx.notify();
+        self.notify_all(cx);
         Ok(id)
+    }
+
+    pub fn find_in_folder(&mut self, folder: String, cx: &mut Context<Self>) {
+        self.search_folder_filter = Some(folder);
+        self.search_folder_seq += 1;
+        self.open_or_activate_panel("search_replace", "Search", cx);
+        self.notify_project(cx);
+        self.notify_chrome(cx);
     }
 
     pub fn collect_open_editor_files(&self, cx: &App) -> Vec<String> {
@@ -967,7 +1107,6 @@ impl StudioState {
                 .unwrap_or_else(|| id.to_string());
             self.status_text = format!("Active run config: {name}");
             self.notify_chrome(cx);
-            cx.notify();
         }
     }
 
@@ -984,7 +1123,6 @@ impl StudioState {
         self.save_project_workspace_state(Some(cx));
         self.status_text = format!("Saved run configuration: {name}");
         self.notify_chrome(cx);
-        cx.notify();
     }
 
     pub fn delete_run_config(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -993,7 +1131,6 @@ impl StudioState {
             self.save_project_workspace_state(Some(cx));
             self.status_text = format!("Deleted run configuration: {id}");
             self.notify_chrome(cx);
-            cx.notify();
         }
     }
 
@@ -1010,7 +1147,7 @@ impl StudioState {
             .and_then(|e| e.to_str())
             .map(|s| s.to_ascii_lowercase());
         if let Some(ref ext_str) = ext
-            && let Ok(pm) = self.plugin_manager.lock()
+            && let Ok(pm) = self.plugin_manager.try_lock()
         {
             for (_, lang) in pm.all_languages() {
                 if lang.extensions.iter().any(|e| e.eq_ignore_ascii_case(ext_str)) {
@@ -1031,7 +1168,6 @@ impl StudioState {
             crate::studio::run_configs::RunConfigStore::load_or_default(&self.project_root);
         self.status_text = format!("Loaded {} run configuration(s)", self.run_configs.configs.len());
         self.notify_chrome(cx);
-        cx.notify();
     }
 
     pub fn run_configuration(
@@ -1115,24 +1251,48 @@ impl StudioState {
             self.open_terminal_tab(&term_id, &title, cx);
         }
         self.status_text = format!("Executed run config '{id_or_name}' ({} target(s))", launched.len());
-        cx.notify();
+        self.notify_all(cx);
         Ok(launched)
     }
 
     /// Defer AppKit keybinding/menu sync outside synchronous entity updates so AppKit
     /// `validateMenuItem:` callbacks cannot re-entrantly borrow `App` while `StudioState` updates.
+    pub fn snapshot_plugin_menus_and_panels(
+        &self,
+    ) -> (
+        Vec<(String, tul_plugin_abi::MenuContribution)>,
+        Vec<(String, String, String)>,
+    ) {
+        let Ok(pm) = self.plugin_manager.try_lock() else {
+            return (Vec::new(), Vec::new());
+        };
+        let menus = pm.all_menus();
+        let panels = pm
+            .all_panels()
+            .into_iter()
+            .map(|(pid, p)| (pid, p.id.clone(), p.title.clone()))
+            .collect();
+        (menus, panels)
+    }
+
     fn schedule_settings_sync(
         &self,
-        apply: impl FnOnce(&StudioSettings, &mut App) + 'static,
+        apply: impl FnOnce(
+                &StudioSettings,
+                &[(String, tul_plugin_abi::MenuContribution)],
+                &[(String, String, String)],
+                &mut App,
+            ) + 'static,
         cx: &mut Context<Self>,
     ) {
         cx.spawn(async move |weak, cx| {
             let _ = cx.update(|cx| {
-                if let Some(settings) = weak
-                    .upgrade()
-                    .map(|entity| entity.read(cx).settings.clone())
-                {
-                    apply(&settings, cx);
+                if let Some((settings, plugin_menus, plugin_panels)) = weak.upgrade().map(|entity| {
+                    let s = entity.read(cx);
+                    let (pm, pp) = s.snapshot_plugin_menus_and_panels();
+                    (s.settings.clone(), pm, pp)
+                }) {
+                    apply(&settings, &plugin_menus, &plugin_panels, cx);
                 }
             });
         })
@@ -1140,11 +1300,20 @@ impl StudioState {
     }
 
     pub(crate) fn schedule_menu_refresh(&self, cx: &mut Context<Self>) {
-        self.schedule_settings_sync(|settings, cx| cx.set_menus(build_studio_menus(settings)), cx);
+        self.schedule_settings_sync(
+            |settings, plugin_menus, plugin_panels, cx| {
+                cx.set_menus(build_studio_menus_with_context(
+                    settings,
+                    plugin_menus,
+                    plugin_panels,
+                ))
+            },
+            cx,
+        );
     }
 
     pub(crate) fn schedule_keybindings_and_menus_refresh(&self, cx: &mut Context<Self>) {
-        self.schedule_settings_sync(apply_studio_keybindings_and_menus, cx);
+        self.schedule_settings_sync(apply_studio_keybindings_and_menus_with_context, cx);
     }
 
     pub fn update_settings(
@@ -1185,7 +1354,7 @@ impl StudioState {
             self.last_error = Some(err);
         }
         self.schedule_keybindings_and_menus_refresh(cx);
-        cx.notify();
+        self.notify_all(cx);
         Ok(())
     }
 
@@ -1196,7 +1365,7 @@ impl StudioState {
             self.last_error = Some(err);
         }
         self.schedule_keybindings_and_menus_refresh(cx);
-        cx.notify();
+        self.notify_all(cx);
     }
 
     pub fn reset_all_keybindings(&mut self, cx: &mut Context<Self>) {
@@ -1206,7 +1375,7 @@ impl StudioState {
             self.last_error = Some(err);
         }
         self.schedule_keybindings_and_menus_refresh(cx);
-        cx.notify();
+        self.notify_all(cx);
     }
 
     pub fn workspace_entity(&self) -> Option<Entity<WorkspaceModel>> {
@@ -1214,6 +1383,7 @@ impl StudioState {
     }
 
     pub fn reset_all_settings(&mut self, cx: &mut Context<Self>) {
+        self.active_plugin_theme = None;
         self.settings = StudioSettings::default();
         self.debug_stop_on_entry = self.settings.debug_stop_on_entry;
         let theme_id = self.settings.theme_id();
@@ -1226,11 +1396,12 @@ impl StudioState {
             self.last_error = Some(err);
         }
         self.schedule_keybindings_and_menus_refresh(cx);
-        cx.notify();
+        self.notify_all(cx);
     }
 
     pub fn apply_theme(&mut self, theme_id: ThemeId, cx: &mut Context<Self>) {
         self.active_plugin_theme = None;
+        self.settings.plugin_theme_id = None;
         self.settings.set_theme_id(theme_id);
         self.settings_revision += 1;
         if let Some(ws) = self.workspace_entity() {
@@ -1288,14 +1459,305 @@ impl StudioState {
             let _ = ws.update(cx, |w, cx| w.load_layout(layout, cx));
             self.status_text = "Workspace layout reset to default".to_string();
         }
-        cx.notify();
+        self.notify_all(cx);
     }
 
     pub fn close_active_tab(&mut self, cx: &mut Context<Self>) {
         if let Some(ws) = self.workspace_entity() {
-            ws.update(cx, |w, cx| w.close_active_tab(cx));
+            let closed = ws.update(cx, |w, cx| {
+                let target_stack = w.engine.active_stack().cloned().filter(|sid| {
+                    w.engine
+                        .get_stack_by_id(sid)
+                        .is_some_and(|n| !n.children.is_empty())
+                });
+                let entry = target_stack
+                    .as_ref()
+                    .and_then(|sid| w.engine.get_stack_by_id(sid))
+                    .and_then(|stack| {
+                        let sdata = stack.as_stack()?;
+                        let cid = stack.children.get(sdata.active_child_index)?;
+                        let comp = w.engine.get_component_by_id(cid)?.as_component()?;
+                        comp.is_closeable.then(|| ClosedTabEntry {
+                            component_name: comp.component_name.clone(),
+                            title: comp.title.clone(),
+                            state: comp.component_state.clone(),
+                        })
+                    });
+                w.close_active_tab(cx);
+                entry
+            });
+            if let Some(entry) = closed {
+                self.record_closed_tab(entry);
+            }
         }
-        cx.notify();
+        self.notify_all(cx);
+    }
+
+    pub fn record_closed_tab(&mut self, entry: ClosedTabEntry) {
+        self.closed_tab_history.push(entry);
+        if self.closed_tab_history.len() > 25 {
+            self.closed_tab_history.remove(0);
+        }
+    }
+
+    pub fn reopen_closed_tab(&mut self, cx: &mut Context<Self>) {
+        let Some(entry) = self.closed_tab_history.pop() else {
+            self.status_text = "No recently closed tabs to reopen".to_string();
+            self.notify_chrome(cx);
+            return;
+        };
+        if entry.component_name == "file_editor"
+            && let Some(path_str) = entry.state.get("path").and_then(|v| v.as_str())
+        {
+            self.open_file_in_workspace(PathBuf::from(path_str), None, cx);
+            return;
+        }
+        if let Some(ws) = self.workspace_entity() {
+            ws.update(cx, |w, cx| {
+                let target_stack = w.engine.active_stack().cloned();
+                let mut cfg = tul_core::ItemConfig::component(entry.component_name, entry.title);
+                if !entry.state.is_null() {
+                    cfg = cfg.with_state(entry.state);
+                }
+                w.add_component(target_stack.as_ref(), cfg, cx);
+            });
+        }
+        self.notify_all(cx);
+    }
+
+    pub fn close_all_tabs_in_active_stack(&mut self, cx: &mut Context<Self>) {
+        if let Some(ws) = self.workspace_entity() {
+            let entries = ws.update(cx, |w, cx| {
+                let Some(sid) = w.engine.active_stack().cloned() else {
+                    return Vec::new();
+                };
+                let captured: Vec<ClosedTabEntry> = w
+                    .engine
+                    .get_stack_by_id(&sid)
+                    .map(|stack| {
+                        stack
+                            .children
+                            .iter()
+                            .filter_map(|cid| {
+                                let comp = w.engine.get_component_by_id(cid)?.as_component()?;
+                                comp.is_closeable.then(|| ClosedTabEntry {
+                                    component_name: comp.component_name.clone(),
+                                    title: comp.title.clone(),
+                                    state: comp.component_state.clone(),
+                                })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                w.close_all_tabs(&sid, cx);
+                captured
+            });
+            for entry in entries {
+                self.record_closed_tab(entry);
+            }
+        }
+        self.notify_all(cx);
+    }
+
+    pub fn open_settings_category(&mut self, category: &str, cx: &mut Context<Self>) {
+        self.settings_requested_category = Some(category.to_string());
+        self.settings_category_seq += 1;
+        self.open_settings(cx);
+        self.notify_project(cx);
+        self.notify_chrome(cx);
+    }
+
+    pub fn request_save_all_files(&mut self, cx: &mut Context<Self>) {
+        self.save_all_request_seq += 1;
+        self.notify_editor(cx);
+    }
+
+    pub fn request_revert_active_file(&mut self, cx: &mut Context<Self>) {
+        self.revert_request_seq += 1;
+        self.notify_editor(cx);
+    }
+
+    pub fn create_new_file_dialog(studio: Entity<Self>, cx: &mut App) {
+        let dir = studio.read(cx).project_root.clone();
+        let rx = cx.prompt_for_new_path(&dir, Some("untitled.rs"));
+        cx.spawn(async move |cx| {
+            let Ok(Ok(Some(path))) = rx.await else {
+                return;
+            };
+            let created = cx
+                .background_executor()
+                .spawn({
+                    let path = path.clone();
+                    async move {
+                        if !path.exists() {
+                            if let Some(parent) = path.parent() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
+                            std::fs::write(&path, "").map(|_| path)
+                        } else {
+                            Ok(path)
+                        }
+                    }
+                })
+                .await;
+            if let Ok(path) = created {
+                cx.update(|cx| {
+                    studio.update(cx, |s, cx| {
+                        s.project_tree_revision += 1;
+                        s.open_file_in_workspace(path, None, cx);
+                    });
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub fn open_context_menu(
+        &mut self,
+        anchor: gpui_kit::Point<gpui_kit::Pixels>,
+        items: Vec<tul_ui::ContextMenuItem>,
+        cx: &mut Context<Self>,
+    ) {
+        if items.is_empty() {
+            return;
+        }
+        if let Some(ws) = self.workspace_entity() {
+            let _ = ws.update(cx, |w, cx| w.close_context_menu(cx));
+        }
+        self.active_context_menu = Some(tul_ui::ContextMenuState::new(anchor, items));
+        self.notify_chrome(cx);
+    }
+
+    pub fn close_context_menu(&mut self, cx: &mut Context<Self>) {
+        if self.active_context_menu.take().is_some() {
+            self.notify_chrome(cx);
+        }
+    }
+
+    pub fn reveal_target_path(&self) -> PathBuf {
+        self.active_file_path
+            .clone()
+            .unwrap_or_else(|| self.project_root.clone())
+    }
+
+    pub fn toggle_dock_by_tab_position(&mut self, pos: tul_core::TabPosition, cx: &mut Context<Self>) {
+        if let Some(ws) = self.workspace_entity() {
+            ws.update(cx, |w, cx| {
+                let target = w.engine.get_all_stacks().into_iter().find(|sid| {
+                    w.engine
+                        .node(sid)
+                        .and_then(|n| n.as_stack())
+                        .is_some_and(|st| st.tab_position == pos)
+                });
+                if let Some(sid) = target {
+                    w.toggle_minimize(&sid, cx);
+                }
+            });
+        }
+        self.notify_chrome(cx);
+    }
+
+    pub fn toggle_maximize_active_stack(&mut self, cx: &mut Context<Self>) {
+        if let Some(ws) = self.workspace_entity() {
+            ws.update(cx, |w, cx| {
+                if let Some(sid) = w.engine.active_stack().cloned() {
+                    w.toggle_maximize(&sid, cx);
+                }
+            });
+        }
+        self.notify_chrome(cx);
+    }
+
+    pub fn adjust_editor_font_size(&mut self, delta: f32, cx: &mut Context<Self>) {
+        self.update_settings(
+            |s| {
+                s.editor_font_size = (s.editor_font_size + delta).clamp(10.0, 24.0);
+            },
+            cx,
+        );
+    }
+
+    pub fn reset_editor_font_size(&mut self, cx: &mut Context<Self>) {
+        self.update_settings(|s| s.editor_font_size = 13.0, cx);
+    }
+
+    pub fn dispatch_plugin_command(
+        &mut self,
+        plugin_id: String,
+        command: String,
+        cx: &mut Context<Self>,
+    ) {
+        let pm = self.plugin_manager.clone();
+        let active_ctx = tul_plugin_abi::ActiveContext {
+            workspace_root: self.project_root.to_string_lossy().into_owned(),
+            active_file: self
+                .active_file_path
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned()),
+            mcp_servers: Vec::new(),
+        };
+        cx.spawn(async move |weak, cx| {
+            let inst_arc = cx
+                .background_executor()
+                .spawn(async move {
+                    let guard = pm.lock().ok()?;
+                    guard.plugin_handle(&plugin_id)
+                })
+                .await;
+            let Some(inst_arc) = inst_arc else {
+                return;
+            };
+            let toasts = cx
+                .background_executor()
+                .spawn({
+                    let inst_arc = inst_arc.clone();
+                    let active_ctx = active_ctx.clone();
+                    async move {
+                        let mut inst = inst_arc.lock().unwrap_or_else(|e| e.into_inner());
+                        inst.set_active_context(active_ctx);
+                        let _ = inst.dispatch_command(&command);
+                        inst.drain_toasts()
+                    }
+                })
+                .await;
+            let _ = weak.update(cx, |s, cx| {
+                if let Some((_, msg)) = toasts.into_iter().last() {
+                    s.status_text = msg;
+                }
+                if let Ok(pm_g) = s.plugin_manager.try_lock() {
+                    s.plugin_editor_decorations = pm_g.all_editor_decorations();
+                }
+                s.notify_editor(cx);
+                s.notify_chrome(cx);
+            });
+            for _ in 0..35 {
+                cx.background_executor()
+                    .timer(Duration::from_millis(100))
+                    .await;
+                let dirty = cx
+                    .background_executor()
+                    .spawn({
+                        let inst_arc = inst_arc.clone();
+                        let active_ctx = active_ctx.clone();
+                        async move {
+                            let mut inst = inst_arc.lock().unwrap_or_else(|e| e.into_inner());
+                            inst.set_active_context(active_ctx);
+                            matches!(inst.poll_tick(), Ok(true))
+                        }
+                    })
+                    .await;
+                if dirty {
+                    let _ = weak.update(cx, |s, cx| {
+                        if let Ok(pm_g) = s.plugin_manager.try_lock() {
+                            s.plugin_editor_decorations = pm_g.all_editor_decorations();
+                        }
+                        s.notify_editor(cx);
+                        s.notify_chrome(cx);
+                    });
+                }
+            }
+        })
+        .detach();
     }
 
     pub fn shutdown_background_services(&mut self) {
@@ -1355,7 +1817,7 @@ impl StudioState {
             .unwrap_or_else(|| self.custom_program.clone());
         self.status_text = format!("Target selected: {name}");
         self.save_project_workspace_state(Some(cx));
-        cx.notify();
+        self.notify_all(cx);
     }
 
     pub fn reset_target_to_self(&mut self, cx: &mut Context<Self>) {
@@ -1385,7 +1847,7 @@ impl StudioState {
             Err(err) => {
                 self.last_error = Some(err.clone());
                 self.status_text = format!("Config error: {err}");
-                cx.notify();
+                self.notify_all(cx);
                 return;
             }
         };
@@ -1402,7 +1864,7 @@ impl StudioState {
         self.selected_locator = None;
         self.hovered_element = None;
         self.status_text = format!("Launching {}...", self.selected_preset.label());
-        cx.notify();
+        self.notify_all(cx);
 
         let include_shot = self.live_preview_enabled;
         let preset_label = self.selected_preset.label();
@@ -1446,7 +1908,7 @@ impl StudioState {
                         this.status_text = format!("Failed to launch {preset_label}: {err}");
                     }
                 }
-                cx.notify();
+                this.notify_all(cx);
             });
         })
         .detach();
@@ -1462,7 +1924,7 @@ impl StudioState {
         }
         let Some(old_session) = self.session.take() else {
             self.status_text = "Stopped".to_string();
-            cx.notify();
+            self.notify_all(cx);
             return;
         };
         self.repl = None;
@@ -1470,7 +1932,7 @@ impl StudioState {
         self.is_busy = true;
         self.agent_mode = AgentMode::Idle;
         self.status_text = "Stopping sandbox...".to_string();
-        cx.notify();
+        self.notify_all(cx);
 
         cx.spawn(async move |weak, cx| {
             cx.background_executor()
@@ -1499,7 +1961,7 @@ impl StudioState {
                 this.hovered_preview_overlay = None;
                 this.selected_preview_overlay = None;
                 this.status_text = "Stopped".to_string();
-                cx.notify();
+                this.notify_all(cx);
             });
         })
         .detach();
@@ -1526,7 +1988,7 @@ impl StudioState {
                 cx.drop_image(prev, None);
             }
         }
-        cx.notify();
+        self.notify_all(cx);
     }
 
     pub fn refresh_snapshot_and_screenshot(&mut self, cx: &mut Context<Self>) {
@@ -1553,7 +2015,7 @@ impl StudioState {
                         this.last_error = Some(err);
                     }
                 }
-                cx.notify();
+                this.notify_all(cx);
             });
         })
         .detach();
@@ -1591,7 +2053,7 @@ impl StudioState {
                         this.last_error = Some(err);
                     }
                 }
-                cx.notify();
+                this.notify_all(cx);
             });
         })
         .detach();
@@ -1601,18 +2063,18 @@ impl StudioState {
         self.viewport_w = width;
         self.viewport_h = height;
         let Some(session) = self.session.clone() else {
-            cx.notify();
+            self.notify_all(cx);
             return;
         };
         if !session.is_connected() {
-            cx.notify();
+            self.notify_all(cx);
             return;
         }
         let win_idx = self.active_window_index;
         let include_shot = self.live_preview_enabled;
         self.is_busy = true;
         self.status_text = format!("Resizing sandbox to {width:.0}×{height:.0}...");
-        cx.notify();
+        self.notify_all(cx);
 
         cx.spawn(async move |weak, cx| {
             let res = cx
@@ -1647,7 +2109,7 @@ impl StudioState {
                         this.status_text = format!("Resize failed: {err}");
                     }
                 }
-                cx.notify();
+                this.notify_all(cx);
             });
         })
         .detach();
@@ -1659,14 +2121,14 @@ impl StudioState {
             self.hovered_element = None;
         }
         let Some(session) = self.session.clone() else {
-            cx.notify();
+            self.notify_all(cx);
             return;
         };
         if !session.is_connected() {
-            cx.notify();
+            self.notify_all(cx);
             return;
         }
-        cx.notify();
+        self.notify_all(cx);
         cx.spawn(async move |weak, cx| {
             let res = cx
                 .background_executor()
@@ -1677,7 +2139,7 @@ impl StudioState {
                     this.last_error = Some(err);
                     this.agent_mode = AgentMode::Idle;
                 }
-                cx.notify();
+                this.notify_all(cx);
             });
         })
         .detach();
@@ -1696,7 +2158,7 @@ impl StudioState {
         {
             self.trace_screenshots.insert(i, render_img);
         }
-        cx.notify();
+        self.notify_all(cx);
     }
 
     pub fn active_preview_image(&self) -> Option<(Arc<RenderImage>, Option<String>)> {
@@ -1790,7 +2252,7 @@ impl StudioState {
         }
 
         if changed {
-            cx.notify();
+            self.notify_all(cx);
         }
         if need_refresh && session.is_connected() {
             self.refresh_snapshot_and_screenshot(cx);

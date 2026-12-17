@@ -1,5 +1,7 @@
 # Rust / Cargo
 /target
+plugins/*/target/
+vendor/
 **/*.rs.bk
 *.pdb
 

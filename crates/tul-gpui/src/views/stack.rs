@@ -3,10 +3,10 @@ use std::collections::HashMap;
 
 use gpui_kit::base::TestTextExt as _;
 use gpui_kit::{
-    canvas, div, point, px, quad, rgb, size, svg, AnyElement, App, BorderStyle, Bounds,
-    ContentMask, Corners, CursorStyle, Edges, Entity, FontWeight, Hsla, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, SharedString, StatefulInteractiveElement,
-    Styled, SvgTextFont, TestSupportExt as _, Window,
+    canvas, div, point, px, quad, size, svg, AnyElement, AnyView, App, AppContext,
+    BorderStyle, Bounds, ContentMask, Context, Corners, CursorStyle, Edges, Entity, FontWeight,
+    Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Render, SharedString,
+    StatefulInteractiveElement, Styled, SvgTextFont, TestSupportExt as _, Window,
 };
 use tul_core::{NodeId, TabPosition};
 
@@ -105,10 +105,8 @@ pub fn render_stack(
     };
     let border_width = if is_popout_window {
         0.0
-    } else if theme.is_retro {
-        2.0
     } else {
-        1.0
+        theme.stack_border_width
     };
     let inner_radius = (panel_radius - border_width).max(0.0);
     let (header_corners, content_corners) =
@@ -147,19 +145,22 @@ pub fn render_stack(
     }
 
     if !is_popout_window {
-        if theme.is_retro {
-            stack_el = stack_el.border_2().border_color(if is_active_stack {
+        let border_col = if is_active_stack {
+            if theme.stack_border_width >= 2.0 {
                 theme.accent
             } else {
-                theme.border
-            });
-        } else {
-            stack_el = stack_el.border_1().border_color(if is_active_stack {
                 theme.border_active_stack
-            } else {
-                theme.border
-            });
-        }
+            }
+        } else {
+            theme.border
+        };
+        stack_el = if theme.stack_border_width >= 2.0 {
+            stack_el.border_2().border_color(border_col)
+        } else if theme.stack_border_width > 0.0 {
+            stack_el.border_1().border_color(border_col)
+        } else {
+            stack_el
+        };
     }
 
     // Focus stack on mousedown
@@ -173,7 +174,7 @@ pub fn render_stack(
 
     // Header (unless headless)
     if tab_pos != TabPosition::Headless {
-        let header_bg = if theme.is_retro && is_active_stack {
+        let header_bg = if theme.header_highlight_active && is_active_stack {
             theme.bg_header_active
         } else {
             theme.bg_header
@@ -240,7 +241,7 @@ pub fn render_stack(
                 .flex_row()
                 .overflow_x_scroll()
                 .px(px(8.0))
-                .gap(px(if theme.is_orbit { 6.0 } else { 2.0 }))
+                .gap(px(theme.tab_gap))
                 .items_center();
         }
 
@@ -311,9 +312,11 @@ pub fn render_stack(
             let hover_ov = theme.bg_tab_active;
             let accent_ov = theme.accent;
 
+            let ov_tip_theme = theme.clone();
             let ov_btn = div()
                 .id(SharedString::from(format!("overflow-{}", stack_id)))
                 .test_support()
+                .tooltip(move |_w, cx| build_simple_tooltip("Switch Tab…", &ov_tip_theme, cx))
                 .flex_none()
                 .w(px(24.0))
                 .h(px(24.0))
@@ -373,7 +376,7 @@ pub fn render_stack(
                     .border_color(theme.border);
             }
 
-            let control_fg = if theme.is_retro && is_active_stack {
+            let control_fg = if theme.header_highlight_active && is_active_stack {
                 theme.text_header_active
             } else {
                 theme.text_secondary
@@ -385,9 +388,11 @@ pub fn render_stack(
                 controls = controls.child(render_control_btn(
                     format!("popout-{}", stack_id),
                     "↗",
+                    "Popout Stack into Floating Window",
                     control_fg,
                     theme.accent,
                     theme.bg_base,
+                    theme,
                     move |cx| {
                         WorkspaceModel::open_popout(&ws_pop, &sid_pop, cx);
                     },
@@ -400,9 +405,15 @@ pub fn render_stack(
                 controls = controls.child(render_control_btn(
                     format!("min-{}", stack_id),
                     "—",
+                    if is_minimized {
+                        "Restore Dock Stack"
+                    } else {
+                        "Minimize Dock Stack"
+                    },
                     control_fg,
                     theme.bg_tab_active,
                     theme.text_primary,
+                    theme,
                     move |cx| {
                         ws_min.update(cx, |ws, cx| ws.toggle_minimize(&sid_min, cx));
                     },
@@ -416,9 +427,15 @@ pub fn render_stack(
                 controls = controls.child(render_control_btn(
                     format!("max-{}", stack_id),
                     icon,
+                    if is_maximized {
+                        "Restore Stack Size"
+                    } else {
+                        "Maximize Stack"
+                    },
                     control_fg,
                     theme.bg_tab_active,
                     theme.text_primary,
+                    theme,
                     move |cx| {
                         ws_max.update(cx, |ws, cx| ws.toggle_maximize(&sid_max, cx));
                     },
@@ -431,9 +448,11 @@ pub fn render_stack(
                 controls = controls.child(render_control_btn(
                     format!("close-{}", stack_id),
                     "×",
+                    "Close Stack and Its Closeable Tabs",
                     control_fg,
-                    theme.close_hover,
-                    rgb(0xffffff).into(),
+                    theme.bg_tab_active,
+                    theme.text_primary,
+                    theme,
                     move |cx| {
                         ws_cls.update(cx, |ws, cx| ws.close_stack(&sid_cls, cx));
                     },
@@ -750,9 +769,20 @@ fn render_tab(
     let hover_bg = theme.bg_tab_active;
     let hover_fg = theme.text_primary;
 
+    let tab_tip: SharedString = workspace
+        .read(cx)
+        .engine
+        .get_component_by_id(comp_id)
+        .and_then(|n| n.as_component())
+        .and_then(|c| c.component_state.get("path").and_then(|v| v.as_str()))
+        .map(|p| SharedString::from(format!("{title} — {p}")))
+        .unwrap_or_else(|| SharedString::from(title.clone()));
+    let tab_tip_theme = theme.clone();
+
     let mut tab = div()
         .id(tab_id.clone())
         .test_support()
+        .tooltip(move |_w, cx| build_simple_tooltip(tab_tip.clone(), &tab_tip_theme, cx))
         .group(tab_id.clone())
         .relative()
         .flex_none()
@@ -783,11 +813,12 @@ fn render_tab(
     } else {
         tab = tab
             .h(px((theme.tab_height - 10.0).max(26.0)))
-            .px(px(12.0))
+            .pl(px(10.0))
+            .pr(if is_closeable { px(5.0) } else { px(10.0) })
             .flex_row()
-            .gap(px(8.0));
+            .gap(px(4.0));
 
-        if theme.is_orbit {
+        if theme.tab_pill_rounded {
             tab = tab.rounded(px(theme.radius_inner));
         } else if tab_pos == TabPosition::Bottom {
             tab = tab
@@ -805,7 +836,7 @@ fn render_tab(
     }
 
     // Active accent indicator bar (2px)
-    if is_active && !theme.is_orbit && !theme.is_retro {
+    if is_active && theme.tab_show_active_bar {
         let bar = match tab_pos {
             TabPosition::Bottom => div()
                 .absolute()
@@ -859,6 +890,8 @@ fn render_tab(
     } else {
         tab = tab.child(
             div()
+                .flex_1()
+                .min_w_0()
                 .test_text(title.clone())
                 .overflow_hidden()
                 .whitespace_nowrap()
@@ -870,20 +903,24 @@ fn render_tab(
     if is_closeable {
         let ws_close = workspace.clone();
         let cid_close = comp_id.clone();
-        let close_hover = theme.close_hover;
+        let close_hover_bg = theme.bg_header;
+        let close_hover_fg = theme.text_primary;
+        let close_tip_theme = theme.clone();
         tab = tab.child(
             div()
                 .id(SharedString::from(format!("tab-close-{}", comp_id)))
                 .test_support()
-                .w(px(16.0))
-                .h(px(16.0))
-                .rounded(px(8.0))
+                .flex_none()
+                .tooltip(move |_w, cx| build_simple_tooltip("Close Tab", &close_tip_theme, cx))
+                .w(px(18.0))
+                .h(px(18.0))
+                .rounded(px(4.0))
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(12.0))
+                .text_size(px(11.5))
                 .text_color(theme.text_secondary)
-                .hover(move |s| s.bg(close_hover).text_color(rgb(0xffffff)))
+                .hover(move |s| s.bg(close_hover_bg).text_color(close_hover_fg))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(move |_ev, _w, cx| {
                     ws_close.update(cx, |ws, cx| {
@@ -966,17 +1003,58 @@ fn render_tab(
     tab.into_any_element()
 }
 
+struct SimpleTooltip {
+    text: SharedString,
+    bg: Hsla,
+    border: Hsla,
+    fg: Hsla,
+}
+
+impl Render for SimpleTooltip {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(8.0))
+            .py(px(4.0))
+            .rounded(px(5.0))
+            .bg(self.bg)
+            .border_1()
+            .border_color(self.border)
+            .shadow_md()
+            .text_size(px(11.5))
+            .text_color(self.fg)
+            .child(self.text.clone())
+    }
+}
+
+fn build_simple_tooltip(text: impl Into<SharedString>, theme: &Theme, cx: &mut App) -> AnyView {
+    let text = text.into();
+    let bg = theme.bg_elevated;
+    let border = theme.border;
+    let fg = theme.text_primary;
+    cx.new(move |_| SimpleTooltip {
+        text,
+        bg,
+        border,
+        fg,
+    })
+    .into()
+}
+
 fn render_control_btn(
     id: impl Into<SharedString>,
     label: &'static str,
+    tooltip_text: &'static str,
     fg: Hsla,
     hover_bg: Hsla,
     hover_fg: Hsla,
+    theme: &Theme,
     on_click: impl Fn(&mut App) + 'static,
 ) -> impl IntoElement {
+    let tip_theme = theme.clone();
     div()
         .id(id.into())
         .test_support()
+        .tooltip(move |_w, cx| build_simple_tooltip(tooltip_text, &tip_theme, cx))
         .w(px(24.0))
         .h(px(24.0))
         .rounded(px(4.0))

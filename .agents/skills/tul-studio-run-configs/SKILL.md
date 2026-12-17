@@ -1,7 +1,7 @@
 ---
 name: tul-studio-run-configs
 description: >-
-  Guides the creation, modification, validation, and activation of JetBrains-style
+  Guides the creation, modification, validation, and activation of enterpise-style
   run, debug, and compound configurations in TulStudio (.tulstudio/run-configs.json).
   Use this skill whenever a TulStudio IDE user asks to add, edit, organize, chain
   (before_launch), or remove run/debug configurations for their project.

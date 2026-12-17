@@ -1077,6 +1077,197 @@ fn format_system_time(time: SystemTime) -> String {
     format!("{year:04}-{m:02}-{d:02} {hour:02}:{min:02} UTC")
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct ReplaceOptions {
+    pub case_sensitive: bool,
+    pub whole_word: bool,
+    pub dir_filter: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct FileReplacePreview {
+    pub relative: String,
+    pub abs_path: PathBuf,
+    pub match_count: usize,
+    pub preview_lines: Vec<(u32, String, String)>,
+    pub unified_diff: String,
+}
+
+fn is_word_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+pub fn replace_in_line(
+    line: &str,
+    query: &str,
+    replacement: &str,
+    case_sensitive: bool,
+    whole_word: bool,
+) -> (String, usize) {
+    if query.is_empty() {
+        return (line.to_string(), 0);
+    }
+    let hay = if case_sensitive {
+        line.to_string()
+    } else {
+        line.to_ascii_lowercase()
+    };
+    let needle = if case_sensitive {
+        query.to_string()
+    } else {
+        query.to_ascii_lowercase()
+    };
+    let bytes = line.as_bytes();
+    let mut out = String::with_capacity(line.len());
+    let mut count = 0usize;
+    let mut pos = 0usize;
+    while let Some(rel) = hay[pos..].find(&needle) {
+        let start = pos + rel;
+        let end = start + needle.len();
+        if whole_word {
+            let left_ok = start == 0 || !is_word_byte(bytes[start - 1]);
+            let right_ok = end >= bytes.len() || !is_word_byte(bytes[end]);
+            if !left_ok || !right_ok {
+                let step = line[start..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
+                out.push_str(&line[pos..start + step]);
+                pos = start + step;
+                continue;
+            }
+        }
+        out.push_str(&line[pos..start]);
+        out.push_str(replacement);
+        count += 1;
+        pos = end;
+    }
+    out.push_str(&line[pos..]);
+    (out, count)
+}
+
+pub fn preview_workspace_replace(
+    snap: &IndexSnapshot,
+    query: &str,
+    replacement: &str,
+    opts: &ReplaceOptions,
+    max_files: usize,
+    epoch_ref: &AtomicU64,
+    my_epoch: u64,
+) -> (Vec<FileReplacePreview>, bool) {
+    let q = query.trim();
+    if q.is_empty() {
+        return (Vec::new(), false);
+    }
+    let norm_dir = opts.dir_filter.as_deref().and_then(normalize_dir_filter);
+    let dir_prefix = norm_dir.as_ref().map(|d| format!("{d}/"));
+    let mut previews = Vec::new();
+    let mut truncated = false;
+
+    for f in &snap.files {
+        if epoch_ref.load(Ordering::Acquire) != my_epoch {
+            return (Vec::new(), false);
+        }
+        if let Some(ref prefix) = dir_prefix
+            && !f.relative.starts_with(prefix)
+        {
+            continue;
+        }
+        let Ok(meta) = fs::metadata(&f.abs_path) else {
+            continue;
+        };
+        if meta.len() == 0 || meta.len() > MAX_TEXT_SEARCH_FILE_BYTES {
+            continue;
+        }
+        let Ok(mut file) = File::open(&f.abs_path) else {
+            continue;
+        };
+        let mut probe = [0u8; 512];
+        let Ok(n) = file.read(&mut probe) else {
+            continue;
+        };
+        if probe[..n].contains(&0) {
+            continue;
+        }
+        let Ok(content) = fs::read_to_string(&f.abs_path) else {
+            continue;
+        };
+        let mut match_count = 0usize;
+        let mut preview_lines = Vec::new();
+        let mut new_lines = Vec::new();
+        for (idx, line) in content.lines().enumerate() {
+            let (replaced, c) =
+                replace_in_line(line, q, replacement, opts.case_sensitive, opts.whole_word);
+            if c > 0 {
+                match_count += c;
+                if preview_lines.len() < 8 {
+                    preview_lines.push((
+                        idx as u32 + 1,
+                        line.trim().chars().take(120).collect(),
+                        replaced.trim().chars().take(120).collect(),
+                    ));
+                }
+            }
+            new_lines.push(replaced);
+        }
+        if match_count > 0 {
+            let mut new_content = new_lines.join("\n");
+            if content.ends_with('\n') {
+                new_content.push('\n');
+            }
+            let unified_diff =
+                crate::studio::diff_engine::compute_unified_diff(&content, &new_content, &f.relative)
+                    .raw_diff;
+            previews.push(FileReplacePreview {
+                relative: f.relative.clone(),
+                abs_path: f.abs_path.clone(),
+                match_count,
+                preview_lines,
+                unified_diff,
+            });
+            if previews.len() >= max_files {
+                truncated = true;
+                break;
+            }
+        }
+    }
+    (previews, truncated)
+}
+
+pub fn apply_workspace_replace(
+    files: &[PathBuf],
+    query: &str,
+    replacement: &str,
+    opts: &ReplaceOptions,
+) -> anyhow::Result<(usize, usize)> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Ok((0, 0));
+    }
+    let mut files_modified = 0usize;
+    let mut total_replacements = 0usize;
+    for path in files {
+        let Ok(content) = fs::read_to_string(path) else {
+            continue;
+        };
+        let mut file_count = 0usize;
+        let mut new_lines = Vec::new();
+        for line in content.lines() {
+            let (replaced, c) =
+                replace_in_line(line, q, replacement, opts.case_sensitive, opts.whole_word);
+            file_count += c;
+            new_lines.push(replaced);
+        }
+        if file_count > 0 {
+            let mut new_content = new_lines.join("\n");
+            if content.ends_with('\n') {
+                new_content.push('\n');
+            }
+            fs::write(path, new_content)?;
+            files_modified += 1;
+            total_replacements += file_count;
+        }
+    }
+    Ok((files_modified, total_replacements))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1183,6 +1374,59 @@ mod tests {
         let (hits_src, _) = search_text(&snap, "needle_token", Some("src/"), 50, &epoch, 1);
         assert_eq!(hits_src.len(), 1);
         assert_eq!(hits_src[0].relative, "src/main.rs");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn replace_in_line_supports_case_and_whole_word() {
+        let (out1, c1) = replace_in_line("let foo = foo_bar + Foo;", "foo", "baz", true, true);
+        assert_eq!(out1, "let baz = foo_bar + Foo;");
+        assert_eq!(c1, 1);
+
+        let (out2, c2) = replace_in_line("let foo = foo_bar + Foo;", "foo", "baz", false, false);
+        assert_eq!(out2, "let baz = baz_bar + baz;");
+        assert_eq!(c2, 3);
+    }
+
+    #[test]
+    fn preview_and_apply_workspace_replace_updates_files_and_generates_diff() {
+        let dir = std::env::temp_dir().join(format!("tul_replace_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        let file_a = dir.join("src/a.rs");
+        fs::write(&file_a, "fn old_fn() {}\nfn keep() { old_fn(); }\n").unwrap();
+
+        let snap = IndexSnapshot {
+            root: dir.clone(),
+            files: vec![IndexedFile {
+                relative: "src/a.rs".into(),
+                abs_path: file_a.clone(),
+                file_name_start: 4,
+                ext: "rs".into(),
+            }],
+            dirs: vec!["src".into()],
+            symbols: vec![],
+            files_ready: true,
+            symbols_ready: true,
+        };
+        let opts = ReplaceOptions {
+            case_sensitive: true,
+            whole_word: true,
+            dir_filter: None,
+        };
+        let epoch = AtomicU64::new(1);
+        let (previews, trunc) = preview_workspace_replace(&snap, "old_fn", "new_fn", &opts, 50, &epoch, 1);
+        assert!(!trunc);
+        assert_eq!(previews.len(), 1);
+        assert_eq!(previews[0].match_count, 2);
+        assert!(previews[0].unified_diff.contains("-fn old_fn() {}"));
+        assert!(previews[0].unified_diff.contains("+fn new_fn() {}"));
+
+        let (files_mod, reps) = apply_workspace_replace(&[file_a.clone()], "old_fn", "new_fn", &opts).unwrap();
+        assert_eq!((files_mod, reps), (1, 2));
+        let updated = fs::read_to_string(&file_a).unwrap();
+        assert_eq!(updated, "fn new_fn() {}\nfn keep() { new_fn(); }\n");
 
         let _ = fs::remove_dir_all(&dir);
     }
