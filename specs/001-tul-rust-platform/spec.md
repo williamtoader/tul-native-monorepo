@@ -23,7 +23,7 @@ As a software engineer, I want a responsive 120fps code editor with syntax highl
 2. **Given** the cursor is on a symbol, **When** I trigger **Fixes** (`textDocument/codeAction`), **Rename** (`textDocument/rename`), or **Refs** (`textDocument/references`), **Then** the editor executes the RPC off the UI thread and applies `WorkspaceEdit`s or jumps to references.
 3. **Given** a plugin publishes `InlineText` or `VirtualBlock` decorations, **When** I view the file, **Then** caret-line inline notes and virtual block cards render cleanly above the status bar.
 
-### User Story 2 — Raycast-Style Search Everywhere (Priority: P0)
+### User Story 2 — intuitive Search Everywhere (Priority: P0)
 As a developer, I want a single keyboard-driven palette (`Cmd+Shift+P`) to search files, symbols, directory-scoped text, built-in actions, run configurations, and plugin commands.
 
 **Acceptance Scenarios**:

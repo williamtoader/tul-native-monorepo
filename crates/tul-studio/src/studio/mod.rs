@@ -2,6 +2,7 @@ pub mod commands;
 pub mod debugger;
 pub mod diff_engine;
 pub mod layout;
+pub mod local_history;
 pub mod lsp;
 pub mod markdown;
 pub mod menus;

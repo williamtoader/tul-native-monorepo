@@ -84,3 +84,51 @@ func TestParseSessionNewResultIgnoresStaleUnsupportedSavedThinkingLevel(t *testi
 		t.Fatalf("expected selectedEffort to sync to server value \"high\", got %q", selectedEffort)
 	}
 }
+
+func TestPickAutoApproveOptionPriorityAndFallback(t *testing.T) {
+	opts := []permOption{
+		{ID: "opt-deny", Name: "Deny", Kind: "reject_once"},
+		{ID: "opt-once", Name: "Allow Once", Kind: "allow_once"},
+		{ID: "opt-always", Name: "Allow Always", Kind: "allow_always"},
+	}
+	got, ok := pickAutoApproveOption(opts)
+	if !ok || got.ID != "opt-always" {
+		t.Fatalf("expected allow_always, got %+v (ok=%v)", got, ok)
+	}
+
+	optsOnce := []permOption{
+		{ID: "opt-deny", Name: "Deny", Kind: "reject_once"},
+		{ID: "opt-once", Name: "Allow Once", Kind: "allow_once"},
+	}
+	got, ok = pickAutoApproveOption(optsOnce)
+	if !ok || got.ID != "opt-once" {
+		t.Fatalf("expected allow_once, got %+v (ok=%v)", got, ok)
+	}
+
+	optsDenyOnly := []permOption{
+		{ID: "opt-deny", Name: "Deny", Kind: "reject_once"},
+		{ID: "opt-cancel", Name: "Cancel", Kind: "reject_always"},
+	}
+	if _, ok := pickAutoApproveOption(optsDenyOnly); ok {
+		t.Fatalf("expected deny-only options not to auto-approve")
+	}
+}
+
+func TestHandlePermissionRequestAutoApproveFallbackWhenDenyOnly(t *testing.T) {
+	resetAcpTestGlobals()
+	allowAllCommands = true
+	defer func() { allowAllCommands = false }()
+
+	handled := handlePermissionRequest(42, map[string]any{
+		"toolCall": map[string]any{"title": "Delete file"},
+		"options": []any{
+			map[string]any{"optionId": "deny", "name": "Deny", "kind": "reject_once"},
+		},
+	})
+	if !handled {
+		t.Fatalf("expected handlePermissionRequest to return true")
+	}
+	if currentThread().PendingPerm == nil {
+		t.Fatalf("expected deny-only permission request to fall back to manual prompt")
+	}
+}

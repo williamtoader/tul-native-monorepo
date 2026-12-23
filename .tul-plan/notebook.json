@@ -1,10 +1,10 @@
 {
   "version": 1,
   "project": "tul-rust",
-  "next_plan_id": 35,
-  "next_task_id": 158,
-  "next_problem_id": 9,
-  "next_note_id": 126,
+  "next_plan_id": 36,
+  "next_task_id": 177,
+  "next_problem_id": 10,
+  "next_note_id": 147,
   "plans": [
     {
       "id": "P-1",
@@ -215,8 +215,8 @@
     },
     {
       "id": "P-24",
-      "title": "Raycast-Style Search Everywhere & Two-Phase Background Indexer",
-      "goal": "Implement enterpise Search Everywhere (All/Files/Symbols/Text/Actions) backed by a pure-Rust two-phase parallel ProjectSearchIndex and a Raycast-inspired split-pane UI with live code preview and metadata.",
+      "title": "intuitive Search Everywhere & Two-Phase Background Indexer",
+      "goal": "Implement enterpise Search Everywhere (All/Files/Symbols/Text/Actions) backed by a pure-Rust two-phase parallel ProjectSearchIndex and a intuitive-inspired split-pane UI with live code preview and metadata.",
       "status": "completed",
       "crate_scope": "crates/tul-studio",
       "created_at": "2026-12-15T23:45:17Z",
@@ -311,6 +311,15 @@
       "crate_scope": "specs/009-menus-context-menus-and-tooltips/, crates/tul-ui, crates/tul-gpui, crates/tul-studio, plugins/*",
       "created_at": "2026-12-16T21:10:53Z",
       "updated_at": "2026-12-16T21:37:02Z"
+    },
+    {
+      "id": "P-35",
+      "title": "Spec 012: Theme API Parity & Color Pickers",
+      "goal": "Expose full tul_gpui::Theme surfaces, bevels, geometry, flags, and typography in ThemeContribution; add native ColorPicker, Switch, and Slider UiNode controls; upgrade theme-designer-rs with color pickers and full theme editing.",
+      "status": "completed",
+      "crate_scope": "specs/012-theme-api-parity-and-color-pickers, crates/tul-plugin-abi, crates/tul-plugin-sdk, crates/tul-studio/src/studio/panels/plugin_panel.rs, plugins/theme-designer-rs",
+      "created_at": "2026-12-23T10:52:59Z",
+      "updated_at": "2026-12-23T10:56:21Z"
     }
   ],
   "tasks": [
@@ -1526,7 +1535,7 @@
     {
       "id": "T-85",
       "plan_id": "P-24",
-      "title": "Build Raycast split-pane Search Everywhere UI in CommandPaletteView with scoped Tab/Shift+Tab actions",
+      "title": "Build intuitive split-pane Search Everywhere UI in CommandPaletteView with scoped Tab/Shift+Tab actions",
       "description": "",
       "status": "done",
       "priority": "p1",
@@ -2522,28 +2531,294 @@
       "plan_id": "P-26",
       "title": "add toggle switches for plugins in settings",
       "description": "",
-      "status": "todo",
+      "status": "done",
       "priority": "p1",
       "owner": "agent",
       "crate_scope": "",
       "files": [],
-      "verification": "",
+      "verification": "tul-lint --strict; cargo test -p tul-plugin-host --lib (12 passed); cargo test -p tul-studio --lib (71 passed)",
       "created_at": "2026-12-17T02:11:04Z",
-      "updated_at": "2026-12-17T02:11:04Z"
+      "updated_at": "2026-12-23T07:47:17Z"
     },
     {
       "id": "T-157",
       "plan_id": "P-26",
       "title": "build theme designer plugin that exports theme parameters as json and codegens a rust struct",
       "description": "",
-      "status": "todo",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "theme-designer-rs offline WASM + unit test (1 passed); tul-plugin-host host_preview_theme test (14 passed)",
+      "created_at": "2026-12-17T02:12:06Z",
+      "updated_at": "2026-12-23T07:56:22Z"
+    },
+    {
+      "id": "T-158",
+      "plan_id": "P-26",
+      "title": "cmd + S does not work whne file editor is focused",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "tul-lint --strict (0 errors); cargo test -p tul-studio --lib (70 passed)",
+      "created_at": "2026-12-17T05:14:31Z",
+      "updated_at": "2026-12-23T07:43:54Z"
+    },
+    {
+      "id": "T-159",
+      "plan_id": "P-26",
+      "title": "file undo history",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "tul-lint --strict; cargo test -p tul-studio --lib (all passed incl. local_history tests)",
+      "created_at": "2026-12-17T05:15:26Z",
+      "updated_at": "2026-12-23T07:50:14Z"
+    },
+    {
+      "id": "T-160",
+      "plan_id": "P-26",
+      "title": "tul-rust vertical tabs on the right side text shoul be oriented facing towards left",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "tul-lint --strict (0 errors); stack.rs unit test updated",
+      "created_at": "2026-12-17T05:17:50Z",
+      "updated_at": "2026-12-23T07:43:54Z"
+    },
+    {
+      "id": "T-161",
+      "plan_id": "P-26",
+      "title": "multiline comment with cmd / does not work",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "cargo test -p tul-studio --lib edit_helper_tests (70 passed)",
+      "created_at": "2026-12-17T05:18:44Z",
+      "updated_at": "2026-12-23T07:43:54Z"
+    },
+    {
+      "id": "T-162",
+      "plan_id": "P-26",
+      "title": "write a spec detailing a plan to decouple tul framework specific tooling into a separate ide plugin",
+      "description": "",
+      "status": "in_progress",
       "priority": "p1",
       "owner": "agent",
       "crate_scope": "",
       "files": [],
       "verification": "",
-      "created_at": "2026-12-17T02:12:06Z",
-      "updated_at": "2026-12-17T02:12:06Z"
+      "created_at": "2026-12-17T05:20:26Z",
+      "updated_at": "2026-12-23T07:33:13Z"
+    },
+    {
+      "id": "T-163",
+      "plan_id": "P-26",
+      "title": "in runner creation dialog \"selected\" badge clips out of parent elem",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "tul-lint --strict (0 errors); cargo test -p tul-studio --lib (70 passed)",
+      "created_at": "2026-12-17T05:21:23Z",
+      "updated_at": "2026-12-23T07:43:54Z"
+    },
+    {
+      "id": "T-164",
+      "plan_id": "P-26",
+      "title": "package rust support into a plugin",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "rust-lang-rs offline WASM; tul-plugin-host loads_real_rust_lang_wasm_plugin (14 passed); tul-studio rust_lsp_requires_rust_lang_plugin_spec (77 passed)",
+      "created_at": "2026-12-17T05:25:09Z",
+      "updated_at": "2026-12-23T07:56:22Z"
+    },
+    {
+      "id": "T-165",
+      "plan_id": "P-26",
+      "title": "more advanced editor theming support",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "tul-lint --strict; cargo test -p tul-plugin-abi --lib (3); tul-plugin-host --lib (14); tul-studio --lib (77); theme-pack-rs WASM offline",
+      "created_at": "2026-12-17T05:27:45Z",
+      "updated_at": "2026-12-23T07:56:22Z"
+    },
+    {
+      "id": "T-166",
+      "plan_id": "P-26",
+      "title": "cmd shift f should open cmd pallete in text search mode",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "tul-lint --strict (0 errors); cargo test -p tul-studio --lib (70 passed)",
+      "created_at": "2026-12-17T05:54:12Z",
+      "updated_at": "2026-12-23T07:43:54Z"
+    },
+    {
+      "id": "T-167",
+      "plan_id": "P-26",
+      "title": "Fix acp-chat-go plugin_on_tick wasm unreachable trap and surface WASI stderr",
+      "description": "",
+      "status": "done",
+      "priority": "p2",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "go test ./... (ok 0.513s), GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o plugin.wasm ., cargo test -p tul-plugin-host --lib (11 passed)",
+      "created_at": "2026-12-17T06:02:01Z",
+      "updated_at": "2026-12-17T06:02:33Z"
+    },
+    {
+      "id": "T-168",
+      "plan_id": "P-26",
+      "title": "find references should display a tree view, and shoud be moved to a new references panel in the center-bottom stack",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "tul-lint --strict; cargo test -p tul-studio --lib (all passed incl. groups_sorts_dedups_and_extracts_line_previews)",
+      "created_at": "2026-12-17T17:29:59Z",
+      "updated_at": "2026-12-23T07:50:14Z"
+    },
+    {
+      "id": "T-169",
+      "plan_id": "P-26",
+      "title": "add allow all commands option in acp chat",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "go test -v ./... (4 passed); go build -buildmode=c-shared -o plugin.wasm .; tul-plugin-host tests (12 passed)",
+      "created_at": "2026-12-17T17:36:52Z",
+      "updated_at": "2026-12-23T07:47:17Z"
+    },
+    {
+      "id": "T-170",
+      "plan_id": "P-26",
+      "title": "markdown preview from acp chat: links to files open in antigravity IDE instead of tul studio (ask user for context when planning)",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "cargo test -p tul-studio --lib resolves_plugin_markdown_links (71 passed)",
+      "created_at": "2026-12-17T17:37:56Z",
+      "updated_at": "2026-12-23T07:47:17Z"
+    },
+    {
+      "id": "T-171",
+      "plan_id": "P-26",
+      "title": "Cmd + d duplicate in edtor",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "cargo test -p tul-studio --lib edit_helper_tests (70 passed)",
+      "created_at": "2026-12-19T19:20:48Z",
+      "updated_at": "2026-12-23T07:43:54Z"
+    },
+    {
+      "id": "T-172",
+      "plan_id": "P-26",
+      "title": "Add Monokai, Solarized (Dark/Light), and Dracula to theme-pack-rs & refine built-in syntax palettes",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "theme-pack-rs wasm release ok; tul-lint --strict 0/0; tul-plugin-abi 3/3; tul-plugin-host 14/14; tul-studio 78/78",
+      "created_at": "2026-12-23T10:43:43Z",
+      "updated_at": "2026-12-23T10:45:23Z"
+    },
+    {
+      "id": "T-173",
+      "plan_id": "P-35",
+      "title": "Extend tul-plugin-abi & tul-plugin-sdk with ThemeLayoutContribution, full colors, and ColorPicker/Switch/Slider UiNodes",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "edited tul-plugin-abi & tul-plugin-sdk (tests run in T-176)",
+      "created_at": "2026-12-23T10:53:10Z",
+      "updated_at": "2026-12-23T10:53:53Z"
+    },
+    {
+      "id": "T-174",
+      "plan_id": "P-35",
+      "title": "Map full ThemeContribution fields and render ColorPicker/Switch/Slider in PluginPanelView",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "edited plugin_panel.rs (tests run in T-176)",
+      "created_at": "2026-12-23T10:53:10Z",
+      "updated_at": "2026-12-23T10:55:01Z"
+    },
+    {
+      "id": "T-175",
+      "plan_id": "P-35",
+      "title": "Upgrade theme-designer-rs with color pickers, layout/flags/typography tab, and TOML/JSON/Rust export",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "edited plugins/theme-designer-rs/src/lib.rs (tests & WASM build in T-176)",
+      "created_at": "2026-12-23T10:53:10Z",
+      "updated_at": "2026-12-23T10:55:06Z"
+    },
+    {
+      "id": "T-176",
+      "plan_id": "P-35",
+      "title": "Verify Spec 012 tests, WASM build, and tul-lint --strict",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "verification": "theme-designer-rs 3/3 + wasm release ok; tul-lint --strict 0/0; tul-plugin-abi 4/4; tul-plugin-host 14/14; tul-studio 79/79",
+      "created_at": "2026-12-23T10:53:10Z",
+      "updated_at": "2026-12-23T10:56:19Z"
     }
   ],
   "problems": [
@@ -2658,6 +2933,20 @@
       "status": "resolved",
       "created_at": "2026-12-16T05:05:59Z",
       "updated_at": "2026-12-16T05:17:48Z"
+    },
+    {
+      "id": "B-9",
+      "plan_id": "P-26",
+      "task_id": "T-167",
+      "title": "acp-chat-go plugin_on_tick wasm unreachable trap",
+      "symptom": "plugin_on_tick trapped: wasm 'unreachable' instruction executed",
+      "root_cause": "Go WASI plugin lacked a GC memory limit (hitting 64MB host linear memory cap) and allocated per-tick buffers without panic recovery; host also hid WASI stderr on traps",
+      "workaround": "",
+      "resolution": "Set debug.SetMemoryLimit(48 << 20), reused tickBuf/[]byte readBuf, added panic recovery in exports, rebuilt plugin.wasm, and surfaced WASI stderr in WasmPlugin::format_trap_error",
+      "severity": "high",
+      "status": "resolved",
+      "created_at": "2026-12-17T06:02:03Z",
+      "updated_at": "2026-12-17T06:02:33Z"
     }
   ],
   "notes": [
@@ -3126,7 +3415,7 @@
       "task_id": "T-85",
       "author": "agent",
       "kind": "progress",
-      "body": "Implemented Raycast-style split-pane Search Everywhere CommandPaletteView backed by pure-Rust two-phase parallel ProjectSearchIndex (All/Files/Symbols/Text/Actions + Run Configs + live code preview & metadata).",
+      "body": "Implemented intuitive split-pane Search Everywhere CommandPaletteView backed by pure-Rust two-phase parallel ProjectSearchIndex (All/Files/Symbols/Text/Actions + Run Configs + live code preview & metadata).",
       "created_at": "2026-12-15T23:49:55Z"
     },
     {
@@ -3785,6 +4074,195 @@
       "kind": "progress",
       "body": "Removed file-level sr-goto-file-* buttons in Search & Replace and updated per-occurrence buttons to 'Go to →'",
       "created_at": "2026-12-17T02:14:35Z"
+    },
+    {
+      "id": "N-126",
+      "plan_id": "P-26",
+      "task_id": "T-167",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Hardened acp-chat-go memory/panic handling and surfaced WASI stderr on plugin traps",
+      "created_at": "2026-12-17T06:02:33Z"
+    },
+    {
+      "id": "N-127",
+      "plan_id": "P-26",
+      "task_id": "T-162",
+      "author": "agent",
+      "kind": "decision",
+      "body": "Drafted specs/010-p26-p1-ide-wave/ (14 P1 implementation tickets) and specs/011-decouple-tul-framework-plugin/ (T-162 decoupling plan); paused awaiting user review before code implementation.",
+      "created_at": "2026-12-23T07:35:12Z"
+    },
+    {
+      "id": "N-128",
+      "plan_id": "P-26",
+      "task_id": "T-158",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Wired InputEvent::Focus active_file sync, on_action::<SaveActiveFile> on FileEditorPanel root, is_target_editor on save_seq/revert_seq, and Input-context keybinding override for file.save",
+      "created_at": "2026-12-23T07:43:54Z"
+    },
+    {
+      "id": "N-129",
+      "plan_id": "P-26",
+      "task_id": "T-161",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Implemented multiline toggle_comment_in_text handling trailing col-0 exclusion, blank lines, min common indent, and selection round-trip",
+      "created_at": "2026-12-23T07:43:54Z"
+    },
+    {
+      "id": "N-130",
+      "plan_id": "P-26",
+      "task_id": "T-171",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Added edit.duplicate (secondary-d), DuplicateLineOrSelection, EditorCommand::Duplicate, Edit menu entry, and caret/selection duplicate_in_text helper",
+      "created_at": "2026-12-23T07:43:54Z"
+    },
+    {
+      "id": "N-131",
+      "plan_id": "P-26",
+      "task_id": "T-166",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Rewired FindInWorkspace (Cmd+Shift+F) to open CommandPalette in SearchScope::Text and overrode gpui-base Input cmd-shift-f binding",
+      "created_at": "2026-12-23T07:43:54Z"
+    },
+    {
+      "id": "N-132",
+      "plan_id": "P-26",
+      "task_id": "T-160",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Oriented TabPosition::Right vertical tab SVG labels with rotate(90) and included rotation in VERTICAL_LABEL_CACHE key",
+      "created_at": "2026-12-23T07:43:54Z"
+    },
+    {
+      "id": "N-133",
+      "plan_id": "P-26",
+      "task_id": "T-163",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Added overflow_hidden, min_w_0/truncate header layout, and flex_none Selected tag wrapper on Run Config Wizard Step 0 cards",
+      "created_at": "2026-12-23T07:43:54Z"
+    },
+    {
+      "id": "N-134",
+      "plan_id": "P-26",
+      "task_id": "T-156",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Added disabled_plugins in StudioSettings, discovered_plugins/load_directory_with_disabled/disable/enable in PluginManager, Settings Switch toggles, theme fallback, and disabled plugin placeholder",
+      "created_at": "2026-12-23T07:47:17Z"
+    },
+    {
+      "id": "N-135",
+      "plan_id": "P-26",
+      "task_id": "T-169",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Added allow_all_commands setting, KV persistence, header toggle, permission-banner button, priority auto-approval, and deny-only fallback in acp-chat-go",
+      "created_at": "2026-12-23T07:47:17Z"
+    },
+    {
+      "id": "N-136",
+      "plan_id": "P-26",
+      "task_id": "T-170",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Added resolve_plugin_markdown_link and wired TextView::markdown on_link_click in PluginPanelView to open local/file:// links in TulStudio",
+      "created_at": "2026-12-23T07:47:17Z"
+    },
+    {
+      "id": "N-137",
+      "plan_id": "P-26",
+      "task_id": "T-168",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Moved Find References out of EditorLspOverlay into collapsible file->occurrence tree ReferencesPanel in center-bottom stack",
+      "created_at": "2026-12-23T07:50:14Z"
+    },
+    {
+      "id": "N-138",
+      "plan_id": "P-26",
+      "task_id": "T-159",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Implemented LocalHistoryStore (SHA-256 content-addressed blobs, dedup, secret/binary/2MiB skip, pruning) and LocalHistoryPanel with diff preview, safe Before Restore snapshots, and editor/tree/menu entry points",
+      "created_at": "2026-12-23T07:50:14Z"
+    },
+    {
+      "id": "N-139",
+      "plan_id": "P-26",
+      "task_id": "T-165",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Added EditorChromeTheme & SyntaxPalette across all 6 built-in themes and ThemeContribution v2 (#[serde(default)]), StudioSettings typography/active-line fields, sync_kit_theme_from_tul_theme HighlightTheme builder, and theme-pack-rs editor/syntax palettes",
+      "created_at": "2026-12-23T07:56:22Z"
+    },
+    {
+      "id": "N-140",
+      "plan_id": "P-26",
+      "task_id": "T-157",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Added capability-gated host_preview_theme ABI, host::theme SDK helpers, StudioState preview_plugin_theme, and plugins/theme-designer-rs with live preview, WCAG contrast checks, JSON export, and Rust struct codegen",
+      "created_at": "2026-12-23T07:56:22Z"
+    },
+    {
+      "id": "N-141",
+      "plan_id": "P-26",
+      "task_id": "T-164",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Created headless plugins/rust-lang-rs (rust-analyzer LSP, lldb-dap, Cargo/rustup menu commands) and routed LspKind::Rust through plugin LSP specs with clean shutdown/reset on disable/enable",
+      "created_at": "2026-12-23T07:56:22Z"
+    },
+    {
+      "id": "N-142",
+      "plan_id": "P-26",
+      "task_id": "T-172",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Added Monokai Pro, Solarized Dark, Solarized Light, and Dracula to theme-pack-rs (10 themes total), refined all 6 built-in SyntaxPalette/EditorChromeTheme palettes, propagated editor/console colors for plugin themes, and wired sync_kit_theme_from_tul_theme into all remaining StudioState theme paths.",
+      "created_at": "2026-12-23T10:45:23Z"
+    },
+    {
+      "id": "N-143",
+      "plan_id": "P-35",
+      "task_id": "T-173",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Added ThemeLayoutContribution, full color/bevel fields, validation, UiNode::{ColorPicker, Switch, Slider}, builders, and SDK re-exports.",
+      "created_at": "2026-12-23T10:53:53Z"
+    },
+    {
+      "id": "N-144",
+      "plan_id": "P-35",
+      "task_id": "T-174",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Implemented full ThemeContribution mapping (surfaces, semantic, bevels, geometry, flags, fonts) and native ColorPicker/Switch/Slider controls in PluginPanelView.",
+      "created_at": "2026-12-23T10:55:01Z"
+    },
+    {
+      "id": "N-145",
+      "plan_id": "P-35",
+      "task_id": "T-175",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Upgraded theme-designer-rs with ColorPicker + inline hex rows, Layout tab (6 sliders, 4 switches, bevels, fonts), 5 presets, all 17 editor & 23 syntax tokens, and JSON/TOML/Rust export.",
+      "created_at": "2026-12-23T10:55:06Z"
+    },
+    {
+      "id": "N-146",
+      "plan_id": "P-35",
+      "task_id": "T-176",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Spec 012 complete: full ThemeContribution parity, ColorPicker/Switch/Slider plugin controls, and upgraded theme-designer-rs verified.",
+      "created_at": "2026-12-23T10:56:19Z"
     }
   ]
 }

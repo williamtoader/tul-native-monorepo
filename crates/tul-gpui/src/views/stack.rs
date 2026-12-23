@@ -217,6 +217,7 @@ pub fn render_stack(
                 }
             }
         }
+        
 
         // Tabs scrollable strip wrapped inside a measured non-scrolling flex-1 container
         // so `tabs_el` children are strictly the tab elements [0..N] for `ScrollHandle::scroll_to_item`.
@@ -234,15 +235,27 @@ pub fn render_stack(
                 .flex_col()
                 .overflow_y_scroll()
                 .py(px(6.0))
-                .px(px(4.0))
                 .gap(px(4.0));
+            if theme.tab_pill_rounded {
+                tabs_el = tabs_el.px(px(4.0)).items_center();
+            } else if effective_tab_pos == TabPosition::Left {
+                tabs_el = tabs_el.pl(px(4.0)).pr(px(0.0)).items_end();
+            } else {
+                tabs_el = tabs_el.pl(px(0.0)).pr(px(4.0)).items_start();
+            }
         } else {
             tabs_el = tabs_el
                 .flex_row()
                 .overflow_x_scroll()
                 .px(px(8.0))
-                .gap(px(theme.tab_gap))
-                .items_center();
+                .gap(px(theme.tab_gap));
+            if theme.tab_pill_rounded {
+                tabs_el = tabs_el.items_center();
+            } else if effective_tab_pos == TabPosition::Bottom {
+                tabs_el = tabs_el.items_start();
+            } else {
+                tabs_el = tabs_el.items_end();
+            }
         }
 
         // Build tab elements
@@ -808,8 +821,7 @@ fn render_tab(
             .py(px(10.0))
             .px(px(2.0))
             .flex_col()
-            .gap(px(6.0))
-            .rounded(px(theme.radius_inner));
+            .gap(px(6.0));
     } else {
         tab = tab
             .h(px((theme.tab_height - 10.0).max(26.0)))
@@ -817,56 +829,77 @@ fn render_tab(
             .pr(if is_closeable { px(5.0) } else { px(10.0) })
             .flex_row()
             .gap(px(4.0));
-
-        if theme.tab_pill_rounded {
-            tab = tab.rounded(px(theme.radius_inner));
-        } else if tab_pos == TabPosition::Bottom {
-            tab = tab
-                .rounded_bl(px(theme.radius_inner))
-                .rounded_br(px(theme.radius_inner));
-        } else {
-            tab = tab
-                .rounded_tl(px(theme.radius_inner))
-                .rounded_tr(px(theme.radius_inner));
-        }
+    }
+    
+    if theme.tab_pill_rounded {
+        tab = tab.rounded(px(theme.radius_inner));
+    } else {
+        tab = match tab_pos {
+            TabPosition::Bottom => tab
+                .rounded_b(px(theme.radius_inner))
+                .rounded_t(px(0.0)),
+            TabPosition::Top => tab
+                .rounded_t(px(theme.radius_inner))
+                .rounded_b(px(0.0)),
+            TabPosition::Right => tab
+                .rounded_r(px(theme.radius_inner))
+                .rounded_l(px(0.0)),
+            TabPosition::Left => tab
+                .rounded_l(px(theme.radius_inner))
+                .rounded_r(px(0.0)),
+            TabPosition::Headless => tab.rounded(px(theme.radius_inner))
+        };
     }
 
     if is_active {
-        tab = tab.border_1().border_color(theme.border);
+        if theme.tab_pill_rounded {
+            tab = tab.border_1().border_color(theme.border);
+        } else {
+            tab = match tab_pos {
+                TabPosition::Top => tab.border_t_1().border_l_1().border_r_1(),
+                TabPosition::Bottom => tab.border_b_1().border_l_1().border_r_1(),
+                TabPosition::Left => tab.border_t_1().border_b_1().border_l_1(),
+                TabPosition::Right => tab.border_t_1().border_b_1().border_r_1(),
+                TabPosition::Headless => tab.border_1(),
+            }
+            .border_color(theme.border);
+        }
     }
-
+    
     // Active accent indicator bar (2px)
     if is_active && theme.tab_show_active_bar {
-        let bar = match tab_pos {
+        let mut bar = match tab_pos {
             TabPosition::Bottom => div()
                 .absolute()
-                .bottom_0()
-                .left_0()
-                .right_0()
-                .h(px(2.0))
+                .bottom(px(1.0))
+                .left(px(theme.radius_inner - 1.0))
+                .right(px(theme.radius_inner - 1.0))
+                .h(px(1.0))
                 .bg(theme.accent),
             TabPosition::Left => div()
                 .absolute()
-                .left_0()
-                .top_0()
-                .bottom_0()
-                .w(px(3.0))
+                .left(px(1.0))
+                .top(px(theme.radius_inner - 1.0))
+                .bottom(px(theme.radius_inner - 1.0))
+                .w(px(1.0))
                 .bg(theme.accent),
             TabPosition::Right => div()
                 .absolute()
-                .right_0()
-                .top_0()
-                .bottom_0()
-                .w(px(3.0))
+                .right(px(1.0))
+                .top(px(theme.radius_inner - 1.0))
+                .bottom(px(theme.radius_inner - 1.0))
+                .w(px(1.0))
                 .bg(theme.accent),
             TabPosition::Top | TabPosition::Headless => div()
                 .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .h(px(2.0))
+                .top(px(1.0))
+                .left(px(theme.radius_inner - 1.0))
+                .right(px(theme.radius_inner - 1.0))
+                .h(px(1.0))
                 .bg(theme.accent),
         };
+        bar = bar.rounded_full();
+        
         tab = tab.child(bar);
     }
 
@@ -876,6 +909,7 @@ fn render_tab(
             &title,
             theme.font_family.as_ref(),
             if is_active { "600" } else { "500" },
+            tab_pos,
             cx,
         );
         tab = tab.child(
@@ -1077,7 +1111,7 @@ const VERTICAL_TAB_FONT_SIZE: f32 = 12.5;
 const VERTICAL_TAB_MAX_TEXT_LEN: f32 = 160.0;
 const VERTICAL_TAB_CACHE_LIMIT: usize = 256;
 
-type VerticalLabelKey = (String, String, &'static str);
+type VerticalLabelKey = (String, String, &'static str, i16);
 type VerticalLabelCache = HashMap<VerticalLabelKey, (f32, Vec<u8>)>;
 
 thread_local! {
@@ -1085,18 +1119,28 @@ thread_local! {
         RefCell::new(HashMap::new());
 }
 
+fn vertical_tab_rotation_deg(tab_pos: TabPosition) -> i16 {
+    if tab_pos == TabPosition::Right {
+        90
+    } else {
+        -90
+    }
+}
+
 fn get_or_build_vertical_tab_svg(
     title: &str,
     font_family: &str,
     weight: &'static str,
+    tab_pos: TabPosition,
     cx: &App,
 ) -> (f32, Vec<u8>) {
-    let key = (title.to_string(), font_family.to_string(), weight);
+    let rotate_deg = vertical_tab_rotation_deg(tab_pos);
+    let key = (title.to_string(), font_family.to_string(), weight, rotate_deg);
     if let Some(cached) = VERTICAL_LABEL_CACHE.with(|cache| cache.borrow().get(&key).cloned()) {
         return cached;
     }
 
-    let built = build_vertical_tab_svg(title, font_family, weight, cx);
+    let built = build_vertical_tab_svg(title, font_family, weight, rotate_deg, cx);
     VERTICAL_LABEL_CACHE.with(|cache| {
         let mut map = cache.borrow_mut();
         if map.len() >= VERTICAL_TAB_CACHE_LIMIT {
@@ -1121,6 +1165,7 @@ fn build_vertical_tab_svg(
     title: &str,
     font_family: &str,
     weight: &'static str,
+    rotate_deg: i16,
     cx: &App,
 ) -> (f32, Vec<u8>) {
     let renderer = cx.svg_renderer();
@@ -1155,18 +1200,25 @@ fn build_vertical_tab_svg(
     }
 
     let svg_height = (measured + 8.0).max(20.0).ceil();
-    let bytes = format_vertical_tab_svg(&display, &font_stack, weight, svg_height).into_bytes();
+    let bytes = format_vertical_tab_svg(&display, &font_stack, weight, svg_height, rotate_deg)
+        .into_bytes();
     (svg_height, bytes)
 }
 
-fn format_vertical_tab_svg(text: &str, font_family: &str, weight: &str, svg_height: f32) -> String {
+fn format_vertical_tab_svg(
+    text: &str,
+    font_family: &str,
+    weight: &str,
+    svg_height: f32,
+    rotate_deg: i16,
+) -> String {
     let w = VERTICAL_TAB_TEXT_WIDTH;
     let cx = w * 0.5;
     let cy = svg_height * 0.5;
     let escaped_family = xml_escape(font_family);
     let escaped_text = xml_escape(text);
     format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{svg_height}" viewBox="0 0 {w} {svg_height}"><text x="{cx}" y="{cy}" fill="#ffffff" font-family="{escaped_family}" font-weight="{weight}" font-size="{font_size}" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 {cx} {cy})">{escaped_text}</text></svg>"##,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{svg_height}" viewBox="0 0 {w} {svg_height}"><text x="{cx}" y="{cy}" fill="#ffffff" font-family="{escaped_family}" font-weight="{weight}" font-size="{font_size}" text-anchor="middle" dominant-baseline="central" transform="rotate({rotate_deg} {cx} {cy})">{escaped_text}</text></svg>"##,
         font_size = VERTICAL_TAB_FONT_SIZE,
     )
 }
@@ -1213,15 +1265,31 @@ mod tests {
     #[test]
     fn format_vertical_tab_svg_embeds_rotated_text_and_parses() {
         let stack = svg_font_family_stack("Inter");
-        let svg = format_vertical_tab_svg("Tools & Panels", &stack, "600", 104.0);
-        assert!(svg.contains(r#"width="18" height="104" viewBox="0 0 18 104""#));
-        assert!(svg.contains(r#"transform="rotate(-90 9 52)""#));
-        assert!(svg.contains(r#"dominant-baseline="central""#));
-        assert!(svg.contains(r#"text-anchor="middle""#));
-        assert!(svg.contains("Tools &amp; Panels"));
+        let svg_left = format_vertical_tab_svg(
+            "Tools & Panels",
+            &stack,
+            "600",
+            104.0,
+            vertical_tab_rotation_deg(TabPosition::Left),
+        );
+        assert!(svg_left.contains(r#"width="18" height="104" viewBox="0 0 18 104""#));
+        assert!(svg_left.contains(r#"transform="rotate(-90 9 52)""#));
+        assert!(svg_left.contains(r#"dominant-baseline="central""#));
+        assert!(svg_left.contains(r#"text-anchor="middle""#));
+        assert!(svg_left.contains("Tools &amp; Panels"));
+
+        let svg_right = format_vertical_tab_svg(
+            "Inspector",
+            &stack,
+            "600",
+            80.0,
+            vertical_tab_rotation_deg(TabPosition::Right),
+        );
+        assert!(svg_right.contains(r#"transform="rotate(90 9 40)""#));
 
         let renderer = gpui_kit::SvgRenderer::new(Arc::new(()));
-        assert!(renderer.parse_svg(svg.as_bytes()).is_ok());
+        assert!(renderer.parse_svg(svg_left.as_bytes()).is_ok());
+        assert!(renderer.parse_svg(svg_right.as_bytes()).is_ok());
     }
 
     #[test]

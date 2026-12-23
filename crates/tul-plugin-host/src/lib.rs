@@ -144,6 +144,7 @@ pub struct HostState {
     pub debug: PluginDebugState,
     pub editor_layers: BTreeMap<(String, String), Vec<tul_plugin_abi::EditorDecoration>>,
     pub pending_open_files: Vec<tul_plugin_abi::OpenFileRequest>,
+    pub pending_theme_preview: Option<Option<ThemeContribution>>,
     pub pending_ui_events: std::collections::VecDeque<UiEvent>,
     pub native_ui_tree: Option<(u64, UiNode)>,
     pub native_ui_revision: u64,
@@ -169,6 +170,7 @@ impl HostState {
             debug: PluginDebugState::default(),
             editor_layers: BTreeMap::new(),
             pending_open_files: Vec::new(),
+            pending_theme_preview: None,
             pending_ui_events: std::collections::VecDeque::new(),
             native_ui_tree: None,
             native_ui_revision: 0,
@@ -579,6 +581,30 @@ fn register_tul_host_imports(linker: &mut Linker<HostState>) -> Result<(), Strin
         )
         .map_err(|e| e.to_string())?;
 
+    linker
+        .func_wrap(
+            "tul_host",
+            "host_preview_theme",
+            |mut caller: Caller<'_, HostState>, ptr: i32, len: i32| -> i32 {
+                if !caller.data().manifest.permissions.themes {
+                    return tul_plugin_abi::host_error::PERMISSION_DENIED;
+                }
+                if len == 0 {
+                    caller.data_mut().pending_theme_preview = Some(None);
+                    return tul_plugin_abi::host_error::OK;
+                }
+                let Ok(bytes) = read_guest_bytes(&caller, ptr, len) else {
+                    return tul_plugin_abi::host_error::INVALID_MEMORY;
+                };
+                let Ok(contrib) = serde_json::from_slice::<ThemeContribution>(&bytes) else {
+                    return tul_plugin_abi::host_error::INVALID_ARGUMENT;
+                };
+                caller.data_mut().pending_theme_preview = Some(Some(contrib));
+                tul_plugin_abi::host_error::OK
+            },
+        )
+        .map_err(|e| e.to_string())?;
+
     Ok(())
 }
 
@@ -764,6 +790,10 @@ impl WasmPluginInstance {
         std::mem::take(&mut self.store.data_mut().pending_open_files)
     }
 
+    pub fn take_theme_preview(&mut self) -> Option<Option<ThemeContribution>> {
+        self.store.data_mut().pending_theme_preview.take()
+    }
+
     pub fn take_clipboard(&mut self) -> Option<String> {
         self.store.data_mut().clipboard.take()
     }
@@ -909,7 +939,7 @@ impl WasmPluginInstance {
         let packed = match call_res {
             Ok(p) => p,
             Err(e) => {
-                let msg = format!("plugin_render trapped: {e}");
+                let msg = self.format_trap_error("plugin_render", e);
                 let dbg = &mut self.store.data_mut().debug;
                 dbg.last_error = Some(msg.clone());
                 dbg.record_export_fuel(fuel_used, true);
@@ -982,7 +1012,7 @@ impl WasmPluginInstance {
                 Ok(rc > 0)
             }
             Err(e) => {
-                let msg = format!("plugin_on_event trapped: {e}");
+                let msg = self.format_trap_error("plugin_on_event", e);
                 let dbg = &mut self.store.data_mut().debug;
                 dbg.last_error = Some(msg.clone());
                 dbg.record_export_fuel(fuel_used, true);
@@ -1024,13 +1054,42 @@ impl WasmPluginInstance {
                 Ok(rc > 0)
             }
             Err(e) => {
-                let msg = format!("plugin_on_command trapped: {e}");
+                let msg = self.format_trap_error("plugin_on_command", e);
                 let dbg = &mut self.store.data_mut().debug;
                 dbg.last_error = Some(msg.clone());
                 dbg.record_export_fuel(fuel_used, true);
                 dbg.record_trace(TraceKind::Trap, "plugin_on_command", &msg, -1, fuel_used, duration_us);
                 Err(msg)
             }
+        }
+    }
+
+    fn format_trap_error(&self, export: &str, e: impl std::fmt::Display) -> String {
+        let stderr: String = self
+            .store
+            .data()
+            .logs
+            .iter()
+            .rev()
+            .filter(|(lvl, _)| lvl == "stderr")
+            .take(8)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .map(|(_, msg)| msg.as_str())
+            .collect::<Vec<_>>()
+            .join("")
+            .trim()
+            .to_string();
+        if stderr.is_empty() {
+            format!("{export} trapped: {e}")
+        } else {
+            let tail = if stderr.len() > 400 {
+                &stderr[stderr.len() - 400..]
+            } else {
+                stderr.as_str()
+            };
+            format!("{export} trapped: {e} | stderr: {tail}")
         }
     }
 
@@ -1060,7 +1119,7 @@ impl WasmPluginInstance {
                 Ok(rc > 0)
             }
             Err(e) => {
-                let msg = format!("plugin_on_tick trapped: {e}");
+                let msg = self.format_trap_error("plugin_on_tick", e);
                 let dbg = &mut self.store.data_mut().debug;
                 dbg.last_error = Some(msg.clone());
                 dbg.record_export_fuel(fuel_used, true);
@@ -1088,6 +1147,7 @@ pub struct PluginReloadReport {
 pub struct PluginManager {
     engine: Engine,
     pub plugins: BTreeMap<String, Arc<Mutex<WasmPluginInstance>>>,
+    pub discovered_plugins: BTreeMap<String, (PathBuf, PluginManifest)>,
     pub plugin_dirs: BTreeMap<String, PathBuf>,
     pub plugins_roots: Vec<PathBuf>,
     pub load_errors: BTreeMap<PathBuf, String>,
@@ -1101,6 +1161,7 @@ impl Default for PluginManager {
         Self {
             engine: Engine::new(&cfg),
             plugins: BTreeMap::new(),
+            discovered_plugins: BTreeMap::new(),
             plugin_dirs: BTreeMap::new(),
             plugins_roots: Vec::new(),
             load_errors: BTreeMap::new(),
@@ -1149,16 +1210,52 @@ impl PluginManager {
     }
 
     pub fn load_directory(&mut self, plugins_root: &Path) {
+        let empty = std::collections::BTreeSet::new();
+        self.load_directory_with_disabled(plugins_root, &empty);
+    }
+
+    pub fn load_directory_with_disabled(
+        &mut self,
+        plugins_root: &Path,
+        disabled: &std::collections::BTreeSet<String>,
+    ) {
         let root_buf = plugins_root.to_path_buf();
         if !self.plugins_roots.contains(&root_buf) {
             self.plugins_roots.push(root_buf);
         }
 
         for dir in Self::scan_plugin_dirs(plugins_root) {
+            let manifest_path = dir.join("plugin.toml");
+            if let Ok(raw) = fs::read_to_string(&manifest_path)
+                && let Ok(manifest) = PluginManifest::from_toml(&raw)
+            {
+                let id = manifest.id.clone();
+                self.plugin_dirs.insert(id.clone(), dir.clone());
+                self.discovered_plugins
+                    .insert(id.clone(), (dir.clone(), manifest));
+                if disabled.contains(&id) {
+                    continue;
+                }
+            }
             if let Err(_err) = self.load_plugin_dir(&dir) {
                 // `load_plugin_dir` already records any failure in `self.load_errors`.
             }
         }
+    }
+
+    pub fn is_plugin_enabled(&self, plugin_id: &str) -> bool {
+        self.plugins.contains_key(plugin_id)
+    }
+
+    pub fn disable_plugin(&mut self, plugin_id: &str) -> bool {
+        self.plugins.remove(plugin_id).is_some()
+    }
+
+    pub fn enable_plugin(&mut self, plugin_id: &str) -> Result<String, String> {
+        let dir = self
+            .resolve_plugin_dir(plugin_id)
+            .ok_or_else(|| format!("Unknown plugin '{plugin_id}'"))?;
+        self.load_plugin_dir(&dir)
     }
 
     pub fn load_plugin_dir(&mut self, dir: &Path) -> Result<String, String> {
@@ -1172,7 +1269,12 @@ impl PluginManager {
         let manifest_id = fs::read_to_string(&manifest_path)
             .ok()
             .and_then(|raw| PluginManifest::from_toml(&raw).ok())
-            .map(|m| m.id);
+            .map(|m| {
+                let id = m.id.clone();
+                self.discovered_plugins
+                    .insert(id.clone(), (dir_buf.clone(), m));
+                id
+            });
         let kv_path = manifest_id.as_deref().and_then(|id| self.kv_path_for(id));
         match WasmPluginInstance::load_from_dir_with_engine(
             &dir_buf,
@@ -1182,9 +1284,11 @@ impl PluginManager {
             kv_path,
         ) {
             Ok(inst) => {
-                let id = inst.manifest().id.clone();
+                let manifest = inst.manifest().clone();
+                let id = manifest.id.clone();
                 self.load_errors.remove(&dir_buf);
-                self.plugin_dirs.insert(id.clone(), dir_buf);
+                self.plugin_dirs.insert(id.clone(), dir_buf.clone());
+                self.discovered_plugins.insert(id.clone(), (dir_buf, manifest));
                 self.plugins.insert(id.clone(), Arc::new(Mutex::new(inst)));
                 Ok(id)
             }
@@ -1262,6 +1366,15 @@ impl PluginManager {
     }
 
     pub fn reload_all(&mut self, reset_state: bool) -> PluginReloadReport {
+        let empty = std::collections::BTreeSet::new();
+        self.reload_all_with_disabled(reset_state, &empty)
+    }
+
+    pub fn reload_all_with_disabled(
+        &mut self,
+        reset_state: bool,
+        disabled: &std::collections::BTreeSet<String>,
+    ) -> PluginReloadReport {
         let mut dirs: Vec<PathBuf> = self.plugin_dirs.values().cloned().collect();
         for root in &self.plugins_roots {
             dirs.extend(Self::scan_plugin_dirs(root));
@@ -1271,10 +1384,20 @@ impl PluginManager {
 
         let mut report = PluginReloadReport::default();
         for dir in dirs {
-            let manifest_id = fs::read_to_string(dir.join("plugin.toml"))
+            let manifest_opt = fs::read_to_string(dir.join("plugin.toml"))
                 .ok()
-                .and_then(|raw| PluginManifest::from_toml(&raw).ok())
-                .map(|m| m.id);
+                .and_then(|raw| PluginManifest::from_toml(&raw).ok());
+            let manifest_id = manifest_opt.as_ref().map(|m| m.id.clone());
+            if let Some(m) = manifest_opt {
+                self.plugin_dirs.insert(m.id.clone(), dir.clone());
+                self.discovered_plugins.insert(m.id.clone(), (dir.clone(), m));
+            }
+            if let Some(ref pid) = manifest_id
+                && disabled.contains(pid)
+            {
+                self.plugins.remove(pid);
+                continue;
+            }
             let (preserved_settings, preserved_kv) = if reset_state {
                 (None, None)
             } else if let Some(ref pid) = manifest_id
@@ -1296,8 +1419,11 @@ impl PluginManager {
             ) {
                 Ok(inst) => {
                     let entry = Self::entry_for(&inst);
+                    let manifest = inst.manifest().clone();
                     self.load_errors.remove(&dir);
-                    self.plugin_dirs.insert(entry.id.clone(), dir);
+                    self.plugin_dirs.insert(entry.id.clone(), dir.clone());
+                    self.discovered_plugins
+                        .insert(entry.id.clone(), (dir, manifest));
                     self.plugins
                         .insert(entry.id.clone(), Arc::new(Mutex::new(inst)));
                     report.reloaded.push(entry);
@@ -1823,7 +1949,7 @@ title = "KV"
     }
 
     #[test]
-    fn loads_real_rust_theme_pack_wasm_plugin_with_six_themes() {
+    fn loads_real_rust_theme_pack_wasm_plugin_with_ten_themes() {
         let plugin_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../plugins/theme-pack-rs")
             .canonicalize()
@@ -1842,9 +1968,26 @@ title = "KV"
             .into_iter()
             .filter(|(pid, _)| *pid == "theme-pack-rs")
             .collect();
-        assert_eq!(themes.len(), 6);
+        assert_eq!(themes.len(), 10);
         assert!(themes.iter().any(|(_, t)| t.id == "catppuccin-mocha"));
         assert!(themes.iter().any(|(_, t)| t.id == "tokyo-night-storm"));
+        for expected_id in ["monokai-pro", "solarized-dark", "solarized-light", "dracula"] {
+            let (_, found) = themes
+                .iter()
+                .find(|(_, t)| t.id == expected_id)
+                .unwrap_or_else(|| panic!("missing theme {expected_id}"));
+            assert!(
+                found.editor.is_some(),
+                "{expected_id} should define [themes.editor]"
+            );
+            assert!(
+                found.syntax.is_some(),
+                "{expected_id} should define [themes.syntax]"
+            );
+            if expected_id == "solarized-light" {
+                assert_eq!(found.base, "light");
+            }
+        }
         assert!(!mgr.all_panels().iter().any(|(pid, _)| *pid == "theme-pack-rs"));
     }
 
@@ -1891,5 +2034,64 @@ default = "super-secret-value"
             Some("***REDACTED***")
         );
         assert!(!snap.recent_traces.is_empty());
+    }
+
+    #[test]
+    fn load_directory_with_disabled_skips_and_toggles_plugin() {
+        let plugins_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../plugins");
+        if !plugins_root.join("theme-pack-rs/plugin.toml").is_file() {
+            return;
+        }
+        let mut disabled = std::collections::BTreeSet::new();
+        disabled.insert("theme-pack-rs".to_string());
+        let mut mgr = PluginManager::default();
+        mgr.load_directory_with_disabled(&plugins_root, &disabled);
+        assert!(mgr.discovered_plugins.contains_key("theme-pack-rs"));
+        assert!(!mgr.is_plugin_enabled("theme-pack-rs"));
+
+        let enabled_id = mgr.enable_plugin("theme-pack-rs").expect("enable theme-pack-rs");
+        assert_eq!(enabled_id, "theme-pack-rs");
+        assert!(mgr.is_plugin_enabled("theme-pack-rs"));
+
+        assert!(mgr.disable_plugin("theme-pack-rs"));
+        assert!(!mgr.is_plugin_enabled("theme-pack-rs"));
+        assert!(mgr.discovered_plugins.contains_key("theme-pack-rs"));
+    }
+
+    #[test]
+    fn host_preview_theme_requires_themes_permission() {
+        let mut st = HostState::new(PluginManifest::from_toml(
+            r#"
+id = "no-theme"
+name = "No Theme"
+version = "0.1.0"
+[permissions]
+panels = true
+"#,
+        ).unwrap());
+        assert!(!st.manifest.permissions.themes);
+        assert!(st.pending_theme_preview.is_none());
+        st.manifest.permissions.themes = true;
+        st.pending_theme_preview = Some(Some(ThemeContribution {
+            id: "preview-1".into(),
+            name: "Preview 1".into(),
+            ..Default::default()
+        }));
+        assert!(st.pending_theme_preview.take().flatten().is_some());
+    }
+
+    #[test]
+    fn loads_real_rust_lang_wasm_plugin_and_exposes_lsp_and_dap() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/rust-lang-rs");
+        if !dir.join("plugin.wasm").is_file() {
+            return;
+        }
+        let mut mgr = PluginManager::default();
+        let id = mgr.load_plugin_dir(&dir).expect("load rust-lang-rs");
+        assert_eq!(id, "rust-lang-rs");
+        assert!(mgr.all_lsp_servers().iter().any(|(pid, l)| pid == "rust-lang-rs" && l.language_id == "rust"));
+        assert!(mgr.all_dap_adapters().iter().any(|(pid, d)| pid == "rust-lang-rs" && d.language_id == "rust"));
+        assert!(!mgr.all_panels().iter().any(|(pid, _)| pid == "rust-lang-rs"));
     }
 }

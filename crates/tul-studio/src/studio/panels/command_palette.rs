@@ -829,7 +829,7 @@ impl CommandPaletteView {
 
 impl Render for CommandPaletteView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (is_open, open_seq, project_root, settings, theme) = {
+        let (is_open, open_seq, pending_scope, project_root, settings, theme) = {
             let s = self.studio.read(cx);
             let theme = s
                 .workspace_entity()
@@ -838,6 +838,7 @@ impl Render for CommandPaletteView {
             (
                 s.command_palette_open,
                 s.command_palette_seq,
+                s.pending_palette_scope,
                 s.project_root.clone(),
                 s.settings.clone(),
                 theme,
@@ -850,6 +851,12 @@ impl Render for CommandPaletteView {
 
         if open_seq != self.synced_open_seq {
             self.synced_open_seq = open_seq;
+            if let Some(scope) = pending_scope {
+                self.selected_scope = scope;
+                self.studio.update(cx, |s, _| {
+                    s.pending_palette_scope = None;
+                });
+            }
             self.selected_index = 0;
             self.scope_menu_open = false;
             self.dir_menu_open = false;
@@ -966,7 +973,7 @@ impl Render for CommandPaletteView {
             }
         }
 
-        // Right-pane Raycast preview & metadata inspector
+        // Right-pane intuitive preview & metadata inspector
         let right_pane = render_detail_pane(
             active_entry.as_ref(),
             self.preview.as_ref(),
@@ -1018,7 +1025,7 @@ impl Render for CommandPaletteView {
             .max_w(px(900.0))
             .h(px(540.0))
             .max_h(px(560.0))
-            .rounded(px(12.0))
+            // .rounded(px(12.0))
             .bg(theme.bg_panel)
             .border_1()
             .border_color(theme.border_active_stack)
@@ -1071,7 +1078,7 @@ impl Render for CommandPaletteView {
                     this.execute_selected(window, cx);
                 }
             }))
-            // 1. Raycast-style Top Search Header
+            // 1. intuitive Top Search Header
             .child(
                 div()
                     .flex_none()
@@ -1225,7 +1232,7 @@ impl Render for CommandPaletteView {
             modal = modal.child(dir_bar);
         }
 
-        // 2. Raycast Split-Pane Body (42% Results List | 58% Preview & Metadata)
+        // 2. intuitive Split-Pane Body (42% Results List | 58% Preview & Metadata)
         modal = modal
             .child(
                 div()
@@ -1260,7 +1267,7 @@ impl Render for CommandPaletteView {
                             .child(right_pane),
                     ),
             )
-            // 3. Raycast-Style Bottom Action Bar
+            // 3. intuitive Bottom Action Bar
             .child(
                 div()
                     .flex_none()
@@ -1321,7 +1328,7 @@ impl Render for CommandPaletteView {
                     ),
             );
 
-        // Floating Scope Selector Popover (Raycast top-right dropdown)
+        // Floating Scope Selector Popover (intuitive top-right dropdown)
         if self.scope_menu_open {
             let mut scope_menu = div()
                 .id("command-palette-scope-menu")
@@ -2198,7 +2205,7 @@ fn render_file_detail_card(
         );
     }
 
-    // Bottom section: Raycast-style Metadata key/value table
+    // Bottom section: intuitive Metadata key/value table
     let mut meta = div()
         .flex_none()
         .pt(px(10.0))

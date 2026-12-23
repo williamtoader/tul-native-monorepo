@@ -1,0 +1,83 @@
+id = "rust-lang-rs"
+name = "Rust Language & Debugger (Rust WASM)"
+version = "0.1.0"
+description = "Headless Rust-compiled WASM plugin adding Rust LSP (rust-analyzer), LLDB DAP, and Cargo toolchain commands to TulStudio."
+wasm_path = "plugin.wasm"
+
+[permissions]
+settings = true
+menus = true
+panels = false
+storage = true
+workspace_read = true
+lsp = true
+dap = true
+tool_runners = ["rustc", "cargo", "rust-analyzer", "rustup", "lldb-dap"]
+
+[[languages]]
+id = "rust"
+extensions = ["rs"]
+syntax = "rust"
+
+[[lsp_servers]]
+id = "rust-analyzer"
+language_id = "rust"
+extensions = ["rs"]
+command = "rust-analyzer"
+args = []
+fallback_paths = ["~/.cargo/bin/rust-analyzer", "/opt/homebrew/bin/rust-analyzer", "/usr/local/bin/rust-analyzer"]
+
+[[dap_adapters]]
+id = "lldb-dap"
+name = "LLDB (Rust DAP)"
+language_id = "rust"
+extensions = ["rs"]
+command = "lldb-dap"
+args = []
+fallback_paths = ["/Applications/Xcode.app/Contents/Developer/usr/bin/lldb-dap", "/opt/homebrew/opt/llvm/bin/lldb-dap"]
+
+[[settings]]
+key = "cargo_package"
+label = "Cargo Package (-p)"
+description = "Optional package name passed to cargo check/test/clippy/build."
+kind = { type = "string" }
+default = ""
+
+[[settings]]
+key = "cargo_extra_args"
+label = "Cargo Extra Args"
+description = "Additional flags appended to Cargo invocations."
+kind = { type = "string" }
+default = ""
+
+[[settings]]
+key = "rust_backtrace"
+label = "RUST_BACKTRACE"
+description = "Default backtrace level for Cargo test runs."
+kind = { type = "string" }
+default = "1"
+
+[[menus]]
+menu = "Tools"
+label = "Rust: Cargo Check"
+command = "rust.check"
+
+[[menus]]
+menu = "Tools"
+label = "Rust: Cargo Test"
+command = "rust.test"
+
+[[menus]]
+menu = "Tools"
+label = "Rust: Cargo Clippy"
+command = "rust.clippy"
+
+[[menus]]
+menu = "Tools"
+label = "Rust: Cargo Build"
+command = "rust.build"
+
+[[menus]]
+menu = "Tools"
+label = "Rust: Install rust-analyzer"
+command = "rust.install_analyzer"

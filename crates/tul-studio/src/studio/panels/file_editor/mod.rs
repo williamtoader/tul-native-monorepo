@@ -31,9 +31,11 @@ use gpui_kit::component::tag::Tag;
 use gpui_kit::component::text::{markdown_ast, MarkdownNode, TextView};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::{
-    div, img, px, rgb, rgba, App, AppContext, ClipboardItem, Context, Entity, FocusHandle,
-    Focusable as _, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ObjectFit,
-    ParentElement, Render, SharedString, Styled, StyledImage as _, TestSupportExt as _, Window,
+    canvas, div, img, px, rgb, rgba, App, AppContext, Bounds, ClipboardItem, Context, CursorStyle,
+    Entity, FocusHandle, Focusable as _, InteractiveElement, IntoElement, KeyDownEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit, ParentElement, PinchEvent, Pixels,
+    Point, Render, ScrollDelta, ScrollEvent, SharedString, Styled, StyledImage as _,
+    TestSupportExt as _, TouchPhase, Window,
 };
 use tul_gpui::ComponentContext;
 
@@ -47,8 +49,8 @@ use crate::studio::markdown::{
 };
 use crate::studio::mermaid::{
     classify_mermaid_header, extract_mermaid_blocks, hash_mermaid_source,
-    rasterize_svg_to_png_bytes, render_mermaid_block, MermaidDiagramKind, MermaidPalette,
-    MermaidRenderKey, MermaidRenderResult,
+    rasterize_svg_to_png_bytes, render_mermaid_block, render_svg_viewport_to_render_image,
+    MermaidDiagramKind, MermaidPalette, MermaidRenderKey, MermaidRenderResult,
 };
 use crate::studio::panels::panel_toolbar;
 use crate::studio::state::{EditorCommand, StudioState};
@@ -105,6 +107,7 @@ pub struct FileEditorPanel {
     last_save_seq: u64,
     last_save_all_seq: u64,
     last_revert_seq: u64,
+    last_reload_file_seq: u64,
     last_bp_rev: u64,
     synced_settings_rev: u64,
     last_editor_cmd_seq: u64,
@@ -155,6 +158,7 @@ impl FileEditorPanel {
             save_seq,
             save_all_seq,
             revert_seq,
+            reload_file_seq,
         ) = {
             let s = studio.read(cx);
             (
@@ -167,6 +171,7 @@ impl FileEditorPanel {
                 s.save_request_seq,
                 s.save_all_request_seq,
                 s.revert_request_seq,
+                s.reload_file_seq,
             )
         };
         let mut lsp_kind = lsp_manager.resolve_language_for_path(&path).map(|(_, k)| k);
@@ -281,6 +286,16 @@ impl FileEditorPanel {
         let path_change = path.clone();
         let lsp_change_kind = lsp_kind.clone();
         cx.subscribe(&editor_state, move |this, state, ev: &InputEvent, cx| {
+            if matches!(ev, InputEvent::Focus) && !this.is_diff {
+                let path_focus = path_change.clone();
+                st_change.update(cx, |s, cx| {
+                    if s.active_file_path.as_ref() != Some(&path_focus) {
+                        s.active_file_path = Some(path_focus);
+                        s.notify_chrome(cx);
+                    }
+                });
+                return;
+            }
             if matches!(ev, InputEvent::Change) {
                 this.buffer_rev += 1;
                 st_change.update(cx, |s, _| {
@@ -386,6 +401,7 @@ impl FileEditorPanel {
                 mermaid_cache: HashMap::new(),
                 mermaid_lru: VecDeque::new(),
                 mermaid_in_flight: HashSet::new(),
+                mermaid_viewports: HashMap::new(),
                 mermaid_source_visible: HashSet::new(),
                 mermaid_copied_hash: None,
                 mermaid_lightbox: None,
@@ -395,6 +411,7 @@ impl FileEditorPanel {
             last_save_seq: save_seq,
             last_save_all_seq: save_all_seq,
             last_revert_seq: revert_seq,
+            last_reload_file_seq: reload_file_seq,
             last_bp_rev: 0,
             synced_settings_rev: settings_rev,
             last_editor_cmd_seq: editor_cmd_seq,
@@ -427,6 +444,8 @@ impl Render for FileEditorPanel {
             save_seq,
             save_all_seq,
             revert_seq,
+            reload_file_seq,
+            reload_file_path,
             bp_rev,
             active_file,
             file_diags,
@@ -451,6 +470,8 @@ impl Render for FileEditorPanel {
                 s.save_request_seq,
                 s.save_all_request_seq,
                 s.revert_request_seq,
+                s.reload_file_seq,
+                s.reload_file_path.clone(),
                 s.debug_breakpoints_rev,
                 s.active_file_path.clone(),
                 diags,
@@ -517,6 +538,7 @@ impl Render for FileEditorPanel {
                     }
                     EditorCommand::GoToLine => self.trigger_go_to_line(window, cx),
                     EditorCommand::ToggleLineComment => self.toggle_line_comment(window, cx),
+                    EditorCommand::Duplicate => self.duplicate_line_or_selection(window, cx),
                     EditorCommand::FormatDocument => self.format_active_document(window, cx),
                     EditorCommand::GoToDefinition => self.trigger_go_to_definition(window, cx),
                     EditorCommand::FindReferences => self.trigger_references(&file_diags, cx),
@@ -544,6 +566,7 @@ impl Render for FileEditorPanel {
                             | EditorCommand::ToggleMarkdownSplitPreview
                             | EditorCommand::GoToLine
                             | EditorCommand::ToggleLineComment
+                            | EditorCommand::Duplicate
                             | EditorCommand::FormatDocument
                             | EditorCommand::GoToDefinition
                             | EditorCommand::FindReferences
@@ -568,7 +591,7 @@ impl Render for FileEditorPanel {
 
         if save_seq != self.last_save_seq {
             self.last_save_seq = save_seq;
-            if active_file.as_ref() == Some(&self.path) && !self.is_diff {
+            if self.is_target_editor(window, cx, &active_file) && !self.is_diff {
                 self.save_file(cx);
             }
         }
@@ -582,8 +605,15 @@ impl Render for FileEditorPanel {
 
         if revert_seq != self.last_revert_seq {
             self.last_revert_seq = revert_seq;
-            if active_file.as_ref() == Some(&self.path) && !self.is_diff {
+            if self.is_target_editor(window, cx, &active_file) && !self.is_diff {
                 self.revert_from_disk(window, cx);
+            }
+        }
+
+        if reload_file_seq != self.last_reload_file_seq {
+            self.last_reload_file_seq = reload_file_seq;
+            if reload_file_path.as_ref() == Some(&self.path) && !self.is_diff {
+                self.reload_from_disk_quiet(window, cx);
             }
         }
 
@@ -673,6 +703,7 @@ impl Render for FileEditorPanel {
                 None
             };
             self.ensure_mermaid_renders(&theme, scale_factor, cli_fallback, cx);
+            self.ensure_mermaid_viewport_tiles(&theme, scale_factor, cx);
         }
 
         let mut root = div()
@@ -685,10 +716,15 @@ impl Render for FileEditorPanel {
             .flex_col()
             .bg(theme.bg_editor)
             .text_color(theme.text_primary)
+            .on_action(cx.listener(|this, _: &crate::studio::commands::SaveActiveFile, _, cx| {
+                if !this.is_diff {
+                    this.save_file(cx);
+                }
+            }))
             .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
                 if ev.keystroke.key == "escape" {
                     let dismissed = if this.md_preview_state.mermaid_lightbox.is_some() {
-                        this.md_preview_state.mermaid_lightbox = None;
+                        this.close_mermaid_lightbox(cx);
                         true
                     } else if this.lsp_overlay.is_some() {
                         this.lsp_overlay = None;

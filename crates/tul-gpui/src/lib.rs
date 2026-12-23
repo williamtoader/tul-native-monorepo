@@ -13,5 +13,5 @@ pub use model::{
     ActiveToast, BoundsCache, TabContextMenuContributor, TabContextMenuItem, WorkspaceModel,
 };
 pub use registry::{ComponentContext, ComponentFactory, ComponentRegistry};
-pub use theme::{Theme, ThemeId};
+pub use theme::{EditorChromeTheme, SyntaxPalette, Theme, ThemeId};
 pub use views::workspace::{PopoutWorkspaceView, WorkspaceView};

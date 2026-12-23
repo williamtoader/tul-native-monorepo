@@ -173,12 +173,32 @@ impl LspManager {
     }
 
     pub fn register_plugin_lsp_servers(&self, specs: Vec<tul_plugin_abi::LspContribution>) {
-        let mut map = self.plugin_lsp_specs.lock().unwrap();
-        map.clear();
-        for spec in specs {
-            let key = spec.language_id.trim().to_ascii_lowercase();
-            if !key.is_empty() {
-                map.insert(key, spec);
+        let mut new_keys = std::collections::HashSet::new();
+        {
+            let mut map = self.plugin_lsp_specs.lock().unwrap();
+            map.clear();
+            for spec in specs {
+                let key = spec.language_id.trim().to_ascii_lowercase();
+                if !key.is_empty() {
+                    new_keys.insert(key.clone());
+                    map.insert(key, spec);
+                }
+            }
+        }
+        // Reset or stop plugin-managed LSP slots whose plugin was disabled/removed or re-enabled.
+        let kinds_to_check = [LspKind::Rust, LspKind::Go];
+        for kind in kinds_to_check {
+            let slot_arc = self.slot_mutex(&kind);
+            let mut slot = slot_arc.lock().unwrap();
+            if new_keys.contains(kind.slot_key()) {
+                if matches!(slot.status, LspServerStatus::Unavailable(_)) {
+                    slot.status = LspServerStatus::Stopped;
+                }
+            } else {
+                if let Some(client) = slot.client.take() {
+                    drop(client);
+                }
+                slot.status = LspServerStatus::Stopped;
             }
         }
     }
@@ -388,10 +408,13 @@ impl LspManager {
                     .get(kind.slot_key())
                     .cloned();
                 let discovered = match &kind {
-                    LspKind::Rust => plugin_spec
-                        .as_ref()
-                        .and_then(discover_plugin_lsp)
-                        .or_else(discover_rust_analyzer),
+                    LspKind::Rust => plugin_spec.as_ref().and_then(|spec| {
+                        discover_plugin_lsp(spec).or_else(|| {
+                            (spec.command == "rust-analyzer")
+                                .then(discover_rust_analyzer)
+                                .flatten()
+                        })
+                    }),
                     LspKind::TypeScript => plugin_spec
                         .as_ref()
                         .and_then(discover_plugin_lsp)
@@ -404,8 +427,12 @@ impl LspManager {
                 let Some((bin, args, display_name)) = discovered else {
                     let msg = match &kind {
                         LspKind::Rust => {
-                            "rust-analyzer component not installed. Run: rustup component add rust-analyzer"
-                                .to_string()
+                            if plugin_spec.is_none() {
+                                "Rust LSP plugin (rust-lang-rs) not loaded".to_string()
+                            } else {
+                                "rust-analyzer component not installed. Run: rustup component add rust-analyzer"
+                                    .to_string()
+                            }
                         }
                         LspKind::TypeScript => {
                             "Built-in JS/TS fallback (install typescript-language-server for full TS LSP)"
@@ -926,6 +953,40 @@ mod tests {
             mgr.status(LspKind::Plugin("python".to_string())),
             LspServerStatus::Stopped
         );
+    }
+
+    #[test]
+    fn rust_lsp_requires_rust_lang_plugin_spec() {
+        let mgr = LspManager::new(PathBuf::from("/tmp"));
+        mgr.register_plugin_lsp_servers(Vec::new());
+        mgr.ensure_started(LspKind::Rust);
+        // Wait briefly for the lightweight probe thread to record Unavailable status.
+        for _ in 0..40 {
+            if matches!(mgr.status(LspKind::Rust), LspServerStatus::Unavailable(_)) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        match mgr.status(LspKind::Rust) {
+            LspServerStatus::Unavailable(msg) => {
+                assert!(
+                    msg.contains("rust-lang-rs"),
+                    "expected rust-lang-rs message, got: {msg}"
+                );
+            }
+            other => panic!("expected Unavailable when rust-lang-rs not loaded, got: {other:?}"),
+        }
+
+        // Re-registering rust-lang-rs resets Unavailable back to Stopped so it can start cleanly.
+        mgr.register_plugin_lsp_servers(vec![tul_plugin_abi::LspContribution {
+            id: "rust-analyzer".into(),
+            language_id: "rust".into(),
+            extensions: vec!["rs".into()],
+            command: "rust-analyzer".into(),
+            args: vec![],
+            fallback_paths: vec![],
+        }]);
+        assert_eq!(mgr.status(LspKind::Rust), LspServerStatus::Stopped);
     }
 }
 

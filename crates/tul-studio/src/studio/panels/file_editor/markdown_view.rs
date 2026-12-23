@@ -1,10 +1,69 @@
 use super::*;
+use gpui_kit::{EntityId, Hsla, RenderImage, WeakEntity};
+use std::cell::Cell;
+use std::sync::Arc;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum MermaidViewportTarget {
+    Inline(u64),
+    Lightbox,
+}
+
+#[derive(Clone)]
+pub(super) struct MermaidViewportTile {
+    pub(super) image: Arc<RenderImage>,
+    pub(super) content_hash: u64,
+    pub(super) theme_id: tul_gpui::ThemeId,
+    pub(super) scale_factor_x100: u16,
+    pub(super) zoom_x1000: i32,
+    pub(super) pan_x10: i32,
+    pub(super) pan_y10: i32,
+    pub(super) vw: u32,
+    pub(super) vh: u32,
+}
+
+#[derive(Clone)]
+pub(super) struct MermaidViewportState {
+    pub(super) zoom: f32,
+    pub(super) pan_x: f32,
+    pub(super) pan_y: f32,
+    pub(super) fit_zoom: f32,
+    pub(super) is_auto_fit: bool,
+    pub(super) fit_initialized: bool,
+    pub(super) last_fit_vw: f32,
+    pub(super) last_fit_vh: f32,
+    pub(super) bounds: Rc<Cell<Bounds<Pixels>>>,
+    pub(super) drag_anchor: Option<(Point<Pixels>, f32, f32)>,
+    pub(super) tile: Option<MermaidViewportTile>,
+    pub(super) in_flight: bool,
+    pub(super) needs_rerender: bool,
+}
+
+impl Default for MermaidViewportState {
+    fn default() -> Self {
+        Self {
+            zoom: 1.0,
+            pan_x: 0.0,
+            pan_y: 0.0,
+            fit_zoom: 1.0,
+            is_auto_fit: true,
+            fit_initialized: false,
+            last_fit_vw: 0.0,
+            last_fit_vh: 0.0,
+            bounds: Rc::new(Cell::new(Bounds::default())),
+            drag_anchor: None,
+            tile: None,
+            in_flight: false,
+            needs_rerender: false,
+        }
+    }
+}
+
+#[derive(Clone)]
 pub(super) struct MermaidLightboxState {
     key: MermaidRenderKey,
     title: String,
-    zoom: f32,
+    viewport: MermaidViewportState,
 }
 
 #[derive(Clone, Default)]
@@ -19,20 +78,31 @@ pub(super) struct MarkdownPreviewState {
     pub(super) mermaid_cache: HashMap<MermaidRenderKey, MermaidRenderResult>,
     pub(super) mermaid_lru: VecDeque<MermaidRenderKey>,
     pub(super) mermaid_in_flight: HashSet<MermaidRenderKey>,
+    pub(super) mermaid_viewports: HashMap<u64, MermaidViewportState>,
     pub(super) mermaid_source_visible: HashSet<u64>,
     pub(super) mermaid_copied_hash: Option<u64>,
     pub(super) mermaid_lightbox: Option<MermaidLightboxState>,
 }
 
 impl FileEditorPanel {
-    pub(super) fn clear_mermaid_cache(&mut self, cx: &mut App) {
-        for (_, res) in self.md_preview_state.mermaid_cache.drain() {
-            if let MermaidRenderResult::Ready { image, .. } = res {
-                cx.drop_image(image, None);
-            }
+    pub(super) fn close_mermaid_lightbox(&mut self, cx: &mut App) {
+        if let Some(mut lb) = self.md_preview_state.mermaid_lightbox.take()
+            && let Some(tile) = lb.viewport.tile.take()
+        {
+            cx.drop_image(tile.image, None);
         }
+    }
+
+    pub(super) fn clear_mermaid_cache(&mut self, cx: &mut App) {
+        self.md_preview_state.mermaid_cache.clear();
         self.md_preview_state.mermaid_lru.clear();
         self.md_preview_state.mermaid_in_flight.clear();
+        for (_, mut vp) in self.md_preview_state.mermaid_viewports.drain() {
+            if let Some(tile) = vp.tile.take() {
+                cx.drop_image(tile.image, None);
+            }
+        }
+        self.close_mermaid_lightbox(cx);
     }
 
     pub(super) fn ensure_mermaid_renders(
@@ -72,20 +142,331 @@ impl FileEditorPanel {
                     .await;
                 let _ = weak.update(cx, |this, cx| {
                     this.md_preview_state.mermaid_in_flight.remove(&key);
-                    if let Some(MermaidRenderResult::Ready { image, .. }) =
-                        this.md_preview_state.mermaid_cache.insert(key, result)
+                    this.md_preview_state.mermaid_cache.insert(key, result);
+                    if let Some(vp) = this.md_preview_state.mermaid_viewports.get_mut(&key.content_hash)
+                        && let Some(tile) = vp.tile.take()
                     {
-                        cx.drop_image(image, None);
+                        cx.drop_image(tile.image, None);
                     }
                     this.md_preview_state.mermaid_lru.retain(|k| *k != key);
                     this.md_preview_state.mermaid_lru.push_back(key);
                     while this.md_preview_state.mermaid_lru.len() > 32 {
-                        if let Some(old_key) = this.md_preview_state.mermaid_lru.pop_front()
-                            && let Some(MermaidRenderResult::Ready { image, .. }) =
-                                this.md_preview_state.mermaid_cache.remove(&old_key)
-                        {
-                            cx.drop_image(image, None);
+                        if let Some(old_key) = this.md_preview_state.mermaid_lru.pop_front() {
+                            this.md_preview_state.mermaid_cache.remove(&old_key);
+                            if let Some(vp) = this
+                                .md_preview_state
+                                .mermaid_viewports
+                                .get_mut(&old_key.content_hash)
+                                && vp
+                                    .tile
+                                    .as_ref()
+                                    .is_some_and(|t| t.theme_id == old_key.theme_id)
+                                && let Some(tile) = vp.tile.take()
+                            {
+                                cx.drop_image(tile.image, None);
+                            }
                         }
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+    }
+
+    fn mermaid_viewport_mut(
+        &mut self,
+        target: MermaidViewportTarget,
+    ) -> Option<&mut MermaidViewportState> {
+        match target {
+            MermaidViewportTarget::Inline(hash) => {
+                Some(self.md_preview_state.mermaid_viewports.entry(hash).or_default())
+            }
+            MermaidViewportTarget::Lightbox => self
+                .md_preview_state
+                .mermaid_lightbox
+                .as_mut()
+                .map(|lb| &mut lb.viewport),
+        }
+    }
+
+    fn mermaid_fallback_size(target: MermaidViewportTarget, diag_h: u32) -> (f32, f32, f32) {
+        match target {
+            MermaidViewportTarget::Inline(_) => (640.0, (diag_h as f32).clamp(220.0, 480.0), 1.0),
+            MermaidViewportTarget::Lightbox => (960.0, 680.0, 2.5),
+        }
+    }
+
+    fn clamp_mermaid_pan(
+        vp: &mut MermaidViewportState,
+        vw: f32,
+        vh: f32,
+        diag_w: u32,
+        diag_h: u32,
+    ) {
+        let dw = (diag_w.max(1) as f32) * vp.zoom;
+        let dh = (diag_h.max(1) as f32) * vp.zoom;
+        let vis_x = 40.0_f32.min(dw * 0.5).min(vw * 0.5);
+        let vis_y = 40.0_f32.min(dh * 0.5).min(vh * 0.5);
+        vp.pan_x = vp.pan_x.clamp(vis_x - dw, vw - vis_x);
+        vp.pan_y = vp.pan_y.clamp(vis_y - dh, vh - vis_y);
+    }
+
+    pub(super) fn mermaid_viewport_fit(
+        &mut self,
+        target: MermaidViewportTarget,
+        diag_w: u32,
+        diag_h: u32,
+    ) {
+        let (fb_w, fb_h, max_fit) = Self::mermaid_fallback_size(target, diag_h);
+        if let Some(vp) = self.mermaid_viewport_mut(target) {
+            let b = vp.bounds.get();
+            let vw = if f32::from(b.size.width) > 8.0 {
+                f32::from(b.size.width)
+            } else {
+                fb_w
+            };
+            let vh = if f32::from(b.size.height) > 8.0 {
+                f32::from(b.size.height)
+            } else {
+                fb_h
+            };
+            let dw = (diag_w.max(1)) as f32;
+            let dh = (diag_h.max(1)) as f32;
+            let fit_zoom = (((vw - 24.0).max(40.0) / dw).min((vh - 24.0).max(40.0) / dh))
+                .clamp(0.15, max_fit);
+            vp.fit_zoom = fit_zoom;
+            vp.zoom = fit_zoom;
+            vp.pan_x = (vw - dw * fit_zoom) * 0.5;
+            vp.pan_y = (vh - dh * fit_zoom) * 0.5;
+            vp.is_auto_fit = true;
+            vp.fit_initialized = true;
+        }
+    }
+
+    pub(super) fn mermaid_viewport_zoom_at(
+        &mut self,
+        target: MermaidViewportTarget,
+        factor: f32,
+        anchor: Option<(f32, f32)>,
+        diag_w: u32,
+        diag_h: u32,
+    ) {
+        let (fb_w, fb_h, _) = Self::mermaid_fallback_size(target, diag_h);
+        if let Some(vp) = self.mermaid_viewport_mut(target) {
+            let b = vp.bounds.get();
+            let vw = if f32::from(b.size.width) > 8.0 {
+                f32::from(b.size.width)
+            } else {
+                fb_w
+            };
+            let vh = if f32::from(b.size.height) > 8.0 {
+                f32::from(b.size.height)
+            } else {
+                fb_h
+            };
+            let (ax, ay) = anchor.unwrap_or((vw * 0.5, vh * 0.5));
+            let old_zoom = vp.zoom.max(0.05);
+            let new_zoom = (old_zoom * factor).clamp(0.15, 10.0);
+            let ratio = new_zoom / old_zoom;
+            vp.pan_x = ax - (ax - vp.pan_x) * ratio;
+            vp.pan_y = ay - (ay - vp.pan_y) * ratio;
+            vp.zoom = new_zoom;
+            vp.is_auto_fit = false;
+            vp.fit_initialized = true;
+            Self::clamp_mermaid_pan(vp, vw, vh, diag_w, diag_h);
+        }
+    }
+
+    pub(super) fn mermaid_viewport_pan_by(
+        &mut self,
+        target: MermaidViewportTarget,
+        dx: f32,
+        dy: f32,
+        diag_w: u32,
+        diag_h: u32,
+    ) {
+        let (fb_w, fb_h, _) = Self::mermaid_fallback_size(target, diag_h);
+        if let Some(vp) = self.mermaid_viewport_mut(target) {
+            let b = vp.bounds.get();
+            let vw = if f32::from(b.size.width) > 8.0 {
+                f32::from(b.size.width)
+            } else {
+                fb_w
+            };
+            let vh = if f32::from(b.size.height) > 8.0 {
+                f32::from(b.size.height)
+            } else {
+                fb_h
+            };
+            vp.pan_x += dx;
+            vp.pan_y += dy;
+            vp.is_auto_fit = false;
+            vp.fit_initialized = true;
+            Self::clamp_mermaid_pan(vp, vw, vh, diag_w, diag_h);
+        }
+    }
+
+    pub(super) fn ensure_mermaid_viewport_tiles(
+        &mut self,
+        theme: &tul_gpui::Theme,
+        scale_factor: f32,
+        cx: &mut Context<Self>,
+    ) {
+        let scale_factor = scale_factor.clamp(1.0, 3.0);
+        let scale_factor_x100 = (scale_factor * 100.0).round() as u16;
+        let theme_id = theme.id;
+
+        let mut targets: Vec<(MermaidViewportTarget, MermaidRenderKey)> = self
+            .md_preview_state
+            .mermaid_blocks
+            .iter()
+            .map(|(hash, _)| {
+                (
+                    MermaidViewportTarget::Inline(*hash),
+                    MermaidRenderKey {
+                        content_hash: *hash,
+                        theme_id,
+                        scale_factor_x100,
+                    },
+                )
+            })
+            .collect();
+        if let Some(ref lb) = self.md_preview_state.mermaid_lightbox {
+            targets.push((MermaidViewportTarget::Lightbox, lb.key));
+        }
+
+        for (target, key) in targets {
+            let Some(MermaidRenderResult::Ready {
+                tree,
+                width,
+                height,
+                ..
+            }) = self.md_preview_state.mermaid_cache.get(&key).cloned()
+            else {
+                continue;
+            };
+
+            let (fallback_vw, fallback_vh, max_fit) = Self::mermaid_fallback_size(target, height);
+            let Some(vp) = self.mermaid_viewport_mut(target) else {
+                continue;
+            };
+
+            let b = vp.bounds.get();
+            let measured_vw = f32::from(b.size.width);
+            let measured_vh = f32::from(b.size.height);
+            let has_measured = measured_vw > 8.0 && measured_vh > 8.0;
+            let vw = if has_measured {
+                measured_vw
+            } else {
+                fallback_vw
+            };
+            let vh = if has_measured {
+                measured_vh
+            } else {
+                fallback_vh
+            };
+
+            let diag_w = (width.max(1)) as f32;
+            let diag_h = (height.max(1)) as f32;
+            let fit_zoom = (((vw - 24.0).max(40.0) / diag_w).min((vh - 24.0).max(40.0) / diag_h))
+                .clamp(0.15, max_fit);
+            vp.fit_zoom = fit_zoom;
+
+            if !vp.fit_initialized
+                || (vp.is_auto_fit
+                    && has_measured
+                    && ((vp.last_fit_vw - vw).abs() > 2.0
+                        || (vp.last_fit_vh - vh).abs() > 2.0))
+            {
+                vp.zoom = fit_zoom;
+                vp.pan_x = (vw - diag_w * fit_zoom) * 0.5;
+                vp.pan_y = (vh - diag_h * fit_zoom) * 0.5;
+                if has_measured {
+                    vp.fit_initialized = true;
+                    vp.last_fit_vw = vw;
+                    vp.last_fit_vh = vh;
+                }
+            }
+
+            let vw_u32 = vw.round().max(1.0) as u32;
+            let vh_u32 = vh.round().max(1.0) as u32;
+            let zoom = vp.zoom;
+            let pan_x = vp.pan_x;
+            let pan_y = vp.pan_y;
+            let zoom_x1000 = (zoom * 1000.0).round() as i32;
+            let pan_x10 = (pan_x * 10.0).round() as i32;
+            let pan_y10 = (pan_y * 10.0).round() as i32;
+
+            let matches_tile = vp.tile.as_ref().is_some_and(|t| {
+                t.content_hash == key.content_hash
+                    && t.theme_id == key.theme_id
+                    && t.scale_factor_x100 == scale_factor_x100
+                    && t.zoom_x1000 == zoom_x1000
+                    && t.pan_x10 == pan_x10
+                    && t.pan_y10 == pan_y10
+                    && t.vw == vw_u32
+                    && t.vh == vh_u32
+            });
+            if matches_tile {
+                continue;
+            }
+
+            if vp.in_flight {
+                vp.needs_rerender = true;
+                continue;
+            }
+
+            vp.in_flight = true;
+            vp.needs_rerender = false;
+
+            cx.spawn(async move |weak, cx| {
+                let rendered = cx
+                    .background_executor()
+                    .spawn(async move {
+                        render_svg_viewport_to_render_image(
+                            &tree,
+                            vw_u32,
+                            vh_u32,
+                            scale_factor,
+                            zoom,
+                            pan_x,
+                            pan_y,
+                        )
+                    })
+                    .await;
+
+                let _ = weak.update(cx, |this, cx| {
+                    let vp_opt = match target {
+                        MermaidViewportTarget::Inline(h) => {
+                            this.md_preview_state.mermaid_viewports.get_mut(&h)
+                        }
+                        MermaidViewportTarget::Lightbox => this
+                            .md_preview_state
+                            .mermaid_lightbox
+                            .as_mut()
+                            .filter(|lb| lb.key == key)
+                            .map(|lb| &mut lb.viewport),
+                    };
+                    if let Some(vp) = vp_opt {
+                        vp.in_flight = false;
+                        if let Ok(image) = rendered {
+                            let new_tile = MermaidViewportTile {
+                                image,
+                                content_hash: key.content_hash,
+                                theme_id: key.theme_id,
+                                scale_factor_x100,
+                                zoom_x1000,
+                                pan_x10,
+                                pan_y10,
+                                vw: vw_u32,
+                                vh: vh_u32,
+                            };
+                            if let Some(old_tile) = vp.tile.replace(new_tile) {
+                                cx.drop_image(old_tile.image, None);
+                            }
+                        }
+                        vp.needs_rerender = false;
                     }
                     cx.notify();
                 });
@@ -423,6 +804,7 @@ impl FileEditorPanel {
         } else {
             let weak_link = cx.entity().downgrade();
             let weak_mermaid = cx.entity().downgrade();
+            let mermaid_entity = cx.entity_id();
             let studio_link = self.studio.clone();
             let doc_path = self.path.clone();
             let workspace_root = project_root.to_path_buf();
@@ -454,7 +836,7 @@ impl FileEditorPanel {
                         theme_id: mermaid_theme.id,
                         scale_factor_x100,
                     };
-                    let (idx, cached_res, show_source, copied) =
+                    let (idx, cached_res, show_source, copied, vp_state) =
                         if let Some(panel) = weak_mermaid.upgrade() {
                             let p = panel.read(cx);
                             let idx = p
@@ -468,9 +850,10 @@ impl FileEditorPanel {
                                 p.md_preview_state.mermaid_cache.get(&key).cloned(),
                                 p.md_preview_state.mermaid_source_visible.contains(&hash),
                                 p.md_preview_state.mermaid_copied_hash == Some(hash),
+                                p.md_preview_state.mermaid_viewports.get(&hash).cloned(),
                             )
                         } else {
-                            (0, None, false, false)
+                            (0, None, false, false, None)
                         };
 
                     let kind_label = classify_mermaid_header(&src)
@@ -569,8 +952,84 @@ impl FileEditorPanel {
                                 }),
                         );
 
-                    if let Some((svg_export, _, _)) = ready_info.clone() {
+                    if let Some((svg_export, diag_w, diag_h)) = ready_info.clone() {
+                        let inline_zoom_pct = vp_state
+                            .as_ref()
+                            .map_or(100, |v| (v.zoom * 100.0).round() as i32);
+                        let weak_zoom_out = weak_mermaid.clone();
+                        let weak_zoom_fit = weak_mermaid.clone();
+                        let weak_zoom_in = weak_mermaid.clone();
                         actions = actions
+                            .child(
+                                Button::new(SharedString::from(format!(
+                                    "md-mermaid-inline-zoom-out-{idx}"
+                                )))
+                                .ghost()
+                                .xsmall()
+                                .min_w(px(22.0))
+                                .label("-")
+                                .tooltip("Zoom Out Diagram")
+                                .on_click(move |_, _, cx| {
+                                    if let Some(panel) = weak_zoom_out.upgrade() {
+                                        panel.update(cx, |this, cx| {
+                                            this.mermaid_viewport_zoom_at(
+                                                MermaidViewportTarget::Inline(hash),
+                                                0.8,
+                                                None,
+                                                diag_w,
+                                                diag_h,
+                                            );
+                                            cx.notify();
+                                        });
+                                    }
+                                }),
+                            )
+                            .child(
+                                Button::new(SharedString::from(format!(
+                                    "md-mermaid-inline-zoom-fit-{idx}"
+                                )))
+                                .ghost()
+                                .xsmall()
+                                .min_w(px(22.0))
+                                .label(format!("{inline_zoom_pct}%"))
+                                .tooltip("Fit Diagram to Card")
+                                .on_click(move |_, _, cx| {
+                                    if let Some(panel) = weak_zoom_fit.upgrade() {
+                                        panel.update(cx, |this, cx| {
+                                            this.mermaid_viewport_fit(
+                                                MermaidViewportTarget::Inline(hash),
+                                                diag_w,
+                                                diag_h,
+                                            );
+                                            cx.notify();
+                                        });
+                                    }
+                                }),
+                            )
+                            .child(
+                                Button::new(SharedString::from(format!(
+                                    "md-mermaid-inline-zoom-in-{idx}"
+                                )))
+                                .ghost()
+                                .xsmall()
+                                .min_w(px(22.0))
+                                .label("+")
+                                .tooltip("Zoom In Diagram")
+                                .on_click(move |_, _, cx| {
+                                    if let Some(panel) = weak_zoom_in.upgrade() {
+                                        panel.update(cx, |this, cx| {
+                                            this.mermaid_viewport_zoom_at(
+                                                MermaidViewportTarget::Inline(hash),
+                                                1.25,
+                                                None,
+                                                diag_w,
+                                                diag_h,
+                                            );
+                                            cx.notify();
+                                        });
+                                    }
+                                }),
+                            )
                             .child(
                                 Button::new(SharedString::from(format!("md-mermaid-zoom-{idx}")))
                                     .ghost()
@@ -581,11 +1040,12 @@ impl FileEditorPanel {
                                     .on_click(move |_, _, cx| {
                                         if let Some(panel) = weak_zoom.upgrade() {
                                             panel.update(cx, |this, cx| {
+                                                this.close_mermaid_lightbox(cx);
                                                 this.md_preview_state.mermaid_lightbox =
                                                     Some(MermaidLightboxState {
                                                         key,
                                                         title: title_zoom.clone(),
-                                                        zoom: 1.0,
+                                                        viewport: MermaidViewportState::default(),
                                                     });
                                                 cx.notify();
                                             });
@@ -625,27 +1085,26 @@ impl FileEditorPanel {
                             .into_any_element()
                     } else {
                         match cached_res {
-                            Some(MermaidRenderResult::Ready {
-                                image,
-                                width,
-                                height,
-                                ..
-                            }) => div()
-                                .flex_none()
-                                .w_full()
-                                .p(px(12.0))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .overflow_hidden()
-                                .child(
-                                    img(image)
-                                        .max_w_full()
-                                        .w(px(width as f32))
-                                        .h(px(height as f32))
-                                        .object_fit(ObjectFit::Contain),
-                                )
-                                .into_any_element(),
+                            Some(MermaidRenderResult::Ready { width, height, .. }) => {
+                                let card_h = (height as f32).clamp(220.0, 480.0);
+                                div()
+                                    .flex_none()
+                                    .w_full()
+                                    .h(px(card_h))
+                                    .overflow_hidden()
+                                    .child(render_mermaid_viewport_el(
+                                        SharedString::from(format!("md-mermaid-viewport-{idx}")),
+                                        MermaidViewportTarget::Inline(hash),
+                                        width,
+                                        height,
+                                        vp_state,
+                                        weak_mermaid.clone(),
+                                        mermaid_entity,
+                                        false,
+                                        mermaid_theme.text_secondary,
+                                    ))
+                                    .into_any_element()
+                            }
                             Some(MermaidRenderResult::Error { message }) => div()
                                 .flex_none()
                                 .w_full()
@@ -707,7 +1166,8 @@ impl FileEditorPanel {
                         .id(SharedString::from(format!("md-mermaid-card-{idx}")))
                         .test_support()
                         .flex_none()
-                        .w_full()
+                        .w_auto()
+                        .px(px(50.0))
                         .rounded(px(6.0))
                         .bg(mermaid_theme.bg_panel)
                         .border_1()
@@ -788,176 +1248,437 @@ impl FileEditorPanel {
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
         let cached = self.md_preview_state.mermaid_cache.get(&lb.key).cloned();
-        let zoom_pct = (lb.zoom * 100.0).round() as i32;
+        let zoom_pct = (lb.viewport.zoom * 100.0).round() as i32;
+        let weak_panel = cx.entity().downgrade();
+        let self_entity = cx.entity_id();
+        let diag_dims = match &cached {
+            Some(MermaidRenderResult::Ready { width, height, .. }) => Some((*width, *height)),
+            _ => None,
+        };
         let body = match cached {
-                Some(MermaidRenderResult::Ready {
-                    image,
+            Some(MermaidRenderResult::Ready { width, height, .. }) => div()
+                .id("md-mermaid-lightbox-scroll")
+                .test_support()
+                .flex_1()
+                .w_full()
+                .min_h_0()
+                .overflow_hidden()
+                .child(render_mermaid_viewport_el(
+                    SharedString::from("md-mermaid-lightbox-viewport"),
+                    MermaidViewportTarget::Lightbox,
                     width,
                     height,
-                    ..
-                }) => div()
-                    .id("md-mermaid-lightbox-scroll")
+                    Some(lb.viewport.clone()),
+                    weak_panel,
+                    self_entity,
+                    true,
+                    theme.text_secondary,
+                ))
+                .into_any_element(),
+            _ => div()
+                .flex_1()
+                .w_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(12.0))
+                .text_color(theme.text_secondary)
+                .child("Diagram unavailable")
+                .into_any_element(),
+        };
+
+        div()
+            .id("md-mermaid-lightbox")
+            .test_support()
+            .absolute()
+            .inset_0()
+            .occlude()
+            .on_scroll(|_, _, cx| cx.stop_propagation())
+            .bg(rgba(0x000000aa))
+            .p(px(28.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.close_mermaid_lightbox(cx);
+                    cx.notify();
+                }),
+            )
+            .child(
+                div()
+                    .id("md-mermaid-lightbox-card")
                     .test_support()
-                    .flex_1()
                     .w_full()
-                    .min_h_0()
-                    .overflow_scroll()
-                    .p(px(20.0))
+                    .h_full()
+                    .max_w(px(1100.0))
+                    .max_h(px(800.0))
+                    .rounded(px(8.0))
+                    .bg(theme.bg_panel)
+                    .border_1()
+                    .border_color(theme.border_active_stack)
+                    .overflow_hidden()
                     .flex()
-                    .items_center()
-                    .justify_center()
+                    .flex_col()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                        cx.stop_propagation();
+                    })
                     .child(
                         div()
                             .flex_none()
-                            .child(
-                                img(image)
-                                    .w(px((width as f32) * lb.zoom))
-                                    .h(px((height as f32) * lb.zoom))
-                                    .object_fit(ObjectFit::Contain),
-                            ),
-                    )
-                    .into_any_element(),
-                _ => div()
-                    .flex_1()
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(px(12.0))
-                    .text_color(theme.text_secondary)
-                    .child("Diagram image unavailable")
-                    .into_any_element(),
-            };
-
-                div()
-                    .id("md-mermaid-lightbox")
-                    .test_support()
-                    .absolute()
-                    .inset_0()
-                    .occlude()
-                    .on_scroll(|_, _, cx| cx.stop_propagation())
-                    .bg(rgba(0x000000aa))
-                    .p(px(28.0))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.md_preview_state.mermaid_lightbox = None;
-                            cx.notify();
-                        }),
-                    )
-                    .child(
-                        div()
-                            .id("md-mermaid-lightbox-card")
-                            .test_support()
                             .w_full()
-                            .h_full()
-                            .max_w(px(1100.0))
-                            .max_h(px(800.0))
-                            .rounded(px(8.0))
-                            .bg(theme.bg_panel)
-                            .border_1()
-                            .border_color(theme.border_active_stack)
-                            .overflow_hidden()
+                            .px(px(12.0))
+                            .py(px(8.0))
+                            .bg(theme.bg_header)
+                            .border_b_1()
+                            .border_color(theme.border)
                             .flex()
-                            .flex_col()
-                            .on_mouse_down(MouseButton::Left, |_, _, cx| {
-                                cx.stop_propagation();
-                            })
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(8.0))
                             .child(
                                 div()
-                                    .flex_none()
-                                    .w_full()
-                                    .px(px(12.0))
-                                    .py(px(8.0))
-                                    .bg(theme.bg_header)
-                                    .border_b_1()
-                                    .border_color(theme.border)
+                                    .text_size(px(12.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(theme.text_primary)
+                                    .child(lb.title.clone()),
+                            )
+                            .child(
+                                div()
                                     .flex()
                                     .flex_row()
                                     .items_center()
-                                    .justify_between()
-                                    .gap(px(8.0))
+                                    .gap(px(4.0))
                                     .child(
-                                        div()
-                                            .text_size(px(12.0))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(theme.text_primary)
-                                            .child(lb.title.clone()),
+                                        Button::new("md-mermaid-lightbox-zoom-out")
+                                            .ghost()
+                                            .xsmall()
+                                            .min_w(px(22.0))
+                                            .label("-")
+                                            .tooltip("Zoom Out")
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                if let Some((dw, dh)) = diag_dims {
+                                                    this.mermaid_viewport_zoom_at(
+                                                        MermaidViewportTarget::Lightbox,
+                                                        0.8,
+                                                        None,
+                                                        dw,
+                                                        dh,
+                                                    );
+                                                    cx.notify();
+                                                }
+                                            })),
                                     )
                                     .child(
-                                        div()
-                                            .flex()
-                                            .flex_row()
-                                            .items_center()
-                                            .gap(px(4.0))
-                                            .child(
-                                                Button::new("md-mermaid-lightbox-zoom-out")
-                                                    .ghost()
-                                                    .xsmall()
-                                                    .min_w(px(22.0))
-                                                    .label("-")
-                                                    .tooltip("Zoom Out")
-                                                    .on_click(cx.listener(|this, _, _, cx| {
-                                                        if let Some(ref mut m) =
-                                                            this.md_preview_state.mermaid_lightbox
-                                                        {
-                                                            m.zoom = (m.zoom - 0.25).clamp(0.25, 4.0);
-                                                            cx.notify();
-                                                        }
-                                                    })),
-                                            )
-                                            .child(
-                                                Button::new("md-mermaid-lightbox-zoom-reset")
-                                                    .ghost()
-                                                    .xsmall()
-                                                    .min_w(px(22.0))
-                                                    .label(format!("{zoom_pct}%"))
-                                                    .tooltip("Reset Zoom (100%)")
-                                                    .on_click(cx.listener(|this, _, _, cx| {
-                                                        if let Some(ref mut m) =
-                                                            this.md_preview_state.mermaid_lightbox
-                                                        {
-                                                            m.zoom = 1.0;
-                                                            cx.notify();
-                                                        }
-                                                    })),
-                                            )
-                                            .child(
-                                                Button::new("md-mermaid-lightbox-zoom-in")
-                                                    .ghost()
-                                                    .xsmall()
-                                                    .min_w(px(22.0))
-                                                    .label("+")
-                                                    .tooltip("Zoom In")
-                                                    .on_click(cx.listener(|this, _, _, cx| {
-                                                        if let Some(ref mut m) =
-                                                            this.md_preview_state.mermaid_lightbox
-                                                        {
-                                                            m.zoom = (m.zoom + 0.25).clamp(0.25, 4.0);
-                                                            cx.notify();
-                                                        }
-                                                    })),
-                                            )
-                                            .child(
-                                                Button::new("md-mermaid-lightbox-close")
-                                                    .outline()
-                                                    .xsmall()
-                                                    .min_w(px(22.0))
-                                                    .label("Close")
-                                                    .tooltip("Close Lightbox (Esc)")
-                                                    .on_click(cx.listener(|this, _, _, cx| {
-                                                        this.md_preview_state.mermaid_lightbox =
-                                                            None;
-                                                        cx.notify();
-                                                    })),
-                                            ),
+                                        Button::new("md-mermaid-lightbox-zoom-reset")
+                                            .ghost()
+                                            .xsmall()
+                                            .min_w(px(22.0))
+                                            .label(format!("{zoom_pct}%"))
+                                            .tooltip("Fit Diagram")
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                if let Some((dw, dh)) = diag_dims {
+                                                    this.mermaid_viewport_fit(
+                                                        MermaidViewportTarget::Lightbox,
+                                                        dw,
+                                                        dh,
+                                                    );
+                                                    cx.notify();
+                                                }
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("md-mermaid-lightbox-zoom-in")
+                                            .ghost()
+                                            .xsmall()
+                                            .min_w(px(22.0))
+                                            .label("+")
+                                            .tooltip("Zoom In")
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                if let Some((dw, dh)) = diag_dims {
+                                                    this.mermaid_viewport_zoom_at(
+                                                        MermaidViewportTarget::Lightbox,
+                                                        1.25,
+                                                        None,
+                                                        dw,
+                                                        dh,
+                                                    );
+                                                    cx.notify();
+                                                }
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("md-mermaid-lightbox-close")
+                                            .outline()
+                                            .xsmall()
+                                            .min_w(px(22.0))
+                                            .label("Close")
+                                            .tooltip("Close Lightbox (Esc)")
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.close_mermaid_lightbox(cx);
+                                                cx.notify();
+                                            })),
                                     ),
-                            )
-                            .child(body)
+                            ),
                     )
-        .into_any_element()
+                    .child(body),
+            )
+            .into_any_element()
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_mermaid_viewport_el(
+    el_id: SharedString,
+    target: MermaidViewportTarget,
+    diag_w: u32,
+    diag_h: u32,
+    vp_state: Option<MermaidViewportState>,
+    weak_panel: WeakEntity<FileEditorPanel>,
+    self_entity: EntityId,
+    is_lightbox: bool,
+    muted_color: Hsla,
+) -> gpui_kit::AnyElement {
+    let vp = vp_state.unwrap_or_default();
+    let is_dragging = vp.drag_anchor.is_some();
+    let bounds_prepaint = Rc::clone(&vp.bounds);
+    let bounds_pinch = Rc::clone(&vp.bounds);
+    let bounds_scroll = Rc::clone(&vp.bounds);
+    let (_, _, _) = FileEditorPanel::mermaid_fallback_size(target, diag_h);
+    let fallback_vw = if is_lightbox { 960.0 } else { 640.0 };
+    let fallback_vh = if is_lightbox {
+        680.0
+    } else {
+        (diag_h as f32).clamp(220.0, 480.0)
+    };
+    let cursor = if is_dragging {
+        CursorStyle::ClosedHand
+    } else {
+        CursorStyle::OpenHand
+    };
+
+    let weak_pinch = weak_panel.clone();
+    let weak_scroll = weak_panel.clone();
+    let weak_down = weak_panel.clone();
+    let weak_move = weak_panel.clone();
+    let weak_up = weak_panel.clone();
+    let weak_up_out = weak_panel;
+
+    let mut container = div()
+        .id(el_id)
+        .test_support()
+        .relative()
+        .size_full()
+        .overflow_hidden()
+        .cursor(cursor)
+        .on_pinch(move |ev: &PinchEvent, _, cx| {
+            if matches!(ev.phase, TouchPhase::Started | TouchPhase::Moved) {
+                let factor = (1.0 + ev.delta).clamp(0.7, 1.4);
+                if (factor - 1.0).abs() > 0.0005 {
+                    let b = bounds_pinch.get();
+                    let anchor = if f32::from(b.size.width) > 8.0 {
+                        Some((
+                            f32::from(ev.position.x - b.origin.x),
+                            f32::from(ev.position.y - b.origin.y),
+                        ))
+                    } else {
+                        None
+                    };
+                    if let Some(panel) = weak_pinch.upgrade() {
+                        panel.update(cx, |this, cx| {
+                            this.mermaid_viewport_zoom_at(target, factor, anchor, diag_w, diag_h);
+                            cx.notify();
+                        });
+                    }
+                }
+            }
+            cx.stop_propagation();
+        })
+        .on_scroll(move |ev: &ScrollEvent, _, cx| {
+            let (dx, dy) = match ev.delta {
+                ScrollDelta::Pixels(p) => (f32::from(p.x), f32::from(p.y)),
+                ScrollDelta::Lines(l) => (l.x * 24.0, l.y * 24.0),
+            };
+            let is_zoom = ev.modifiers.platform
+                || ev.modifiers.control
+                || matches!(ev.delta, ScrollDelta::Lines(_));
+            let b = bounds_scroll.get();
+            let vw = f32::from(b.size.width).max(fallback_vw);
+            let vh = f32::from(b.size.height).max(fallback_vh);
+            let anchor = if f32::from(b.size.width) > 8.0 {
+                Some((
+                    f32::from(ev.position.x - b.origin.x),
+                    f32::from(ev.position.y - b.origin.y),
+                ))
+            } else {
+                None
+            };
+            if is_zoom {
+                let raw_dy = match ev.delta {
+                    ScrollDelta::Pixels(p) => f32::from(p.y) * 0.004,
+                    ScrollDelta::Lines(l) => l.y * 0.12,
+                };
+                let factor = (1.0 + raw_dy).clamp(0.75, 1.35);
+                if let Some(panel) = weak_scroll.upgrade() {
+                    panel.update(cx, |this, cx| {
+                        this.mermaid_viewport_zoom_at(target, factor, anchor, diag_w, diag_h);
+                        cx.notify();
+                    });
+                }
+                cx.stop_propagation();
+            } else if let Some(panel) = weak_scroll.upgrade() {
+                let should_pan = if is_lightbox {
+                    true
+                } else {
+                    let p = panel.read(cx);
+                    let hash = match target {
+                        MermaidViewportTarget::Inline(h) => h,
+                        MermaidViewportTarget::Lightbox => 0,
+                    };
+                    p.md_preview_state
+                        .mermaid_viewports
+                        .get(&hash)
+                        .is_some_and(|st| {
+                            let zoomed = !st.is_auto_fit
+                                && (st.zoom - st.fit_zoom).abs() > 0.02;
+                            let overflows_h = (diag_w as f32) * st.zoom > vw + 2.0
+                                && dx.abs() > dy.abs() * 0.5;
+                            let overflows = (diag_w as f32) * st.zoom > vw + 2.0
+                                || (diag_h as f32) * st.zoom > vh + 2.0;
+                            zoomed || overflows_h || (overflows && dx.abs() > 0.5)
+                        })
+                };
+                if should_pan {
+                    panel.update(cx, |this, cx| {
+                        this.mermaid_viewport_pan_by(target, dx, dy, diag_w, diag_h);
+                        cx.notify();
+                    });
+                    cx.stop_propagation();
+                }
+            }
+        })
+        .on_mouse_down(MouseButton::Left, move |ev: &MouseDownEvent, _, cx| {
+            if let Some(panel) = weak_down.upgrade() {
+                panel.update(cx, |this, cx| {
+                    if let Some(st) = this.mermaid_viewport_mut(target) {
+                        st.drag_anchor = Some((ev.position, st.pan_x, st.pan_y));
+                        st.is_auto_fit = false;
+                        st.fit_initialized = true;
+                        cx.notify();
+                    }
+                });
+            }
+            cx.stop_propagation();
+        })
+        .on_mouse_move(move |ev: &MouseMoveEvent, _, cx| {
+            if !is_dragging {
+                return;
+            }
+            if let Some(panel) = weak_move.upgrade() {
+                panel.update(cx, |this, cx| {
+                    let (fb_w, fb_h, _) = FileEditorPanel::mermaid_fallback_size(target, diag_h);
+                    if let Some(st) = this.mermaid_viewport_mut(target)
+                        && let Some((start_pos, start_pan_x, start_pan_y)) = st.drag_anchor
+                    {
+                        let b = st.bounds.get();
+                        let vw = if f32::from(b.size.width) > 8.0 {
+                            f32::from(b.size.width)
+                        } else {
+                            fb_w
+                        };
+                        let vh = if f32::from(b.size.height) > 8.0 {
+                            f32::from(b.size.height)
+                        } else {
+                            fb_h
+                        };
+                        st.pan_x = start_pan_x + f32::from(ev.position.x - start_pos.x);
+                        st.pan_y = start_pan_y + f32::from(ev.position.y - start_pos.y);
+                        FileEditorPanel::clamp_mermaid_pan(st, vw, vh, diag_w, diag_h);
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .on_mouse_up(MouseButton::Left, move |_, _, cx| {
+            if !is_dragging {
+                return;
+            }
+            if let Some(panel) = weak_up.upgrade() {
+                panel.update(cx, |this, cx| {
+                    if let Some(st) = this.mermaid_viewport_mut(target)
+                        && st.drag_anchor.take().is_some()
+                    {
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
+            if !is_dragging {
+                return;
+            }
+            if let Some(panel) = weak_up_out.upgrade() {
+                panel.update(cx, |this, cx| {
+                    if let Some(st) = this.mermaid_viewport_mut(target)
+                        && st.drag_anchor.take().is_some()
+                    {
+                        cx.notify();
+                    }
+                });
+            }
+        });
+
+    if let Some(ref tile) = vp.tile {
+        let tile_zoom = ((tile.zoom_x1000 as f32) / 1000.0).max(0.01);
+        let tile_pan_x = (tile.pan_x10 as f32) / 10.0;
+        let tile_pan_y = (tile.pan_y10 as f32) / 10.0;
+        let scale = (vp.zoom / tile_zoom).clamp(0.05, 20.0);
+        let offset_x = vp.pan_x - tile_pan_x * scale;
+        let offset_y = vp.pan_y - tile_pan_y * scale;
+        let img_w = (tile.vw as f32) * scale;
+        let img_h = (tile.vh as f32) * scale;
+        container = container.child(
+            div()
+                .absolute()
+                .left(px(offset_x))
+                .top(px(offset_y))
+                .w(px(img_w))
+                .h(px(img_h))
+                .child(img(tile.image.clone()).size_full().object_fit(ObjectFit::Fill)),
+        );
+    } else {
+        container = container.child(
+            div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(11.5))
+                .text_color(muted_color)
+                .child("Rendering vector diagram…"),
+        );
+    }
+
+    container
+        .child(
+            canvas(
+                move |bounds, _, cx| {
+                    let prev = bounds_prepaint.get();
+                    bounds_prepaint.set(bounds);
+                    let w = f32::from(bounds.size.width);
+                    let h = f32::from(bounds.size.height);
+                    let pw = f32::from(prev.size.width);
+                    let ph = f32::from(prev.size.height);
+                    if (w - pw).abs() > 0.5 || (h - ph).abs() > 0.5 {
+                        cx.defer(move |cx| cx.notify(self_entity));
+                    }
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0(),
+        )
+        .into_any_element()
 }

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"runtime/debug"
 	"strings"
 )
 
@@ -54,12 +56,14 @@ var (
 	nextRpcID         = 1
 	promptCallID      = -1
 	statusLabel       = "Disconnected"
-	readBuf           string
+	readBuf           []byte
+	tickBuf           [8192]byte
 	isStreaming       bool
 	showHistory       bool
 	showSettings      bool
 	showCommands      bool
 	includeActiveFile = true
+	allowAllCommands  = false
 	pendingIdx        = -1
 	msgSeq            = 1
 	threadSeq         = 1
@@ -85,6 +89,7 @@ type persistedModelSettings struct {
 	Effort            string            `json:"effort,omitempty"`
 	Mode              string            `json:"mode,omitempty"`
 	IncludeActiveFile *bool             `json:"include_active_file,omitempty"`
+	AllowAllCommands  *bool             `json:"allow_all_commands,omitempty"`
 	ConfigValues      map[string]string `json:"config_values,omitempty"`
 }
 
@@ -147,16 +152,32 @@ func loadThreadsFromKV() {
 
 func saveModelSettingsToKV() {
 	include := includeActiveFile
+	allowAll := allowAllCommands
 	payload := persistedModelSettings{
 		ModelID:           currentModelID,
 		Effort:            selectedEffort,
 		Mode:              currentThread().Mode,
 		IncludeActiveFile: &include,
+		AllowAllCommands:  &allowAll,
 		ConfigValues:      savedConfigValues,
 	}
 	if raw, err := json.Marshal(payload); err == nil {
 		kvSet("model_settings_v1", raw)
 		hasSavedModelSettings = true
+	}
+}
+
+func saveAllowAllToKV() {
+	val := []byte("false")
+	if allowAllCommands {
+		val = []byte("true")
+	}
+	kvSet("acp_allow_all_v1", val)
+}
+
+func loadAllowAllFromKV() {
+	if raw, ok := kvGet("acp_allow_all_v1"); ok && len(raw) > 0 {
+		allowAllCommands = strings.EqualFold(strings.TrimSpace(string(raw)), "true")
 	}
 }
 
@@ -181,6 +202,9 @@ func loadModelSettingsFromKV() {
 	if loaded.IncludeActiveFile != nil {
 		includeActiveFile = *loaded.IncludeActiveFile
 	}
+	if loaded.AllowAllCommands != nil {
+		allowAllCommands = *loaded.AllowAllCommands
+	}
 	if len(loaded.ConfigValues) > 0 {
 		savedConfigValues = loaded.ConfigValues
 	}
@@ -188,18 +212,28 @@ func loadModelSettingsFromKV() {
 }
 
 func pluginInit() int32 {
+	debug.SetMemoryLimit(48 << 20)
 	loadThreadsFromKV()
 	loadModelSettingsFromKV()
+	loadAllowAllFromKV()
 	logMsg("info", "acp-chat-go (Zed-style) initialized")
 	return 0
 }
 
-func pluginRender(_ptr, _len int32) int64 {
+func recoverPluginPanic(name string) {
+	if r := recover(); r != nil {
+		logMsg("error", fmt.Sprintf("panic in %s: %v", name, r))
+	}
+}
+
+func pluginRender(_ptr, _len int32) (res int64) {
+	defer recoverPluginPanic("pluginRender")
 	raw, _ := json.Marshal(renderChatPanel())
 	return packHostBytes(raw)
 }
 
-func pluginOnEvent(ptr, length int32) int32 {
+func pluginOnEvent(ptr, length int32) (res int32) {
+	defer recoverPluginPanic("pluginOnEvent")
 	raw := takeGuestBytes(ptr, length)
 	var ev uiEvent
 	if err := json.Unmarshal(raw, &ev); err != nil {
@@ -232,6 +266,32 @@ func pluginOnEvent(ptr, length int32) int32 {
 		case ev.ID == "toggle-context":
 			includeActiveFile = !includeActiveFile
 			saveModelSettingsToKV()
+			return 1
+		case ev.ID == "toggle-allow-all":
+			allowAllCommands = !allowAllCommands
+			saveAllowAllToKV()
+			saveModelSettingsToKV()
+			if allowAllCommands {
+				if th := currentThread(); th.PendingPerm != nil {
+					if opt, ok := pickAutoApproveOption(th.PendingPerm.Options); ok {
+						title := th.PendingPerm.Title
+						resolvePermission(opt.ID)
+						appendLocalInfo("Auto-Approved", fmt.Sprintf("Enabled Allow All Commands and approved: %s", title))
+					}
+				}
+			}
+			return 1
+		case ev.ID == "perm-allow-all":
+			allowAllCommands = true
+			saveAllowAllToKV()
+			saveModelSettingsToKV()
+			if th := currentThread(); th.PendingPerm != nil {
+				if opt, ok := pickAutoApproveOption(th.PendingPerm.Options); ok {
+					title := th.PendingPerm.Title
+					resolvePermission(opt.ID)
+					appendLocalInfo("Auto-Approved", fmt.Sprintf("Enabled Allow All Commands and approved: %s", title))
+				}
+			}
 			return 1
 		case ev.ID == "stop-stream":
 			cancelActivePrompt()
@@ -294,7 +354,8 @@ func pluginOnEvent(ptr, length int32) int32 {
 	return 0
 }
 
-func pluginOnCommand(ptr, length int32) int32 {
+func pluginOnCommand(ptr, length int32) (res int32) {
+	defer recoverPluginPanic("pluginOnCommand")
 	cmd := string(takeGuestBytes(ptr, length))
 	switch cmd {
 	case "acp.new_session":
@@ -307,27 +368,34 @@ func pluginOnCommand(ptr, length int32) int32 {
 	return 0
 }
 
-func pluginOnTick() int32 {
+func pluginOnTick() (res int32) {
+	defer recoverPluginPanic("pluginOnTick")
 	if toolHandle <= 0 {
 		return 0
 	}
-	buf := make([]byte, 8192)
-	bp, bl := bytesPtrLen(buf)
+	bp, bl := bytesPtrLen(tickBuf[:])
 	n := hostToolPollRead(toolHandle, bp, bl)
 	if n <= 0 {
 		return 0
 	}
-	readBuf += string(buf[:n])
+	readBuf = append(readBuf, tickBuf[:n]...)
 	dirty := false
 	for {
-		idx := strings.IndexByte(readBuf, '\n')
+		idx := bytes.IndexByte(readBuf, '\n')
 		if idx < 0 {
 			break
 		}
-		line := strings.TrimSpace(readBuf[:idx])
+		line := strings.TrimSpace(string(readBuf[:idx]))
 		readBuf = readBuf[idx+1:]
 		if line != "" && processAcpLine(line) {
 			dirty = true
+		}
+	}
+	if len(readBuf) == 0 {
+		if cap(readBuf) > 256*1024 {
+			readBuf = nil
+		} else {
+			readBuf = readBuf[:0]
 		}
 	}
 	if dirty {

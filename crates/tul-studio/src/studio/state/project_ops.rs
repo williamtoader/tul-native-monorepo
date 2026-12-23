@@ -64,6 +64,7 @@ impl StudioState {
         self.lsp_rust_status = LspServerStatus::Stopped;
         self.lsp_ts_status = LspServerStatus::Stopped;
         self.lsp_manager.set_root(canon.clone());
+        self.local_history = crate::studio::local_history::LocalHistoryStore::new(canon.clone());
         self.search_index.start_indexing(canon);
 
         self.run_configs =
@@ -332,7 +333,9 @@ impl StudioState {
             }
 
             let target_stack = match component_name {
-                "terminal" | "console" | "debugger" | "trace" | "perf" => Self::find_bottom_stack(ws),
+                "terminal" | "console" | "debugger" | "trace" | "perf" | "references" => {
+                    Self::find_bottom_stack(ws)
+                }
                 "inspector" | "state_inspector" => ws
                     .engine
                     .find_first_stack_with_component_type("inspector")

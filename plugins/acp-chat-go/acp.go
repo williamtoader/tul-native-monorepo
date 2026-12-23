@@ -82,7 +82,7 @@ func connectAcp() {
 	}
 	toolHandle = h
 	sessionID = ""
-	readBuf = ""
+	readBuf = nil
 	isStreaming = false
 	statusLabel = "Initializing ACP..."
 
@@ -472,6 +472,25 @@ func processAcpLine(line string) bool {
 	return false
 }
 
+func pickAutoApproveOption(opts []permOption) (permOption, bool) {
+	for _, o := range opts {
+		if strings.EqualFold(o.Kind, "allow_always") {
+			return o, true
+		}
+	}
+	for _, o := range opts {
+		if strings.EqualFold(o.Kind, "allow_once") {
+			return o, true
+		}
+	}
+	for _, o := range opts {
+		if strings.Contains(strings.ToLower(o.Kind), "allow") {
+			return o, true
+		}
+	}
+	return permOption{}, false
+}
+
 func handlePermissionRequest(rpcID any, params map[string]any) bool {
 	if params == nil {
 		return false
@@ -493,6 +512,18 @@ func handlePermissionRequest(rpcID any, params map[string]any) bool {
 					opts = append(opts, permOption{ID: oid, Name: name, Kind: kind})
 				}
 			}
+		}
+	}
+	if allowAllCommands {
+		if opt, ok := pickAutoApproveOption(opts); ok {
+			sendJsonRpcResult(rpcID, map[string]any{
+				"outcome": map[string]any{
+					"outcome":  "selected",
+					"optionId": opt.ID,
+				},
+			})
+			appendLocalInfo("Auto-approved", title)
+			return true
 		}
 	}
 	th := currentThread()

@@ -10,9 +10,9 @@ use tul_studio::studio::commands::snapshot_base_keybindings;
 use tul_studio::studio::debugger::DebugSubTab;
 use tul_studio::studio::panels::{
     sync_kit_theme, CodegenPanel, ConsolePanel, DebuggerPanel, FileEditorPanel, InspectorPanel,
-    LauncherPanel, PerfPanel, PluginPanelView, PreviewPanel, ProjectFilesPanel, ScriptEditorPanel,
-    SearchReplacePanel, SettingsPanel, StateInspectorPanel, TerminalPanel, TracePanel,
-    WelcomePanel,
+    LauncherPanel, LocalHistoryPanel, PerfPanel, PluginPanelView, PreviewPanel, ProjectFilesPanel,
+    ReferencesPanel, ScriptEditorPanel, SearchReplacePanel, SettingsPanel, StateInspectorPanel,
+    TerminalPanel, TracePanel, WelcomePanel,
 };
 use tul_studio::studio::{
     bind_studio_menu_handlers, studio_default_layout, StudioRootView, StudioState,
@@ -107,10 +107,24 @@ fn main() {
             };
             if let Some(ref contrib) = initial_plugin_theme {
                 let custom = tul_studio::studio::panels::theme_from_contribution(contrib);
-                let kit_id = tul_studio::studio::panels::kit_theme_id_for_tul_theme(&custom);
-                sync_kit_theme(kit_id, cx);
+                tul_studio::studio::panels::sync_kit_theme_from_tul_theme(
+                    &custom,
+                    &contrib.id,
+                    initial_settings.editor_font_family.as_deref(),
+                    Some(initial_settings.clamped_font_size()),
+                    initial_settings.highlight_active_line,
+                    cx,
+                );
             } else {
-                sync_kit_theme(initial_theme, cx);
+                let built = tul_gpui::Theme::from_id(initial_theme);
+                tul_studio::studio::panels::sync_kit_theme_from_tul_theme(
+                    &built,
+                    &initial_settings.theme,
+                    initial_settings.editor_font_family.as_deref(),
+                    Some(initial_settings.clamped_font_size()),
+                    initial_settings.highlight_active_line,
+                    cx,
+                );
             }
             tul_studio::studio::apply_studio_keybindings_and_menus_with_context(
                 &initial_settings,
@@ -390,6 +404,18 @@ fn main() {
                 ws.register_component("welcome", move |ctx, _w, cx| {
                     let st = s.clone();
                     cx.new(|cx| WelcomePanel::new(ctx, st, cx)).into()
+                });
+
+                let s = studio.clone();
+                ws.register_component("references", move |ctx, w, cx| {
+                    let st = s.clone();
+                    cx.new(|cx| ReferencesPanel::new(ctx, st, w, cx)).into()
+                });
+
+                let s = studio.clone();
+                ws.register_component("local_history", move |ctx, w, cx| {
+                    let st = s.clone();
+                    cx.new(|cx| LocalHistoryPanel::new(ctx, st, w, cx)).into()
                 });
 
                 let plugin_panels: Vec<(String, String, String)> = {

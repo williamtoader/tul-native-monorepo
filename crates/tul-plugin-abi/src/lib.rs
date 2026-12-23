@@ -63,6 +63,72 @@ pub struct PluginPermissions {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EditorChromeContribution {
+    pub gutter_bg: Option<String>,
+    pub gutter_fg: Option<String>,
+    pub gutter_active_fg: Option<String>,
+    pub active_line_bg: Option<String>,
+    pub selection_bg: Option<String>,
+    pub cursor: Option<String>,
+    pub matching_bracket_bg: Option<String>,
+    pub indent_guide: Option<String>,
+    pub inlay_hint_fg: Option<String>,
+    pub blame_fg: Option<String>,
+    pub diff_added_bg: Option<String>,
+    pub diff_removed_bg: Option<String>,
+    pub diff_modified_bg: Option<String>,
+    pub diag_error: Option<String>,
+    pub diag_warning: Option<String>,
+    pub diag_info: Option<String>,
+    pub diag_hint: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SyntaxPaletteContribution {
+    pub comment: Option<String>,
+    pub comment_doc: Option<String>,
+    pub keyword: Option<String>,
+    pub string: Option<String>,
+    pub string_escape: Option<String>,
+    pub number: Option<String>,
+    pub boolean: Option<String>,
+    pub constant: Option<String>,
+    pub function: Option<String>,
+    pub method: Option<String>,
+    pub type_name: Option<String>,
+    pub type_builtin: Option<String>,
+    pub variable: Option<String>,
+    pub parameter: Option<String>,
+    pub property: Option<String>,
+    pub field: Option<String>,
+    pub operator: Option<String>,
+    pub punctuation: Option<String>,
+    pub attribute: Option<String>,
+    pub macro_name: Option<String>,
+    pub tag: Option<String>,
+    pub namespace: Option<String>,
+    pub lifetime: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ThemeLayoutContribution {
+    pub tab_height: Option<f32>,
+    pub splitter_size: Option<f32>,
+    pub radius_panel: Option<f32>,
+    pub radius_inner: Option<f32>,
+    pub stack_border_width: Option<f32>,
+    pub tab_gap: Option<f32>,
+    pub tab_pill_rounded: Option<bool>,
+    pub tab_show_active_bar: Option<bool>,
+    pub header_highlight_active: Option<bool>,
+    pub font_family: Option<String>,
+    pub mono_font_family: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ThemeContribution {
     pub id: String,
     pub name: String,
@@ -79,7 +145,15 @@ pub struct ThemeContribution {
     #[serde(default)]
     pub bg_header: Option<String>,
     #[serde(default)]
+    pub bg_header_active: Option<String>,
+    #[serde(default)]
+    pub bg_hover: Option<String>,
+    #[serde(default)]
+    pub bg_elevated: Option<String>,
+    #[serde(default)]
     pub bg_editor: Option<String>,
+    #[serde(default)]
+    pub bg_console: Option<String>,
     #[serde(default)]
     pub accent: Option<String>,
     #[serde(default)]
@@ -91,7 +165,39 @@ pub struct ThemeContribution {
     #[serde(default)]
     pub text_secondary: Option<String>,
     #[serde(default)]
+    pub text_muted: Option<String>,
+    #[serde(default)]
+    pub text_header_active: Option<String>,
+    #[serde(default)]
+    pub text_editor: Option<String>,
+    #[serde(default)]
+    pub text_console: Option<String>,
+    #[serde(default)]
     pub border: Option<String>,
+    #[serde(default)]
+    pub success: Option<String>,
+    #[serde(default)]
+    pub warning: Option<String>,
+    #[serde(default)]
+    pub danger: Option<String>,
+    #[serde(default)]
+    pub info: Option<String>,
+    #[serde(default)]
+    pub drop_zone: Option<String>,
+    #[serde(default)]
+    pub close_hover: Option<String>,
+    #[serde(default)]
+    pub splitter_grip: Option<String>,
+    #[serde(default)]
+    pub retro_bevel_light: Option<String>,
+    #[serde(default)]
+    pub retro_bevel_dark: Option<String>,
+    #[serde(default)]
+    pub layout: Option<ThemeLayoutContribution>,
+    #[serde(default)]
+    pub editor: Option<EditorChromeContribution>,
+    #[serde(default)]
+    pub syntax: Option<SyntaxPaletteContribution>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,6 +315,29 @@ fn validate_hex_color(field: &str, raw: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_optional_hex_or_none(field: &str, raw: Option<&str>) -> Result<(), String> {
+    let Some(val) = raw else {
+        return Ok(());
+    };
+    let trimmed = val.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
+        return Ok(());
+    }
+    validate_hex_color(field, Some(trimmed))
+}
+
+fn validate_layout_bound(field: &str, raw: Option<f32>, min: f32, max: f32) -> Result<(), String> {
+    let Some(val) = raw else {
+        return Ok(());
+    };
+    if !val.is_finite() || val < min || val > max {
+        return Err(format!(
+            "Invalid layout value for `{field}`: {val} (expected {min}..={max})"
+        ));
+    }
+    Ok(())
+}
+
 impl PluginManifest {
     #[cfg(feature = "manifest-toml")]
     pub fn from_toml(raw: &str) -> Result<Self, String> {
@@ -235,10 +364,97 @@ impl PluginManifest {
             validate_hex_color("bg_base", theme.bg_base.as_deref())?;
             validate_hex_color("bg_panel", theme.bg_panel.as_deref())?;
             validate_hex_color("bg_tab", theme.bg_tab.as_deref())?;
+            validate_hex_color("bg_tab_active", theme.bg_tab_active.as_deref())?;
+            validate_hex_color("bg_header", theme.bg_header.as_deref())?;
+            validate_hex_color("bg_header_active", theme.bg_header_active.as_deref())?;
+            validate_hex_color("bg_hover", theme.bg_hover.as_deref())?;
+            validate_hex_color("bg_elevated", theme.bg_elevated.as_deref())?;
+            validate_hex_color("bg_editor", theme.bg_editor.as_deref())?;
+            validate_hex_color("bg_console", theme.bg_console.as_deref())?;
             validate_hex_color("accent", theme.accent.as_deref())?;
+            validate_hex_color("accent_hover", theme.accent_hover.as_deref())?;
+            validate_hex_color("border_active_stack", theme.border_active_stack.as_deref())?;
             validate_hex_color("text_primary", theme.text_primary.as_deref())?;
             validate_hex_color("text_secondary", theme.text_secondary.as_deref())?;
+            validate_hex_color("text_muted", theme.text_muted.as_deref())?;
+            validate_hex_color("text_header_active", theme.text_header_active.as_deref())?;
+            validate_hex_color("text_editor", theme.text_editor.as_deref())?;
+            validate_hex_color("text_console", theme.text_console.as_deref())?;
             validate_hex_color("border", theme.border.as_deref())?;
+            validate_hex_color("success", theme.success.as_deref())?;
+            validate_hex_color("warning", theme.warning.as_deref())?;
+            validate_hex_color("danger", theme.danger.as_deref())?;
+            validate_hex_color("info", theme.info.as_deref())?;
+            validate_hex_color("drop_zone", theme.drop_zone.as_deref())?;
+            validate_hex_color("close_hover", theme.close_hover.as_deref())?;
+            validate_hex_color("splitter_grip", theme.splitter_grip.as_deref())?;
+            validate_optional_hex_or_none("retro_bevel_light", theme.retro_bevel_light.as_deref())?;
+            validate_optional_hex_or_none("retro_bevel_dark", theme.retro_bevel_dark.as_deref())?;
+            if let Some(ref lay) = theme.layout {
+                validate_layout_bound("layout.tab_height", lay.tab_height, 20.0, 72.0)?;
+                validate_layout_bound("layout.splitter_size", lay.splitter_size, 1.0, 20.0)?;
+                validate_layout_bound("layout.radius_panel", lay.radius_panel, 0.0, 32.0)?;
+                validate_layout_bound("layout.radius_inner", lay.radius_inner, 0.0, 28.0)?;
+                validate_layout_bound(
+                    "layout.stack_border_width",
+                    lay.stack_border_width,
+                    0.0,
+                    6.0,
+                )?;
+                validate_layout_bound("layout.tab_gap", lay.tab_gap, 0.0, 24.0)?;
+            }
+            if let Some(ref ed) = theme.editor {
+                for (name, val) in [
+                    ("editor.gutter_bg", ed.gutter_bg.as_deref()),
+                    ("editor.gutter_fg", ed.gutter_fg.as_deref()),
+                    ("editor.gutter_active_fg", ed.gutter_active_fg.as_deref()),
+                    ("editor.active_line_bg", ed.active_line_bg.as_deref()),
+                    ("editor.selection_bg", ed.selection_bg.as_deref()),
+                    ("editor.cursor", ed.cursor.as_deref()),
+                    ("editor.matching_bracket_bg", ed.matching_bracket_bg.as_deref()),
+                    ("editor.indent_guide", ed.indent_guide.as_deref()),
+                    ("editor.inlay_hint_fg", ed.inlay_hint_fg.as_deref()),
+                    ("editor.blame_fg", ed.blame_fg.as_deref()),
+                    ("editor.diff_added_bg", ed.diff_added_bg.as_deref()),
+                    ("editor.diff_removed_bg", ed.diff_removed_bg.as_deref()),
+                    ("editor.diff_modified_bg", ed.diff_modified_bg.as_deref()),
+                    ("editor.diag_error", ed.diag_error.as_deref()),
+                    ("editor.diag_warning", ed.diag_warning.as_deref()),
+                    ("editor.diag_info", ed.diag_info.as_deref()),
+                    ("editor.diag_hint", ed.diag_hint.as_deref()),
+                ] {
+                    validate_hex_color(name, val)?;
+                }
+            }
+            if let Some(ref syn) = theme.syntax {
+                for (name, val) in [
+                    ("syntax.comment", syn.comment.as_deref()),
+                    ("syntax.comment_doc", syn.comment_doc.as_deref()),
+                    ("syntax.keyword", syn.keyword.as_deref()),
+                    ("syntax.string", syn.string.as_deref()),
+                    ("syntax.string_escape", syn.string_escape.as_deref()),
+                    ("syntax.number", syn.number.as_deref()),
+                    ("syntax.boolean", syn.boolean.as_deref()),
+                    ("syntax.constant", syn.constant.as_deref()),
+                    ("syntax.function", syn.function.as_deref()),
+                    ("syntax.method", syn.method.as_deref()),
+                    ("syntax.type_name", syn.type_name.as_deref()),
+                    ("syntax.type_builtin", syn.type_builtin.as_deref()),
+                    ("syntax.variable", syn.variable.as_deref()),
+                    ("syntax.parameter", syn.parameter.as_deref()),
+                    ("syntax.property", syn.property.as_deref()),
+                    ("syntax.field", syn.field.as_deref()),
+                    ("syntax.operator", syn.operator.as_deref()),
+                    ("syntax.punctuation", syn.punctuation.as_deref()),
+                    ("syntax.attribute", syn.attribute.as_deref()),
+                    ("syntax.macro_name", syn.macro_name.as_deref()),
+                    ("syntax.tag", syn.tag.as_deref()),
+                    ("syntax.namespace", syn.namespace.as_deref()),
+                    ("syntax.lifetime", syn.lifetime.as_deref()),
+                ] {
+                    validate_hex_color(name, val)?;
+                }
+            }
         }
         for lsp in &self.lsp_servers {
             if lsp.id.trim().is_empty()
@@ -387,6 +603,35 @@ pub enum UiNode {
         style: Option<String>,
         #[serde(default)]
         clear_on_submit: Option<bool>,
+    },
+    ColorPicker {
+        id: String,
+        #[serde(default)]
+        value: String,
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        tooltip: Option<String>,
+    },
+    Switch {
+        id: String,
+        label: String,
+        #[serde(default)]
+        checked: bool,
+        #[serde(default)]
+        tooltip: Option<String>,
+    },
+    Slider {
+        id: String,
+        value: f32,
+        min: f32,
+        max: f32,
+        #[serde(default)]
+        step: Option<f32>,
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        unit: Option<String>,
     },
     Badge {
         text: String,
@@ -633,6 +878,48 @@ impl UiNode {
             submit_label: None,
             style: Some("inline".to_string()),
             clear_on_submit: Some(false),
+        }
+    }
+
+    pub fn color_picker(
+        id: impl Into<String>,
+        value: impl Into<String>,
+        label: Option<&str>,
+    ) -> Self {
+        Self::ColorPicker {
+            id: id.into(),
+            value: value.into(),
+            label: label.map(ToString::to_string),
+            tooltip: None,
+        }
+    }
+
+    pub fn switch(id: impl Into<String>, label: impl Into<String>, checked: bool) -> Self {
+        Self::Switch {
+            id: id.into(),
+            label: label.into(),
+            checked,
+            tooltip: None,
+        }
+    }
+
+    pub fn slider(
+        id: impl Into<String>,
+        value: f32,
+        min: f32,
+        max: f32,
+        step: Option<f32>,
+        label: Option<&str>,
+        unit: Option<&str>,
+    ) -> Self {
+        Self::Slider {
+            id: id.into(),
+            value,
+            min,
+            max,
+            step,
+            label: label.map(ToString::to_string),
+            unit: unit.map(ToString::to_string),
         }
     }
 
@@ -976,5 +1263,74 @@ id = "go"
 extensions = []
 "#;
         assert!(PluginManifest::from_toml(bad_lang).is_err());
+    }
+
+    #[test]
+    fn theme_layout_bevels_and_new_ui_nodes_validate_and_roundtrip() {
+        let raw = r##"
+id = "full-theme-test"
+name = "Full Theme Test"
+version = "0.1.0"
+[permissions]
+themes = true
+[[themes]]
+id = "retro-custom"
+name = "Retro Custom"
+base = "retro"
+bg_header_active = "#000080"
+bg_hover = "#d4d4d4"
+bg_elevated = "#e0e0e0"
+bg_console = "#000000"
+text_muted = "#444444"
+text_header_active = "#ffffff"
+text_editor = "#000000"
+text_console = "#00ff00"
+success = "#006400"
+warning = "#804000"
+danger = "#aa0000"
+info = "#000080"
+drop_zone = "#00008033"
+close_hover = "#ff0000"
+splitter_grip = "#333333aa"
+retro_bevel_light = "none"
+retro_bevel_dark = "#404040"
+[themes.layout]
+tab_height = 34.0
+splitter_size = 6.0
+radius_panel = 0.0
+radius_inner = 2.0
+stack_border_width = 2.0
+tab_gap = 2.0
+tab_pill_rounded = false
+tab_show_active_bar = true
+header_highlight_active = true
+font_family = "Courier New"
+mono_font_family = "Menlo"
+"##;
+        let m = PluginManifest::from_toml(raw).expect("valid full theme manifest");
+        let lay = m.themes[0].layout.as_ref().expect("layout present");
+        assert_eq!(lay.radius_inner, Some(2.0));
+        assert_eq!(lay.header_highlight_active, Some(true));
+        assert_eq!(m.themes[0].retro_bevel_light.as_deref(), Some("none"));
+
+        let bad_radius = raw.replace("radius_inner = 2.0", "radius_inner = 99.0");
+        assert!(PluginManifest::from_toml(&bad_radius).is_err());
+
+        let bad_bevel = raw.replace(r#"retro_bevel_light = "none""#, r#"retro_bevel_light = "xyz""#);
+        assert!(PluginManifest::from_toml(&bad_bevel).is_err());
+
+        let tree = UiNode::column(
+            6.0,
+            8.0,
+            vec![
+                UiNode::color_picker("pick-accent", "#7c9cff", Some("Accent")),
+                UiNode::switch("flag-pill", "Rounded Pill Tabs", true),
+                UiNode::slider("num-radius", 8.0, 0.0, 28.0, Some(1.0), Some("Inner Radius"), Some("px")),
+            ],
+        );
+        assert_eq!(tree.count_nodes(), 4);
+        let json = serde_json::to_string(&tree).unwrap();
+        let decoded: UiNode = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded, tree);
     }
 }

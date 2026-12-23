@@ -8,8 +8,10 @@
 use std::fmt;
 
 pub use tul_plugin_abi::{
-    self as abi, host_error, ActiveContext, EditorDecoration, EditorLayerUpdate, McpEnvVar,
-    McpServerSpec, OpenFileRequest, SegmentedOption, Tone, ToolSpawnRequest, UiEvent, UiNode,
+    self as abi, host_error, ActiveContext, EditorChromeContribution, EditorDecoration,
+    EditorLayerUpdate, McpEnvVar, McpServerSpec, OpenFileRequest, SegmentedOption,
+    SyntaxPaletteContribution, ThemeContribution, ThemeLayoutContribution, Tone, ToolSpawnRequest,
+    UiEvent, UiNode,
 };
 
 pub fn txt(text: impl Into<String>, muted: bool, bold: bool, mono: bool) -> UiNode {
@@ -137,6 +139,7 @@ pub mod host {
             pub fn host_tool_kill(handle: i32) -> i32;
             pub fn host_editor_set_layer(ptr: i32, len: i32) -> i32;
             pub fn host_open_file(ptr: i32, len: i32) -> i32;
+            pub fn host_preview_theme(ptr: i32, len: i32) -> i32;
         }
     }
 
@@ -157,6 +160,7 @@ pub mod host {
         pub unsafe fn host_tool_kill(_: i32) -> i32 { 0 }
         pub unsafe fn host_editor_set_layer(_: i32, _: i32) -> i32 { 0 }
         pub unsafe fn host_open_file(_: i32, _: i32) -> i32 { 0 }
+        pub unsafe fn host_preview_theme(_: i32, _: i32) -> i32 { 0 }
     }
 
     #[cfg(all(not(target_arch = "wasm32"), feature = "native-debug"))]
@@ -334,6 +338,9 @@ pub mod host {
             call(json!({ "op": "host_open_file", "request": req }))["code"]
                 .as_i64()
                 .unwrap_or(-1) as i32
+        }
+        pub unsafe fn host_preview_theme(_ptr: i32, _len: i32) -> i32 {
+            0
         }
     }
 
@@ -616,6 +623,22 @@ pub mod host {
             check(rc).map(|_| ())
         }
     }
+
+    pub mod theme {
+        use super::{check, ffi, HostError};
+
+        pub fn preview(contrib: &crate::ThemeContribution) -> Result<(), HostError> {
+            let bytes =
+                serde_json::to_vec(contrib).map_err(|e| HostError::Serialization(e.to_string()))?;
+            let rc = unsafe { ffi::host_preview_theme(bytes.as_ptr() as i32, bytes.len() as i32) };
+            check(rc).map(|_| ())
+        }
+
+        pub fn clear_preview() -> Result<(), HostError> {
+            let rc = unsafe { ffi::host_preview_theme(0, 0) };
+            check(rc).map(|_| ())
+        }
+    }
 }
 
 #[doc(hidden)]
@@ -735,8 +758,10 @@ macro_rules! export_plugin {
 
 pub mod prelude {
     pub use super::{
-        export_plugin, host, segmented, txt, ActiveContext, EditorDecoration, EditorLayerUpdate,
-        HostError, Plugin, SegmentedOption, Tone, UiEvent, UiNode,
+        export_plugin, host, segmented, txt, ActiveContext, EditorChromeContribution,
+        EditorDecoration, EditorLayerUpdate, HostError, Plugin, SegmentedOption,
+        SyntaxPaletteContribution, ThemeContribution, ThemeLayoutContribution, Tone, UiEvent,
+        UiNode,
     };
 }
 

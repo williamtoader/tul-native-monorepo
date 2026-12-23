@@ -28,6 +28,17 @@ pub enum MarkdownLinkTarget {
     Blocked(String),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PluginLinkTarget {
+    LocalFile {
+        path: PathBuf,
+        line: Option<u32>,
+        col: Option<u32>,
+    },
+    ExternalUrl(String),
+    Blocked(String),
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PreparedMarkdown {
     pub frontmatter: Option<Vec<(String, String)>>,
@@ -345,6 +356,138 @@ pub fn resolve_markdown_link(
     }
 }
 
+fn percent_decode_path(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2]))
+        {
+            out.push((hi << 4) | lo);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(10 + (b - b'a')),
+        b'A'..=b'F' => Some(10 + (b - b'A')),
+        _ => None,
+    }
+}
+
+fn strip_colon_line_col(path_str: &str) -> (&str, Option<u32>, Option<u32>) {
+    if let Some((before, last)) = path_str.rsplit_once(':')
+        && !last.is_empty()
+        && last.bytes().all(|b| b.is_ascii_digit())
+        && let Ok(n_last) = last.parse::<u32>()
+    {
+        if let Some((before2, mid)) = before.rsplit_once(':')
+            && !mid.is_empty()
+            && mid.bytes().all(|b| b.is_ascii_digit())
+            && !before2.is_empty()
+            && let Ok(n_line) = mid.parse::<u32>()
+        {
+            return (before2, (n_line > 0).then_some(n_line), (n_last > 0).then_some(n_last));
+        }
+        if !before.is_empty() {
+            return (before, (n_last > 0).then_some(n_last), None);
+        }
+    }
+    (path_str, None, None)
+}
+
+/// Resolves markdown links clicked inside plugin panels (such as ACP Chat).
+/// Unlike `resolve_markdown_link`, this permits local `file://` and absolute paths
+/// outside `workspace_root` (e.g. brain artifacts/plans) so they open in TulStudio.
+pub fn resolve_plugin_markdown_link(href: &str, workspace_root: &Path) -> PluginLinkTarget {
+    let trimmed = href.trim();
+    if trimmed.is_empty() {
+        return PluginLinkTarget::Blocked("Empty link".to_string());
+    }
+
+    let scheme_end = trimmed.find([':', '/', '?', '#']);
+    if let Some(idx) = scheme_end
+        && trimmed.as_bytes()[idx] == b':'
+    {
+        let scheme = &trimmed[..idx];
+        let valid_scheme = !scheme.is_empty()
+            && scheme
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'));
+        if valid_scheme {
+            let lower = scheme.to_ascii_lowercase();
+            if lower == "http" || lower == "https" {
+                return PluginLinkTarget::ExternalUrl(trimmed.to_string());
+            }
+            if lower == "file" {
+                let after_scheme = &trimmed[idx + 1..];
+                let raw_path = if let Some(rest) = after_scheme.strip_prefix("//localhost/") {
+                    format!("/{rest}")
+                } else if let Some(rest) = after_scheme.strip_prefix("//") {
+                    rest.to_string()
+                } else {
+                    after_scheme.to_string()
+                };
+                let (without_frag, frag_part) = match raw_path.split_once('#') {
+                    Some((p, f)) => (p, Some(f)),
+                    None => (raw_path.as_str(), None),
+                };
+                let without_query = without_frag
+                    .split_once('?')
+                    .map(|(p, _)| p)
+                    .unwrap_or(without_frag);
+                let (path_no_lc, colon_line, colon_col) = strip_colon_line_col(without_query);
+                let line = frag_part.and_then(parse_line_fragment).or(colon_line);
+                let decoded = percent_decode_path(path_no_lc);
+                let path = PathBuf::from(decoded);
+                return PluginLinkTarget::LocalFile {
+                    path,
+                    line,
+                    col: colon_col,
+                };
+            }
+            return PluginLinkTarget::Blocked(format!(
+                "Blocked unsupported URI scheme `{lower}:`"
+            ));
+        }
+    }
+
+    let (without_frag, frag_part) = match trimmed.split_once('#') {
+        Some((p, f)) => (p, Some(f)),
+        None => (trimmed, None),
+    };
+    let without_query = without_frag
+        .split_once('?')
+        .map(|(p, _)| p)
+        .unwrap_or(without_frag);
+    let (path_no_lc, colon_line, colon_col) = strip_colon_line_col(without_query);
+    let line = frag_part.and_then(parse_line_fragment).or(colon_line);
+    let decoded = percent_decode_path(path_no_lc);
+    if decoded.is_empty() {
+        return PluginLinkTarget::Blocked("Empty link target".to_string());
+    }
+    let raw = PathBuf::from(&decoded);
+    let path = if raw.is_absolute() {
+        raw
+    } else {
+        workspace_root.join(raw)
+    };
+    PluginLinkTarget::LocalFile {
+        path,
+        line,
+        col: colon_col,
+    }
+}
+
 pub fn prepare_markdown_preview(
     src: &str,
     max_bytes: usize,
@@ -566,5 +709,45 @@ Some text
         assert!(prep_large.truncated);
         assert!(prep_large.body.contains("Preview truncated"));
         assert_eq!(prep_large.total_lines, 50);
+    }
+
+    #[test]
+    fn resolves_plugin_markdown_links_including_external_file_uris_and_percent_encoding() {
+        let root = Path::new("/Users/dev/project");
+        assert_eq!(
+            resolve_plugin_markdown_link("file:///Users/dev/project/src/main.rs#L10-L20", root),
+            PluginLinkTarget::LocalFile {
+                path: PathBuf::from("/Users/dev/project/src/main.rs"),
+                line: Some(10),
+                col: None,
+            }
+        );
+        assert_eq!(
+            resolve_plugin_markdown_link(
+                "file:///Users/dev/.gemini/brain/My%20Plan/notes.md:42:8",
+                root
+            ),
+            PluginLinkTarget::LocalFile {
+                path: PathBuf::from("/Users/dev/.gemini/brain/My Plan/notes.md"),
+                line: Some(42),
+                col: Some(8),
+            }
+        );
+        assert_eq!(
+            resolve_plugin_markdown_link("crates/tul-studio/src/lib.rs#L7", root),
+            PluginLinkTarget::LocalFile {
+                path: PathBuf::from("/Users/dev/project/crates/tul-studio/src/lib.rs"),
+                line: Some(7),
+                col: None,
+            }
+        );
+        assert_eq!(
+            resolve_plugin_markdown_link("https://example.com/docs", root),
+            PluginLinkTarget::ExternalUrl("https://example.com/docs".to_string())
+        );
+        assert!(matches!(
+            resolve_plugin_markdown_link("javascript:alert(1)", root),
+            PluginLinkTarget::Blocked(_)
+        ));
     }
 }

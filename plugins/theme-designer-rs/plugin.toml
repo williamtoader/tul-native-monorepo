@@ -1,0 +1,23 @@
+id = "theme-designer-rs"
+name = "Theme Designer (Rust WASM)"
+version = "0.1.0"
+description = "Interactive editor & workspace theme designer with live preview, WCAG contrast checks, JSON export, and Rust struct codegen."
+wasm_path = "plugin.wasm"
+
+[permissions]
+themes = true
+panels = true
+storage = true
+clipboard = true
+menus = true
+
+[[panels]]
+id = "designer"
+title = "Theme Designer"
+default_stack = "right"
+closeable = true
+
+[[menus]]
+menu = "Tools"
+label = "Open Theme Designer"
+command = "theme_designer.open"

@@ -34,7 +34,6 @@ use crate::studio::debugger::{
 };
 use crate::studio::lsp::{LspManager, LspServerStatus};
 use crate::studio::menus::build_studio_menus_with_context;
-use crate::studio::panels::sync_kit_theme;
 use crate::studio::settings::StudioSettings;
 use crate::trace::RunTrace;
 
@@ -43,6 +42,30 @@ pub struct ClosedTabEntry {
     pub component_name: String,
     pub title: String,
     pub state: serde_json::Value,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReferenceOccurrence {
+    pub line: u32,
+    pub col: u32,
+    pub preview: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReferenceFileGroup {
+    pub path: PathBuf,
+    pub rel_path: String,
+    pub occurrences: Vec<ReferenceOccurrence>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ReferencesState {
+    pub symbol: String,
+    pub origin_path: Option<PathBuf>,
+    pub origin_pos: Option<(u32, u32)>,
+    pub loading: bool,
+    pub groups: Vec<ReferenceFileGroup>,
+    pub rev: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +80,7 @@ pub enum EditorCommand {
     ToggleMarkdownSplitPreview,
     GoToLine,
     ToggleLineComment,
+    Duplicate,
     FormatDocument,
     GoToDefinition,
     FindReferences,
@@ -388,6 +412,7 @@ pub struct StudioState {
     pub settings_revision: u64,
     pub command_palette_open: bool,
     pub command_palette_seq: u64,
+    pub pending_palette_scope: Option<crate::studio::search::SearchScope>,
     pub editor_command_seq: u64,
     pub pending_editor_command: Option<EditorCommand>,
     pub plugin_manager: Arc<std::sync::Mutex<tul_plugin_host::PluginManager>>,
@@ -406,12 +431,19 @@ pub struct StudioState {
     pub settings_requested_category: Option<String>,
     pub settings_category_seq: u64,
     pub active_plugin_theme: Option<tul_plugin_abi::ThemeContribution>,
+    pub preview_plugin_theme: Option<tul_plugin_abi::ThemeContribution>,
     pub active_editor_status: Arc<std::sync::Mutex<Option<String>>>,
     pub active_context_menu: Option<tul_ui::ContextMenuState>,
     pub search_folder_filter: Option<String>,
     pub search_folder_seq: u64,
     pub reveal_in_tree_path: Option<PathBuf>,
     pub reveal_in_tree_seq: u64,
+    pub references_state: ReferencesState,
+    pub local_history: crate::studio::local_history::LocalHistoryStore,
+    pub local_history_target_path: Option<PathBuf>,
+    pub local_history_seq: u64,
+    pub reload_file_path: Option<PathBuf>,
+    pub reload_file_seq: u64,
 }
 
 impl StudioState {
@@ -439,7 +471,7 @@ impl StudioState {
             .map(PathBuf::from)
             .unwrap_or_else(|| project_root.join("plugins"));
         if plugins_dir.is_dir() {
-            plugin_mgr.load_directory(&plugins_dir);
+            plugin_mgr.load_directory_with_disabled(&plugins_dir, &settings.disabled_plugins);
         }
         let plugin_lsp_specs: Vec<_> = plugin_mgr
             .all_lsp_servers()
@@ -616,6 +648,7 @@ impl StudioState {
             hovered_preview_overlay: None,
             selected_preview_overlay: None,
             workspace: None,
+            local_history: crate::studio::local_history::LocalHistoryStore::new(project_root.clone()),
             project_root,
             project_tree_revision: 1,
             active_file_path: None,
@@ -662,6 +695,7 @@ impl StudioState {
             settings_revision: 1,
             command_palette_open: false,
             command_palette_seq: 0,
+            pending_palette_scope: None,
             editor_command_seq: 0,
             pending_editor_command: None,
             plugin_manager,
@@ -680,12 +714,18 @@ impl StudioState {
             settings_requested_category: None,
             settings_category_seq: 0,
             active_plugin_theme: None,
+            preview_plugin_theme: None,
             active_editor_status: Arc::new(std::sync::Mutex::new(None)),
             active_context_menu: None,
             search_folder_filter: None,
             search_folder_seq: 0,
             reveal_in_tree_path: None,
             reveal_in_tree_seq: 0,
+            references_state: ReferencesState::default(),
+            local_history_target_path: None,
+            local_history_seq: 0,
+            reload_file_path: None,
+            reload_file_seq: 0,
         };
         if let (Some(pid), Ok(proxy_file)) = (
             state.debug_plugin_id.clone(),
@@ -782,11 +822,42 @@ impl StudioState {
     }
 
     pub fn effective_theme(&self) -> tul_gpui::Theme {
-        if let Some(ref contrib) = self.active_plugin_theme {
+        if let Some(ref contrib) = self.preview_plugin_theme {
+            crate::studio::panels::theme_from_contribution(contrib)
+        } else if let Some(ref contrib) = self.active_plugin_theme {
             crate::studio::panels::theme_from_contribution(contrib)
         } else {
             tul_gpui::Theme::from_id(self.settings.theme_id())
         }
+    }
+
+    pub fn set_preview_plugin_theme(
+        &mut self,
+        preview: Option<tul_plugin_abi::ThemeContribution>,
+        cx: &mut Context<Self>,
+    ) {
+        self.preview_plugin_theme = preview;
+        let custom = self.effective_theme();
+        let tag = self
+            .preview_plugin_theme
+            .as_ref()
+            .map(|c| format!("preview:{}", c.id))
+            .or_else(|| self.active_plugin_theme.as_ref().map(|c| c.id.clone()))
+            .unwrap_or_else(|| self.settings.theme.clone());
+        if let Some(ws) = self.workspace.as_ref().and_then(|w| w.upgrade()) {
+            let t_clone = custom.clone();
+            ws.update(cx, |w, cx| w.set_custom_theme(t_clone, cx));
+        }
+        crate::studio::panels::sync_kit_theme_from_tul_theme(
+            &custom,
+            &tag,
+            self.settings.editor_font_family.as_deref(),
+            Some(self.settings.clamped_font_size()),
+            self.settings.highlight_active_line,
+            cx,
+        );
+        self.settings_revision += 1;
+        self.notify_all(cx);
     }
 
     pub fn notify_editor(&self, cx: &mut Context<Self>) {
@@ -803,6 +874,20 @@ impl StudioState {
         self.reveal_in_tree_seq += 1;
         self.open_or_activate_panel("project_files", "Project Files", cx);
         self.notify_project(cx);
+    }
+
+    pub fn open_local_history(&mut self, path: Option<PathBuf>, cx: &mut Context<Self>) {
+        let target = path.or_else(|| self.active_file_path.clone());
+        self.local_history_target_path = target;
+        self.local_history_seq += 1;
+        self.open_or_activate_panel("local_history", "Local History", cx);
+        self.notify_project(cx);
+    }
+
+    pub fn request_reload_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.reload_file_path = Some(path);
+        self.reload_file_seq += 1;
+        self.notify_editor(cx);
     }
 
     pub fn notify_debug(&self, cx: &mut Context<Self>) {
@@ -837,14 +922,21 @@ impl StudioState {
         cx: &mut Context<Self>,
     ) {
         self.active_plugin_theme = Some(contrib.clone());
+        self.preview_plugin_theme = None;
         self.settings.plugin_theme_id = Some(contrib.id.clone());
         self.settings_revision += 1;
         let custom = crate::studio::panels::theme_from_contribution(contrib);
-        let kit_id = crate::studio::panels::kit_theme_id_for_tul_theme(&custom);
         if let Some(ws) = self.workspace.as_ref().and_then(|w| w.upgrade()) {
-            ws.update(cx, |w, cx| w.set_custom_theme(custom, cx));
+            ws.update(cx, |w, cx| w.set_custom_theme(custom.clone(), cx));
         }
-        sync_kit_theme(kit_id, cx);
+        crate::studio::panels::sync_kit_theme_from_tul_theme(
+            &custom,
+            &contrib.id,
+            self.settings.editor_font_family.as_deref(),
+            Some(self.settings.clamped_font_size()),
+            self.settings.highlight_active_line,
+            cx,
+        );
         if let Err(err) = self.settings.save_default() {
             self.last_error = Some(err);
         }
@@ -874,12 +966,133 @@ impl StudioState {
         self.notify_all(cx);
     }
 
+    pub fn set_plugin_enabled(
+        &mut self,
+        plugin_id: &str,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        let res = {
+            let mut mgr = self
+                .plugin_manager
+                .lock()
+                .map_err(|_| "Plugin manager lock poisoned".to_string())?;
+            if enabled {
+                mgr.enable_plugin(plugin_id)?;
+                Ok(())
+            } else {
+                mgr.disable_plugin(plugin_id);
+                Ok(())
+            }
+        };
+        if let Err(err) = res {
+            self.status_text = format!("Failed to enable {plugin_id}: {err}");
+            self.notify_chrome(cx);
+            return Err(err);
+        }
+
+        if enabled {
+            self.settings.disabled_plugins.remove(plugin_id);
+        } else {
+            self.settings.disabled_plugins.insert(plugin_id.to_string());
+        }
+        if let Err(err) = self.settings.save_default() {
+            self.last_error = Some(err);
+        }
+
+        let (plugin_lsp_specs, contributed_themes) = {
+            let mgr = self
+                .plugin_manager
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            let lsp_specs: Vec<_> = mgr
+                .all_lsp_servers()
+                .into_iter()
+                .map(|(_, s)| s.clone())
+                .collect();
+            let themes: Vec<String> = mgr
+                .all_themes()
+                .into_iter()
+                .map(|(_, t)| t.id.clone())
+                .collect();
+            (lsp_specs, themes)
+        };
+        self.lsp_manager.register_plugin_lsp_servers(plugin_lsp_specs);
+
+        if !enabled {
+            self.plugin_editor_decorations.remove(plugin_id);
+            if let Some(ref active) = self.active_plugin_theme
+                && !contributed_themes.iter().any(|id| id == &active.id)
+            {
+                self.active_plugin_theme = None;
+                self.settings.plugin_theme_id = None;
+                let _ = self.settings.save_default();
+                let fallback = self.settings.theme_id();
+                if let Some(ws) = self.workspace.as_ref().and_then(|w| w.upgrade()) {
+                    ws.update(cx, |w, cx| w.set_theme(fallback, cx));
+                }
+                let built = tul_gpui::Theme::from_id(fallback);
+                crate::studio::panels::sync_kit_theme_from_tul_theme(
+                    &built,
+                    &self.settings.theme,
+                    self.settings.editor_font_family.as_deref(),
+                    Some(self.settings.clamped_font_size()),
+                    self.settings.highlight_active_line,
+                    cx,
+                );
+            }
+        } else if let Some(ws) = self.workspace.as_ref().and_then(|w| w.upgrade()) {
+            let panels_to_register: Vec<(String, String)> = {
+                let mgr = self
+                    .plugin_manager
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                mgr.all_panels()
+                    .into_iter()
+                    .filter(|(pid, _)| pid == plugin_id)
+                    .map(|(pid, p)| (pid.to_string(), p.id.clone()))
+                    .collect()
+            };
+            let st_weak = cx.entity().clone();
+            ws.update(cx, |w, _cx| {
+                for (pid, pan_id) in panels_to_register {
+                    let s = st_weak.clone();
+                    let p_id = pid.clone();
+                    let pan = pan_id.clone();
+                    let comp_key = format!("plugin:{pid}:{pan_id}");
+                    w.register_component(comp_key, move |ctx, win, cx| {
+                        let st = s.clone();
+                        let pid_c = p_id.clone();
+                        let pan_c = pan.clone();
+                        cx.new(|cx| {
+                            crate::studio::panels::PluginPanelView::new(
+                                ctx, st, pid_c, pan_c, win, cx,
+                            )
+                        })
+                        .into()
+                    });
+                }
+            });
+        }
+
+        self.plugin_ui_revision += 1;
+        self.status_text = if enabled {
+            format!("Enabled plugin: {plugin_id}")
+        } else {
+            format!("Disabled plugin: {plugin_id}")
+        };
+        self.schedule_menu_refresh(cx);
+        self.notify_all(cx);
+        Ok(())
+    }
+
     pub fn reload_plugins(
         &mut self,
         plugin_id: Option<&str>,
         reset_state: bool,
         cx: &mut Context<Self>,
     ) -> Result<tul_plugin_host::PluginReloadReport, String> {
+        let disabled = self.settings.disabled_plugins.clone();
         let report = {
             let mut mgr = self
                 .plugin_manager
@@ -892,18 +1105,25 @@ impl StudioState {
                     errors: Default::default(),
                 }
             } else {
-                mgr.reload_all(reset_state)
+                mgr.reload_all_with_disabled(reset_state, &disabled)
             }
         };
         self.plugin_ui_revision += 1;
         self.restore_saved_plugin_theme();
         if let Some(ref contrib) = self.active_plugin_theme {
             let custom = crate::studio::panels::theme_from_contribution(contrib);
-            let kit_id = crate::studio::panels::kit_theme_id_for_tul_theme(&custom);
             if let Some(ws) = self.workspace.as_ref().and_then(|w| w.upgrade()) {
-                ws.update(cx, |w, cx| w.set_custom_theme(custom, cx));
+                let ws_theme = custom.clone();
+                ws.update(cx, |w, cx| w.set_custom_theme(ws_theme, cx));
             }
-            sync_kit_theme(kit_id, cx);
+            crate::studio::panels::sync_kit_theme_from_tul_theme(
+                &custom,
+                &contrib.id,
+                self.settings.editor_font_family.as_deref(),
+                Some(self.settings.clamped_font_size()),
+                self.settings.highlight_active_line,
+                cx,
+            );
         }
         self.status_text = format!("Reloaded {} plugin(s)", report.reloaded.len());
         self.schedule_menu_refresh(cx);
@@ -1324,6 +1544,21 @@ impl StudioState {
         mutate(&mut self.settings);
         self.debug_stop_on_entry = self.settings.debug_stop_on_entry;
         self.settings_revision += 1;
+        let eff = self.effective_theme();
+        let tag = self
+            .preview_plugin_theme
+            .as_ref()
+            .map(|c| format!("preview:{}", c.id))
+            .or_else(|| self.active_plugin_theme.as_ref().map(|c| c.id.clone()))
+            .unwrap_or_else(|| self.settings.theme.clone());
+        crate::studio::panels::sync_kit_theme_from_tul_theme(
+            &eff,
+            &tag,
+            self.settings.editor_font_family.as_deref(),
+            Some(self.settings.clamped_font_size()),
+            self.settings.highlight_active_line,
+            cx,
+        );
         if let Err(err) = self.settings.save_default() {
             self.last_error = Some(err);
         }
@@ -1391,7 +1626,15 @@ impl StudioState {
         if let Some(ws) = self.workspace_entity() {
             ws.update(cx, |w, cx| w.set_theme(theme_id, cx));
         }
-        sync_kit_theme(theme_id, cx);
+        let built = tul_gpui::Theme::from_id(theme_id);
+        crate::studio::panels::sync_kit_theme_from_tul_theme(
+            &built,
+            &self.settings.theme,
+            self.settings.editor_font_family.as_deref(),
+            Some(self.settings.clamped_font_size()),
+            self.settings.highlight_active_line,
+            cx,
+        );
         if let Err(err) = self.settings.save_default() {
             self.last_error = Some(err);
         }
@@ -1407,7 +1650,15 @@ impl StudioState {
         if let Some(ws) = self.workspace_entity() {
             ws.update(cx, |w, cx| w.set_theme(theme_id, cx));
         }
-        sync_kit_theme(theme_id, cx);
+        let built = tul_gpui::Theme::from_id(theme_id);
+        crate::studio::panels::sync_kit_theme_from_tul_theme(
+            &built,
+            &self.settings.theme,
+            self.settings.editor_font_family.as_deref(),
+            Some(self.settings.clamped_font_size()),
+            self.settings.highlight_active_line,
+            cx,
+        );
         if let Err(err) = self.settings.save_default() {
             self.last_error = Some(err);
         }
@@ -1423,6 +1674,17 @@ impl StudioState {
     }
 
     pub fn open_command_palette(&mut self, cx: &mut Context<Self>) {
+        self.command_palette_open = true;
+        self.command_palette_seq += 1;
+        self.notify_chrome(cx);
+    }
+
+    pub fn open_command_palette_with_scope(
+        &mut self,
+        scope: crate::studio::search::SearchScope,
+        cx: &mut Context<Self>,
+    ) {
+        self.pending_palette_scope = Some(scope);
         self.command_palette_open = true;
         self.command_palette_seq += 1;
         self.notify_chrome(cx);

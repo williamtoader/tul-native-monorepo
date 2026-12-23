@@ -17,7 +17,8 @@ pub use crate::studio::commands::{
     DebugToggleStopOnEntry, EditRunConfigs, EditorZoomIn, EditorZoomOut, EditorZoomReset,
     ExportPerfJson, ExportPerfMarkdown, FindInWorkspace, FindReferences, FocusCodegenPanel,
     FocusConsolePanel, FocusDebuggerPanel, FocusInspectorPanel, FocusLauncherPanel,
-    FocusPerfPanel, FocusPluginPanel, FocusPreviewPanel, FocusProjectFilesPanel,
+    FocusLocalHistoryPanel, FocusPerfPanel, FocusPluginPanel, FocusPreviewPanel,
+    FocusProjectFilesPanel, FocusReferencesPanel,
     FocusScriptEditorPanel, FocusSearchReplacePanel, FocusStateInspectorPanel, FocusTerminalPanel,
     FocusTracePanel, FocusWelcomePanel, FoldAllEditor, FormatDocument, GoToLine, LaunchSandbox,
     LaunchWithDebugger, NewFile, NewTerminalShell, OpenCommandPalette, OpenFindInFile,
@@ -27,9 +28,9 @@ pub use crate::studio::commands::{
     RevealActiveFileInFinder, RevertActiveFile, RunActiveConfig, RunActiveScript,
     RunAllSuiteScripts, RunPerfBenchmark, SaveActiveFile, SaveAllFiles, SelectTargetApp,
     SetThemeCyber, SetThemeExecutive, SetThemeLight, SetThemeNordic, SetThemeOrbit, SetThemeRetro,
-    ShowCodeActions, ShowKeyboardShortcuts, ShowWorkspaceDiagnostics, StopActiveProcess,
+    ShowCodeActions, ShowKeyboardShortcuts, ShowLocalHistory, ShowWorkspaceDiagnostics, StopActiveProcess,
     StopSandbox, ToggleBottomDock, ToggleDocumentOutline, ToggleEditorSoftWrap, ToggleLeftDock,
-    ToggleLineComment, ToggleLivePreview, ToggleLiveProfiling, ToggleMarkdownPreview,
+    ToggleLineComment, DuplicateLineOrSelection, ToggleLivePreview, ToggleLiveProfiling, ToggleMarkdownPreview,
     ToggleMarkdownSplitPreview, ToggleMaximizeActiveStack, TogglePaintFlashing,
     TogglePickLocator, ToggleRecordMode, ToggleRightDock, TriggerPluginMenuItem,
     UnfoldAllEditor, WindowMinimize, WindowZoom,
@@ -94,6 +95,8 @@ pub fn build_studio_menus_with_context(
         MenuItem::action("Performance Profiler", FocusPerfPanel),
         MenuItem::action("Console & REPL", FocusConsolePanel),
         MenuItem::action("Debugger", FocusDebuggerPanel),
+        MenuItem::action("References", FocusReferencesPanel),
+        MenuItem::action("Local History", FocusLocalHistoryPanel),
         MenuItem::action("UI Inspector", FocusInspectorPanel),
         MenuItem::action("App State & Focus", FocusStateInspectorPanel),
     ];
@@ -156,6 +159,7 @@ pub fn build_studio_menus_with_context(
             MenuItem::action("Save File", SaveActiveFile),
             MenuItem::action("Save All", SaveAllFiles),
             MenuItem::action("Revert File", RevertActiveFile),
+            MenuItem::action("Local History…", ShowLocalHistory),
             MenuItem::separator(),
             MenuItem::action("Reopen Closed Tab", ReopenClosedTab),
             MenuItem::action("Close Active Tab", CloseActiveTab),
@@ -184,6 +188,7 @@ pub fn build_studio_menus_with_context(
             MenuItem::action("Go to Line…", GoToLine),
             MenuItem::separator(),
             MenuItem::action("Toggle Line Comment", ToggleLineComment),
+            MenuItem::action("Duplicate Line or Selection", DuplicateLineOrSelection),
             MenuItem::action("Format Document", FormatDocument),
             MenuItem::separator(),
             MenuItem::action("Go to Definition", GoToDefinition),
@@ -382,6 +387,11 @@ pub fn bind_studio_menu_handlers(studio: Entity<StudioState>, cx: &mut App) {
         st_revert.update(cx, |s, cx| s.request_revert_active_file(cx));
     });
 
+    let st_lh = studio.clone();
+    cx.on_action(move |_: &ShowLocalHistory, cx| {
+        st_lh.update(cx, |s, cx| s.open_local_history(None, cx));
+    });
+
     let st_reopen = studio.clone();
     cx.on_action(move |_: &ReopenClosedTab, cx| {
         st_reopen.update(cx, |s, cx| s.reopen_closed_tab(cx));
@@ -442,7 +452,7 @@ pub fn bind_studio_menu_handlers(studio: Entity<StudioState>, cx: &mut App) {
     let st_find_ws = studio.clone();
     cx.on_action(move |_: &FindInWorkspace, cx| {
         st_find_ws.update(cx, |s, cx| {
-            s.open_or_activate_panel("search_replace", "Search", cx);
+            s.open_command_palette_with_scope(crate::studio::search::SearchScope::Text, cx);
         });
     });
 
@@ -464,6 +474,13 @@ pub fn bind_studio_menu_handlers(studio: Entity<StudioState>, cx: &mut App) {
     cx.on_action(move |_: &ToggleLineComment, cx| {
         st_comment.update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::ToggleLineComment, cx)
+        });
+    });
+
+    let st_dup = studio.clone();
+    cx.on_action(move |_: &DuplicateLineOrSelection, cx| {
+        st_dup.update(cx, |s, cx| {
+            s.dispatch_editor_command(EditorCommand::Duplicate, cx)
         });
     });
 
@@ -596,6 +613,8 @@ pub fn bind_studio_menu_handlers(studio: Entity<StudioState>, cx: &mut App) {
     on_panel_focus::<FocusPerfPanel>(&studio, "perf", "Performance", cx);
     on_panel_focus::<FocusConsolePanel>(&studio, "console", "Console", cx);
     on_panel_focus::<FocusDebuggerPanel>(&studio, "debugger", "Debugger", cx);
+    on_panel_focus::<FocusReferencesPanel>(&studio, "references", "References", cx);
+    on_panel_focus::<FocusLocalHistoryPanel>(&studio, "local_history", "Local History", cx);
     on_panel_focus::<FocusInspectorPanel>(&studio, "inspector", "UI Inspector", cx);
     on_panel_focus::<FocusStateInspectorPanel>(&studio, "state_inspector", "App State", cx);
 

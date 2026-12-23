@@ -406,6 +406,7 @@ impl Render for ScriptEditorPanel {
                     | EditorCommand::ToggleMarkdownSplitPreview
                     | EditorCommand::GoToLine
                     | EditorCommand::ToggleLineComment
+                    | EditorCommand::Duplicate
                     | EditorCommand::FormatDocument
                     | EditorCommand::GoToDefinition
                     | EditorCommand::FindReferences

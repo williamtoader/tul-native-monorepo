@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -10,7 +10,10 @@ use tul_gpui::ThemeId;
 pub struct StudioSettings {
     pub theme: String,
     pub plugin_theme_id: Option<String>,
+    pub editor_font_family: Option<String>,
     pub editor_font_size: f32,
+    pub editor_line_height: f32,
+    pub highlight_active_line: bool,
     pub terminal_font_family: String,
     pub terminal_font_size: f32,
     pub default_tab_size: usize,
@@ -28,6 +31,7 @@ pub struct StudioSettings {
     pub auto_open_debugger: bool,
     pub mermaid_use_cli_fallback: bool,
     pub mermaid_cli_path: Option<String>,
+    pub disabled_plugins: BTreeSet<String>,
     pub keybindings: BTreeMap<String, String>,
     pub recent_projects: Vec<PathBuf>,
     pub recent_files: Vec<PathBuf>,
@@ -38,7 +42,10 @@ impl Default for StudioSettings {
         Self {
             theme: theme_id_to_slug(ThemeId::Orbit).to_string(),
             plugin_theme_id: None,
+            editor_font_family: None,
             editor_font_size: 13.0,
+            editor_line_height: 1.45,
+            highlight_active_line: true,
             terminal_font_family: "Meslo LG S for Powerline".to_string(),
             terminal_font_size: 12.5,
             default_tab_size: 4,
@@ -56,6 +63,7 @@ impl Default for StudioSettings {
             auto_open_debugger: true,
             mermaid_use_cli_fallback: false,
             mermaid_cli_path: None,
+            disabled_plugins: BTreeSet::new(),
             keybindings: BTreeMap::new(),
             recent_projects: Vec::new(),
             recent_files: Vec::new(),
@@ -96,6 +104,10 @@ impl StudioSettings {
 
     pub fn clamped_font_size(&self) -> f32 {
         self.editor_font_size.clamp(10.0, 24.0)
+    }
+
+    pub fn clamped_editor_line_height(&self) -> f32 {
+        self.editor_line_height.clamp(1.1, 2.2)
     }
 
     pub fn clamped_terminal_font_size(&self) -> f32 {
@@ -297,6 +309,7 @@ mod tests {
         s.default_tab_size = 2;
         s.soft_wrap = true;
         s.auto_completions = false;
+        s.disabled_plugins.insert("go-lang-rs".to_string());
         s.keybindings
             .insert("studio.open_settings".to_string(), "cmd-alt-s".to_string());
 

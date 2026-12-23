@@ -75,13 +75,29 @@ func renderChatPanel() uiNode {
 			Text: fmt.Sprintf("MCP:%d", len(ctx.McpServers)),
 		})
 	}
-	rightTools = append(rightTools, uiNode{
-		Type:    "button",
-		ID:      "connect-acp",
-		Label:   connectLabel,
-		Primary: toolHandle <= 0,
-		Tooltip: "Connect or reconnect to Antigravity ACP agent",
-	})
+	allowAllLabel := "Auto: OFF"
+	allowAllTone := ""
+	if allowAllCommands {
+		allowAllLabel = "Auto: ON"
+		allowAllTone = "warning"
+	}
+	rightTools = append(rightTools,
+		uiNode{
+			Type:    "button",
+			ID:      "toggle-allow-all",
+			Label:   allowAllLabel,
+			Tone:    allowAllTone,
+			Primary: allowAllCommands,
+			Tooltip: "Allow All Commands — automatically approve ACP permission requests",
+		},
+		uiNode{
+			Type:    "button",
+			ID:      "connect-acp",
+			Label:   connectLabel,
+			Primary: toolHandle <= 0,
+			Tooltip: "Connect or reconnect to Antigravity ACP agent",
+		},
+	)
 
 	toolbar := uiNode{
 		Type: "toolbar",
@@ -447,12 +463,26 @@ func renderMessageStream(th *chatThread, gap, pad float32) uiNode {
 
 	if th.PendingPerm != nil {
 		var optBtns []uiNode
+		hasAllow := false
 		for _, o := range th.PendingPerm.Options {
+			isAllow := strings.Contains(strings.ToLower(o.Kind), "allow")
+			if isAllow {
+				hasAllow = true
+			}
 			optBtns = append(optBtns, uiNode{
 				Type:    "button",
 				ID:      "perm-" + o.ID,
 				Label:   o.Name,
-				Primary: strings.Contains(o.Kind, "allow"),
+				Primary: isAllow,
+			})
+		}
+		if hasAllow && !allowAllCommands {
+			optBtns = append(optBtns, uiNode{
+				Type:    "button",
+				ID:      "perm-allow-all",
+				Label:   "Allow All Commands",
+				Tone:    "warning",
+				Tooltip: "Approve this request and automatically allow future ACP commands",
 			})
 		}
 		items = append(items, uiNode{

@@ -5,7 +5,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::Sizable as _;
+use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     div, px, AppContext, Context, CursorStyle, Entity, FocusHandle, FontWeight,
@@ -455,7 +455,7 @@ impl SettingsPanel {
             .child(
                 div().flex_none().child(
                     Switch::new(id)
-                        .label(title)
+                        .tooltip(SharedString::from(title))
                         .checked(checked)
                         .on_change(move |val, _window, cx| {
                             let next = *val;
@@ -901,6 +901,14 @@ impl SettingsPanel {
                 settings.soft_wrap,
                 theme,
                 |v, s, cx| s.update_settings(|cfg| cfg.soft_wrap = v, cx),
+            ))
+            .child(self.setting_switch_row(
+                "settings-sw-active-line",
+                "Highlight Active Line",
+                "Subtly tint the line containing the editor caret using the active theme.",
+                settings.highlight_active_line,
+                theme,
+                |v, s, cx| s.update_settings(|cfg| cfg.highlight_active_line = v, cx),
             ))
             .child(self.setting_switch_row(
                 "settings-sw-line-numbers",
@@ -1509,11 +1517,19 @@ impl SettingsPanel {
         let pm = self.studio.read(cx).plugin_manager.clone();
         let (manifests, errors) = {
             let guard = pm.lock().unwrap_or_else(|e| e.into_inner());
-            let manifests: Vec<_> = guard
-                .plugins
-                .values()
-                .map(|p| p.lock().unwrap_or_else(|e| e.into_inner()).manifest().clone())
-                .collect();
+            let manifests: Vec<(_, bool)> = if !guard.discovered_plugins.is_empty() {
+                guard
+                    .discovered_plugins
+                    .iter()
+                    .map(|(id, (_, m))| (m.clone(), guard.is_plugin_enabled(id)))
+                    .collect()
+            } else {
+                guard
+                    .plugins
+                    .values()
+                    .map(|p| (p.lock().unwrap_or_else(|e| e.into_inner()).manifest().clone(), true))
+                    .collect()
+            };
             let errors: Vec<(String, String)> = guard
                 .load_errors
                 .iter()
@@ -1564,7 +1580,7 @@ impl SettingsPanel {
             );
         }
 
-        for m in manifests {
+        for (m, enabled) in manifests {
             let mut perms = Vec::new();
             if m.permissions.themes {
                 perms.push("themes".to_string());
@@ -1582,6 +1598,8 @@ impl SettingsPanel {
                 perms.push(format!("tools:[{}]", m.permissions.tool_runners.join(",")));
             }
 
+            let pid_toggle = m.id.clone();
+            let st_toggle = self.studio.clone();
             let mut card = div()
                 .flex_none()
                 .p(px(10.0))
@@ -1589,6 +1607,7 @@ impl SettingsPanel {
                 .bg(theme.bg_panel)
                 .border_1()
                 .border_color(theme.border)
+                .when(!enabled, |d| d.opacity(0.75))
                 .flex()
                 .flex_col()
                 .gap(px(6.0))
@@ -1602,16 +1621,51 @@ impl SettingsPanel {
                         .gap(px(6.0))
                         .child(
                             div()
-                                .text_size(px(12.5))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(theme.text_primary)
-                                .child(format!("{} v{}", m.name, m.version)),
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap(px(8.0))
+                                .child(
+                                    div()
+                                        .text_size(px(12.5))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(theme.text_primary)
+                                        .child(format!("{} v{}", m.name, m.version)),
+                                )
+                                .when(!enabled, |d| {
+                                    d.child(Tag::secondary().outline().child("Disabled"))
+                                }),
                         )
                         .child(
                             div()
-                                .text_size(px(11.0))
-                                .text_color(theme.text_secondary)
-                                .child(perms.join(" • ")),
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap(px(8.0))
+                                .child(
+                                    div()
+                                        .text_size(px(11.0))
+                                        .text_color(theme.text_secondary)
+                                        .child(perms.join(" • ")),
+                                )
+                                .child(
+                                    Switch::new(SharedString::from(format!(
+                                        "settings-plugin-toggle-{}",
+                                        m.id
+                                    )))
+                                    .checked(enabled)
+                                    .label(if enabled { "Enabled" } else { "Disabled" })
+                                    .tooltip(if enabled {
+                                        "Disable this plugin and unload its contributions"
+                                    } else {
+                                        "Enable this plugin and load it live"
+                                    })
+                                    .on_click(move |checked, _, cx| {
+                                        st_toggle.update(cx, |s, cx| {
+                                            let _ = s.set_plugin_enabled(&pid_toggle, *checked, cx);
+                                        });
+                                    }),
+                                ),
                         ),
                 )
                 .when(!m.description.trim().is_empty(), |d| {
@@ -1638,6 +1692,7 @@ impl SettingsPanel {
                     Button::new(SharedString::from(format!("plugin-open-{pid}-{pan_id}")))
                         .xsmall()
                         .primary()
+                        .disabled(!enabled)
                         .label(format!("Open {}", pan.title))
                         .tooltip(SharedString::from(format!("Open {} plugin panel", pan.title)))
                         .on_click(move |_, _, cx| {
@@ -1652,7 +1707,7 @@ impl SettingsPanel {
                         .child(format!("{} theme(s) in Appearance", m.themes.len())),
                 );
             }
-            {
+            if enabled {
                 let pid_reload = m.id.clone();
                 let st_reload = self.studio.clone();
                 actions_row = actions_row.child(
@@ -2216,6 +2271,7 @@ impl SettingsPanel {
                             .id(SharedString::from(format!("settings-run-wiz-kind-{k}")))
                             .test_support()
                             .w(px(240.0))
+                            .overflow_hidden()
                             .p(px(10.0))
                             .rounded(px(6.0))
                             .cursor(CursorStyle::PointingHand)
@@ -2232,19 +2288,29 @@ impl SettingsPanel {
                             .gap(px(3.0))
                             .child(
                                 div()
+                                    .w_full()
+                                    .min_w_0()
                                     .flex()
                                     .flex_row()
                                     .items_center()
                                     .justify_between()
+                                    .gap(px(6.0))
                                     .child(
                                         div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .truncate()
                                             .text_size(px(12.0))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(theme.text_primary)
                                             .child(label),
                                     )
                                     .when(selected, |d| {
-                                        d.child(Tag::info().outline().child("Selected"))
+                                        d.child(
+                                            div()
+                                                .flex_none()
+                                                .child(Tag::info().outline().child("Selected")),
+                                        )
                                     }),
                             )
                             .child(

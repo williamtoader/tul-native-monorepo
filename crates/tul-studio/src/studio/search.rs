@@ -947,7 +947,7 @@ pub fn search_text(
 }
 
 /// Lazily loads file metadata and a focused code snippet around `center_line_0`
-/// (or the top 16 lines when `None`) for the Raycast right-hand preview pane.
+/// (or the top 16 lines when `None`) for the intuitive right-hand preview pane.
 pub fn load_file_preview(
     abs_path: &Path,
     relative: String,

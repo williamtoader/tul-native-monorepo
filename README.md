@@ -1,6 +1,6 @@
 # TulRUST — GPUI Windowing Toolkit
 
-A native Rust & [GPUI](https://www.gpui.dev/) (`gpui-kit 0.11.0`, built on `gpui-pre 0.3.14` with `gpui-component` UI widgets and runtime Metal shaders on macOS) reimplementation of **TulWEB**'s tiling, stacking, drag-and-drop, splitter resizing, popout windows, theming, and JSON layout serialization engine.
+A native Rust & [GPUI](https://www.gpui.dev/) (`gpui-kit 1.0.0`, built on `gpui 0.3.0` with `gpui-component` UI widgets and runtime Metal/WGPU rendering) reimplementation of **TulWEB**'s tiling, stacking, drag-and-drop, splitter resizing, popout windows, theming, and JSON layout serialization engine — powering **TulStudio**, a full native Rust + GPUI IDE.
 
 ## Workspace Architecture
 
@@ -12,7 +12,7 @@ tul-rust/
     ├── tul-gpui/   # GPUI views, 6 themes, drag/drop overlays, popout windows, context menu, toasts
     ├── tul-demo/   # Full desktop demo mirroring TulWEB's demo/app.js
     ├── tul-paint/  # Multi-layer desktop paint studio built with TulRUST + GPUI Kit
-    └── tul-studio/ # GPUI sandbox runner, Playwright-style Rust API, live recorder & test studio
+    └── tul-studio/ # Full native Rust & GPUI IDE (LSP, DAP, PTY terminal, WASM plugins & DevTools)
 ```
 
 ## Build, Test & Run
@@ -33,11 +33,11 @@ cargo run -p tul-demo
 # Launch the TulPaint studio app
 cargo run -p tul-paint
 
-# Launch TulStudio (GPUI Playwright sandbox & test runner)
+# Launch TulStudio (Full Native GPUI IDE)
 cargo run -p tul-studio --bin tul-studio
 ```
 
-See [crates/tul-studio/README.md](crates/tul-studio/README.md) for full documentation on instrumenting GPUI apps, writing Rust Playwright tests (`Page` / `Locator` / `expect`), recording scripts, and the NDJSON IPC protocol.
+See [crates/tul-studio/README.md](crates/tul-studio/README.md) for full documentation on TulStudio's IDE architecture (with Mermaid diagrams), LSP/DAP/PTY/WASM plugin subsystems, and built-in GPUI DevTools / Playwright-style E2E automation.
 
 ## TulWEB Parity Highlights
 

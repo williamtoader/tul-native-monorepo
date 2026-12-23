@@ -6,13 +6,16 @@ use std::time::Duration;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
+use gpui_kit::component::switch::Switch;
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::{
-    div, px, rgba, App, AppContext, ClipboardItem, Context, CursorStyle, Entity, Focusable as _,
-    FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, TestSupportExt as _, Window,
+    div, px, rgba, Anchor, App, AppContext, ClipboardItem, Context, CursorStyle, Entity,
+    Focusable as _, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, TestSupportExt as _, Window,
 };
 use tul_gpui::{ComponentContext, Theme as TulTheme, ThemeId};
 use tul_plugin_abi::{ActiveContext, McpServerSpec, ThemeContribution, Tone, UiEvent, UiNode};
@@ -96,8 +99,18 @@ pub fn theme_from_contribution(contrib: &ThemeContribution) -> TulTheme {
         && let Some(h) = parse_plugin_hex_color(c)
     {
         theme.bg_editor = h;
+        theme.bg_console = if base_id.is_light() && panel_overridden {
+            theme.bg_panel
+        } else {
+            theme.bg_editor
+        };
     } else if base_overridden {
         theme.bg_editor = theme.bg_base;
+        theme.bg_console = if base_id.is_light() && panel_overridden {
+            theme.bg_panel
+        } else {
+            theme.bg_editor
+        };
     }
     if let Some(ref c) = contrib.accent
         && let Some(h) = parse_plugin_hex_color(c)
@@ -123,6 +136,9 @@ pub fn theme_from_contribution(contrib: &ThemeContribution) -> TulTheme {
         && let Some(h) = parse_plugin_hex_color(c)
     {
         theme.text_primary = h;
+        theme.text_editor = h;
+        theme.text_header_active = h;
+        theme.text_console = h;
     }
     if let Some(ref c) = contrib.text_secondary
         && let Some(h) = parse_plugin_hex_color(c)
@@ -134,7 +150,287 @@ pub fn theme_from_contribution(contrib: &ThemeContribution) -> TulTheme {
     {
         theme.border = h;
     }
+    macro_rules! apply_color {
+        ($field:ident) => {
+            if let Some(ref c) = contrib.$field
+                && let Some(h) = parse_plugin_hex_color(c)
+            {
+                theme.$field = h;
+            }
+        };
+    }
+    apply_color!(bg_header_active);
+    apply_color!(bg_hover);
+    apply_color!(bg_elevated);
+    apply_color!(text_muted);
+    apply_color!(text_header_active);
+    apply_color!(text_editor);
+    apply_color!(bg_console);
+    apply_color!(text_console);
+    apply_color!(success);
+    apply_color!(warning);
+    apply_color!(danger);
+    apply_color!(info);
+    apply_color!(drop_zone);
+    apply_color!(close_hover);
+    apply_color!(splitter_grip);
+
+    if let Some(ref raw) = contrib.retro_bevel_light {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
+            theme.retro_bevel_light = None;
+        } else if let Some(h) = parse_plugin_hex_color(trimmed) {
+            theme.retro_bevel_light = Some(h);
+        }
+    }
+    if let Some(ref raw) = contrib.retro_bevel_dark {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
+            theme.retro_bevel_dark = None;
+        } else if let Some(h) = parse_plugin_hex_color(trimmed) {
+            theme.retro_bevel_dark = Some(h);
+        }
+    }
+    if let Some(ref lay) = contrib.layout {
+        if let Some(v) = lay.tab_height
+            && v.is_finite()
+        {
+            theme.tab_height = v.clamp(20.0, 72.0);
+        }
+        if let Some(v) = lay.splitter_size
+            && v.is_finite()
+        {
+            theme.splitter_size = v.clamp(1.0, 20.0);
+        }
+        if let Some(v) = lay.radius_panel
+            && v.is_finite()
+        {
+            theme.radius_panel = v.clamp(0.0, 32.0);
+        }
+        if let Some(v) = lay.radius_inner
+            && v.is_finite()
+        {
+            theme.radius_inner = v.clamp(0.0, 28.0);
+        }
+        if let Some(v) = lay.stack_border_width
+            && v.is_finite()
+        {
+            theme.stack_border_width = v.clamp(0.0, 6.0);
+        }
+        if let Some(v) = lay.tab_gap
+            && v.is_finite()
+        {
+            theme.tab_gap = v.clamp(0.0, 24.0);
+        }
+        if let Some(v) = lay.tab_pill_rounded {
+            theme.tab_pill_rounded = v;
+        }
+        if let Some(v) = lay.tab_show_active_bar {
+            theme.tab_show_active_bar = v;
+        }
+        if let Some(v) = lay.header_highlight_active {
+            theme.header_highlight_active = v;
+        }
+        if let Some(ref fam) = lay.font_family
+            && !fam.trim().is_empty()
+        {
+            theme.font_family = fam.trim().to_string().into();
+        }
+        if let Some(ref fam) = lay.mono_font_family
+            && !fam.trim().is_empty()
+        {
+            theme.mono_font_family = fam.trim().to_string().into();
+        }
+    }
+    if let Some(ref ed) = contrib.editor {
+        macro_rules! apply_ed {
+            ($field:ident) => {
+                if let Some(ref c) = ed.$field
+                    && let Some(h) = parse_plugin_hex_color(c)
+                {
+                    theme.editor_chrome.$field = h;
+                }
+            };
+        }
+        apply_ed!(gutter_bg);
+        apply_ed!(gutter_fg);
+        apply_ed!(gutter_active_fg);
+        apply_ed!(active_line_bg);
+        apply_ed!(selection_bg);
+        apply_ed!(cursor);
+        apply_ed!(matching_bracket_bg);
+        apply_ed!(indent_guide);
+        apply_ed!(inlay_hint_fg);
+        apply_ed!(blame_fg);
+        apply_ed!(diff_added_bg);
+        apply_ed!(diff_removed_bg);
+        apply_ed!(diff_modified_bg);
+        apply_ed!(diag_error);
+        apply_ed!(diag_warning);
+        apply_ed!(diag_info);
+        apply_ed!(diag_hint);
+    }
+    if let Some(ref syn) = contrib.syntax {
+        macro_rules! apply_syn {
+            ($field:ident) => {
+                if let Some(ref c) = syn.$field
+                    && let Some(h) = parse_plugin_hex_color(c)
+                {
+                    theme.syntax.$field = h;
+                }
+            };
+        }
+        apply_syn!(comment);
+        apply_syn!(comment_doc);
+        apply_syn!(keyword);
+        apply_syn!(string);
+        apply_syn!(string_escape);
+        apply_syn!(number);
+        apply_syn!(boolean);
+        apply_syn!(constant);
+        apply_syn!(function);
+        apply_syn!(method);
+        apply_syn!(type_name);
+        apply_syn!(type_builtin);
+        apply_syn!(variable);
+        apply_syn!(parameter);
+        apply_syn!(property);
+        apply_syn!(field);
+        apply_syn!(operator);
+        apply_syn!(punctuation);
+        apply_syn!(attribute);
+        apply_syn!(macro_name);
+        apply_syn!(tag);
+        apply_syn!(namespace);
+        apply_syn!(lifetime);
+    }
     theme
+}
+
+fn hsla_to_hex_rgba(color: gpui_kit::Hsla) -> String {
+    let r: gpui_kit::Rgba = color.into();
+    let to_u8 = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!(
+        "#{:02x}{:02x}{:02x}{:02x}",
+        to_u8(r.r),
+        to_u8(r.g),
+        to_u8(r.b),
+        to_u8(r.a)
+    )
+}
+
+fn hsla_to_hex_compact(color: Hsla) -> String {
+    let r: gpui_kit::Rgba = color.into();
+    let to_u8 = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let (rb, gb, bb, ab) = (to_u8(r.r), to_u8(r.g), to_u8(r.b), to_u8(r.a));
+    if ab == 255 {
+        format!("#{rb:02x}{gb:02x}{bb:02x}")
+    } else {
+        format!("#{rb:02x}{gb:02x}{bb:02x}{ab:02x}")
+    }
+}
+
+/// Build a GPUI Kit `HighlightTheme` from a `tul_gpui::Theme` so Tree-sitter syntax
+/// highlighting and editor chrome colors track both built-in and plugin/preview themes.
+pub fn build_highlight_theme_from_tul_theme(
+    theme: &TulTheme,
+    highlight_active_line: bool,
+    tag_name: &str,
+) -> gpui_kit::component::highlighter::HighlightTheme {
+    use gpui_kit::component::highlighter::{HighlightTheme, SyntaxColors};
+    use gpui_kit::component::ThemeMode;
+
+    let is_light = kit_theme_id_for_tul_theme(theme).is_light();
+    let mut hl = if is_light {
+        (*HighlightTheme::default_light()).clone()
+    } else {
+        (*HighlightTheme::default_dark()).clone()
+    };
+    hl.name = format!("tul:{tag_name}");
+    hl.appearance = if is_light {
+        ThemeMode::Light
+    } else {
+        ThemeMode::Dark
+    };
+    hl.style.editor_background = Some(theme.bg_editor);
+    hl.style.editor_foreground = Some(theme.text_editor);
+    hl.style.editor_active_line = Some(if highlight_active_line {
+        theme.editor_chrome.active_line_bg
+    } else {
+        gpui_kit::rgba(0x00000000).into()
+    });
+    hl.style.editor_line_number = Some(theme.editor_chrome.gutter_fg);
+    hl.style.editor_active_line_number = Some(theme.editor_chrome.gutter_active_fg);
+    hl.style.editor_gutter_background = Some(theme.editor_chrome.gutter_bg);
+    hl.style.editor_invisible = Some(theme.editor_chrome.indent_guide);
+
+    let s = &theme.syntax;
+    let tok = |c: gpui_kit::Hsla| serde_json::json!({ "color": hsla_to_hex_rgba(c) });
+    let syn_json = serde_json::json!({
+        "attribute": tok(s.attribute),
+        "boolean": tok(s.boolean),
+        "comment": tok(s.comment),
+        "comment_doc": tok(s.comment_doc),
+        "constant": tok(s.constant),
+        "constructor": tok(s.type_name),
+        "embedded": tok(s.string_escape),
+        "enum": tok(s.type_name),
+        "function": tok(s.function),
+        "hint": tok(theme.editor_chrome.diag_hint),
+        "keyword": tok(s.keyword),
+        "label": tok(s.lifetime),
+        "link_text": tok(theme.accent),
+        "link_uri": tok(theme.info),
+        "number": tok(s.number),
+        "operator": tok(s.operator),
+        "preproc": tok(s.macro_name),
+        "property": tok(s.property),
+        "punctuation": tok(s.punctuation),
+        "punctuation.bracket": tok(s.punctuation),
+        "punctuation.delimiter": tok(s.punctuation),
+        "punctuation.list_marker": tok(s.operator),
+        "punctuation.special": tok(s.macro_name),
+        "string": tok(s.string),
+        "string.escape": tok(s.string_escape),
+        "string.regex": tok(s.string_escape),
+        "string.special": tok(s.string_escape),
+        "string.special.symbol": tok(s.constant),
+        "tag": tok(s.tag),
+        "title": tok(s.function),
+        "type": tok(s.type_name),
+        "variable": tok(s.variable),
+        "variable.special": tok(s.parameter),
+        "variant": tok(s.constant),
+    });
+    if let Ok(parsed) = serde_json::from_value::<SyntaxColors>(syn_json) {
+        hl.style.syntax = parsed;
+    }
+    hl
+}
+
+pub fn sync_kit_theme_from_tul_theme(
+    theme: &TulTheme,
+    tag_name: &str,
+    editor_font_family: Option<&str>,
+    editor_font_size: Option<f32>,
+    highlight_active_line: bool,
+    cx: &mut gpui_kit::App,
+) {
+    let kit_id = kit_theme_id_for_tul_theme(theme);
+    tul_ui::sync_kit_theme(kit_id, cx);
+    let hl = build_highlight_theme_from_tul_theme(theme, highlight_active_line, tag_name);
+    let kit = gpui_kit::component::Theme::global_mut(cx);
+    kit.colors.caret = theme.editor_chrome.cursor;
+    kit.colors.selection = theme.editor_chrome.selection_bg;
+    if let Some(fam) = editor_font_family.filter(|s| !s.trim().is_empty()) {
+        kit.mono_font_family = fam.to_string().into();
+    } else {
+        kit.mono_font_family = theme.mono_font_family.clone();
+    }
+    if let Some(sz) = editor_font_size {
+        kit.mono_font_size = px(sz.clamp(10.0, 24.0));
+    }
+    kit.highlight_theme = Arc::new(hl);
 }
 
 /// Choose the closest built-in `ThemeId` (Light vs Orbit dark) for syncing GPUI Kit widgets.
@@ -156,6 +452,10 @@ pub struct PluginPanelView {
     inputs: HashMap<String, Entity<InputState>>,
     input_clear_on_submit: Rc<RefCell<HashMap<String, bool>>>,
     last_synced_input_values: HashMap<String, String>,
+    color_pickers: HashMap<String, Entity<ColorPickerState>>,
+    last_synced_colors: HashMap<String, String>,
+    sliders: HashMap<String, Entity<SliderState>>,
+    last_synced_sliders: HashMap<String, f32>,
     mcp_servers: Vec<McpServerSpec>,
     cached_tree: Option<Arc<UiNode>>,
     synced_plugin_rev: u64,
@@ -170,6 +470,7 @@ struct BgPluginResult {
     toasts: Vec<(String, String)>,
     open_files: Vec<tul_plugin_abi::OpenFileRequest>,
     decorations: Option<HashMap<String, Vec<tul_plugin_abi::EditorDecoration>>>,
+    theme_preview: Option<Option<ThemeContribution>>,
 }
 
 impl PluginPanelView {
@@ -241,6 +542,7 @@ impl PluginPanelView {
                                 toasts,
                                 open_files: Vec::new(),
                                 decorations: None,
+                                theme_preview: None,
                             },
                             cx,
                         );
@@ -270,13 +572,21 @@ impl PluginPanelView {
                                 let clipboard = inst.take_clipboard();
                                 let toasts = inst.drain_toasts();
                                 let open_files = inst.drain_open_files();
-                                Some((Some(tree), clipboard, toasts, open_files, true))
+                                let theme_preview = inst.take_theme_preview();
+                                Some((Some(tree), clipboard, toasts, open_files, theme_preview, true))
                             }
-                            Ok(false) => None,
-                            Err(err) => Some((Some(Err(err)), None, Vec::new(), Vec::new(), false)),
+                            Ok(false) => {
+                                let tp = inst.take_theme_preview();
+                                if tp.is_some() {
+                                    Some((None, None, Vec::new(), Vec::new(), tp, false))
+                                } else {
+                                    None
+                                }
+                            }
+                            Err(err) => Some((Some(Err(err)), None, Vec::new(), Vec::new(), None, false)),
                         }
                     }?;
-                    let decorations = if out.4 {
+                    let decorations = if out.5 {
                         pm_bg.try_lock().ok().map(|g| g.all_editor_decorations())
                     } else {
                         None
@@ -287,6 +597,7 @@ impl PluginPanelView {
                         toasts: out.2,
                         open_files: out.3,
                         decorations,
+                        theme_preview: out.4,
                     })
                 })
                 .await;
@@ -310,6 +621,10 @@ impl PluginPanelView {
             inputs: HashMap::new(),
             input_clear_on_submit: Rc::new(RefCell::new(HashMap::new())),
             last_synced_input_values: HashMap::new(),
+            color_pickers: HashMap::new(),
+            last_synced_colors: HashMap::new(),
+            sliders: HashMap::new(),
+            last_synced_sliders: HashMap::new(),
             mcp_servers,
             cached_tree: None,
             synced_plugin_rev: init_rev,
@@ -347,8 +662,11 @@ impl PluginPanelView {
         }
         self.flush_host_side_effects(out.clipboard, out.toasts, cx);
         let has_open_files = !out.open_files.is_empty();
-        if out.decorations.is_some() || has_open_files {
+        if out.decorations.is_some() || has_open_files || out.theme_preview.is_some() {
             self.studio.update(cx, |s, cx| {
+                if let Some(preview) = out.theme_preview {
+                    s.set_preview_plugin_theme(preview, cx);
+                }
                 if let Some(decs) = out.decorations {
                     s.plugin_editor_decorations = decs;
                 }
@@ -396,7 +714,7 @@ impl PluginPanelView {
                         guard.plugin_handle(&pid)
                     };
                     if let Some(inst_arc) = inst_arc {
-                        let (tree, clipboard, toasts, open_files) = {
+                        let (tree, clipboard, toasts, open_files, theme_preview) = {
                             let mut inst = inst_arc.lock().unwrap_or_else(|e| e.into_inner());
                             inst.set_active_context(active_ctx);
                             (
@@ -404,6 +722,7 @@ impl PluginPanelView {
                                 inst.take_clipboard(),
                                 inst.drain_toasts(),
                                 inst.drain_open_files(),
+                                inst.take_theme_preview(),
                             )
                         };
                         let decorations = pm.try_lock().ok().map(|g| g.all_editor_decorations());
@@ -413,6 +732,7 @@ impl PluginPanelView {
                             toasts,
                             open_files,
                             decorations,
+                            theme_preview,
                         }
                     } else {
                         BgPluginResult {
@@ -421,6 +741,7 @@ impl PluginPanelView {
                             toasts: Vec::new(),
                             open_files: Vec::new(),
                             decorations: None,
+                            theme_preview: None,
                         }
                     }
                 })
@@ -488,7 +809,7 @@ impl PluginPanelView {
                         mgr.plugin_handle(&pid)
                     };
                     if let Some(inst_arc) = inst_arc {
-                        let (tree, want_decorations, clipboard, toasts, open_files) = {
+                        let (tree, want_decorations, clipboard, toasts, open_files, theme_preview) = {
                             let mut inst = inst_arc.lock().unwrap_or_else(|e| e.into_inner());
                             inst.set_active_context(active_ctx);
                             let event_res = inst.dispatch_event(&event);
@@ -503,6 +824,7 @@ impl PluginPanelView {
                                 inst.take_clipboard(),
                                 inst.drain_toasts(),
                                 inst.drain_open_files(),
+                                inst.take_theme_preview(),
                             )
                         };
                         let decorations = if want_decorations {
@@ -514,6 +836,7 @@ impl PluginPanelView {
                             && clipboard.is_none()
                             && toasts.is_empty()
                             && open_files.is_empty()
+                            && theme_preview.is_none()
                         {
                             None
                         } else {
@@ -523,6 +846,7 @@ impl PluginPanelView {
                                 toasts,
                                 open_files,
                                 decorations,
+                                theme_preview,
                             })
                         }
                     } else {
@@ -532,6 +856,7 @@ impl PluginPanelView {
                             toasts: Vec::new(),
                             open_files: Vec::new(),
                             decorations: None,
+                            theme_preview: None,
                         })
                     }
                 })
@@ -597,6 +922,106 @@ impl PluginPanelView {
         .detach();
         self.inputs.insert(id.to_string(), input.clone());
         input
+    }
+
+    fn ensure_color_picker(
+        &mut self,
+        id: &str,
+        value: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<ColorPickerState> {
+        if let Some(existing) = self.color_pickers.get(id) {
+            return existing.clone();
+        }
+        let parsed = parse_plugin_hex_color(value);
+        let picker = cx.new(|cx| {
+            let st = ColorPickerState::new(window, cx);
+            if let Some(c) = parsed {
+                st.default_value(c)
+            } else {
+                st
+            }
+        });
+        let picker_id = id.to_string();
+        cx.subscribe(&picker, move |this: &mut Self, _, ev: &ColorPickerEvent, cx| {
+            if let ColorPickerEvent::Change(Some(color)) = ev {
+                let hex = hsla_to_hex_compact(*color);
+                if this.last_synced_colors.get(&picker_id).map(String::as_str)
+                    == Some(hex.as_str())
+                {
+                    return;
+                }
+                this.last_synced_colors
+                    .insert(picker_id.clone(), hex.clone());
+                this.dispatch_plugin_event(
+                    UiEvent::InputChange {
+                        id: picker_id.clone(),
+                        value: hex,
+                    },
+                    cx,
+                );
+            }
+        })
+        .detach();
+        if let Some(c) = parsed {
+            self.last_synced_colors
+                .insert(id.to_string(), hsla_to_hex_compact(c));
+        }
+        self.color_pickers.insert(id.to_string(), picker.clone());
+        picker
+    }
+
+    fn ensure_slider(
+        &mut self,
+        id: &str,
+        value: f32,
+        min: f32,
+        max: f32,
+        step: f32,
+        cx: &mut Context<Self>,
+    ) -> Entity<SliderState> {
+        if let Some(existing) = self.sliders.get(id) {
+            return existing.clone();
+        }
+        let slider = cx.new(|_| {
+            SliderState::new()
+                .min(min)
+                .max(max)
+                .step(step)
+                .default_value(value.clamp(min, max))
+        });
+        let slider_id = id.to_string();
+        cx.subscribe(&slider, move |this: &mut Self, _, ev: &SliderEvent, cx| {
+            if let SliderEvent::Change(val) = ev {
+                let v = val.start();
+                if this
+                    .last_synced_sliders
+                    .get(&slider_id)
+                    .is_some_and(|prev| (*prev - v).abs() < 0.001)
+                {
+                    return;
+                }
+                this.last_synced_sliders.insert(slider_id.clone(), v);
+                let formatted = if step >= 1.0 {
+                    format!("{}", v.round() as i32)
+                } else {
+                    format!("{v:.1}")
+                };
+                this.dispatch_plugin_event(
+                    UiEvent::InputChange {
+                        id: slider_id.clone(),
+                        value: formatted,
+                    },
+                    cx,
+                );
+            }
+        })
+        .detach();
+        self.last_synced_sliders
+            .insert(id.to_string(), value.clamp(min, max));
+        self.sliders.insert(id.to_string(), slider.clone());
+        slider
     }
 
     fn namespaced_id(&self, node_id: &str) -> SharedString {
@@ -755,13 +1180,63 @@ impl PluginPanelView {
                 }
                 el.into_any_element()
             }
-            UiNode::Markdown { id, content } => div()
-                .w_full()
-                .min_w_0()
-                .text_size(px(12.0))
-                .text_color(theme.text_primary)
-                .child(TextView::markdown(self.namespaced_id(id), content.clone()).selectable(true))
-                .into_any_element(),
+            UiNode::Markdown { id, content } => {
+                let studio_link = self.studio.clone();
+                let workspace_root = self.studio.read(cx).project_root.clone();
+                div()
+                    .w_full()
+                    .min_w_0()
+                    .text_size(px(12.0))
+                    .text_color(theme.text_primary)
+                    .child(
+                        TextView::markdown(self.namespaced_id(id), content.clone())
+                            .selectable(true)
+                            .on_link_click(move |href, _, _window, cx| {
+                                match crate::studio::markdown::resolve_plugin_markdown_link(
+                                    href.as_ref(),
+                                    &workspace_root,
+                                ) {
+                                    crate::studio::markdown::PluginLinkTarget::LocalFile {
+                                        path,
+                                        line,
+                                        col,
+                                    } => {
+                                        if path.is_file() {
+                                            studio_link.update(cx, |s, cx| {
+                                                s.open_file_in_workspace(
+                                                    path,
+                                                    line.map(|l| {
+                                                        (
+                                                            l.saturating_sub(1),
+                                                            col.map(|c| c.saturating_sub(1))
+                                                                .unwrap_or(0),
+                                                        )
+                                                    }),
+                                                    cx,
+                                                );
+                                            });
+                                        } else {
+                                            let msg = format!("File not found: {}", path.display());
+                                            studio_link.update(cx, |s, cx| {
+                                                s.status_text = msg;
+                                                s.notify_chrome(cx);
+                                            });
+                                        }
+                                    }
+                                    crate::studio::markdown::PluginLinkTarget::ExternalUrl(url) => {
+                                        cx.open_url(&url);
+                                    }
+                                    crate::studio::markdown::PluginLinkTarget::Blocked(reason) => {
+                                        studio_link.update(cx, |s, cx| {
+                                            s.status_text = reason;
+                                            s.notify_chrome(cx);
+                                        });
+                                    }
+                                }
+                            }),
+                    )
+                    .into_any_element()
+            }
             UiNode::CodeBlock {
                 id,
                 code,
@@ -1247,6 +1722,141 @@ impl PluginPanelView {
                 )
                 .child(div().flex_none().whitespace_nowrap().child(right.clone()))
                 .into_any_element(),
+            UiNode::ColorPicker {
+                id,
+                value,
+                label,
+                tooltip,
+            } => {
+                let picker = self.ensure_color_picker(id, value, window, cx);
+                let is_open = picker.read(cx).is_open();
+                if !is_open
+                    && let Some(parsed) = parse_plugin_hex_color(value)
+                {
+                    let norm = hsla_to_hex_compact(parsed);
+                    if self.last_synced_colors.get(id).map(String::as_str) != Some(norm.as_str()) {
+                        picker.update(cx, |s, cx| s.set_value(parsed, window, cx));
+                        self.last_synced_colors.insert(id.clone(), norm);
+                    }
+                }
+                let a11y = label
+                    .clone()
+                    .or_else(|| tooltip.clone())
+                    .unwrap_or_else(|| id.clone());
+                let mut el = ColorPicker::new(&picker)
+                    .small()
+                    .anchor(Anchor::TopRight)
+                    .accessibility_label(a11y);
+                if let Some(lbl) = label {
+                    el = el.label(lbl.clone());
+                }
+                div().flex_none().child(el).into_any_element()
+            }
+            UiNode::Switch {
+                id,
+                label,
+                checked,
+                tooltip,
+            } => {
+                let sid = id.clone();
+                let tip = tooltip.clone().unwrap_or_else(|| label.clone());
+                div()
+                    .flex_none()
+                    .w_full()
+                    .min_w_0()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(GAP_S))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(11.5))
+                            .text_color(theme.text_primary)
+                            .child(label.clone()),
+                    )
+                    .child(
+                        div().flex_none().child(
+                            Switch::new(self.namespaced_id(id))
+                                .checked(*checked)
+                                .label(if *checked { "On" } else { "Off" })
+                                .tooltip(tip)
+                                .on_click(cx.listener(move |this, next, _, cx| {
+                                    this.dispatch_plugin_event(
+                                        UiEvent::InputChange {
+                                            id: sid.clone(),
+                                            value: if *next { "true" } else { "false" }.to_string(),
+                                        },
+                                        cx,
+                                    );
+                                })),
+                        ),
+                    )
+                    .into_any_element()
+            }
+            UiNode::Slider {
+                id,
+                value,
+                min,
+                max,
+                step,
+                label,
+                unit,
+            } => {
+                let eff_step = step.unwrap_or(1.0).max(0.05);
+                let eff_max = if *max > *min { *max } else { *min + 1.0 };
+                let clamped = value.clamp(*min, eff_max);
+                let slider = self.ensure_slider(id, clamped, *min, eff_max, eff_step, cx);
+                if self
+                    .last_synced_sliders
+                    .get(id)
+                    .is_none_or(|prev| (*prev - clamped).abs() > 0.001)
+                {
+                    slider.update(cx, |s, cx| s.set_value(clamped, window, cx));
+                    self.last_synced_sliders.insert(id.clone(), clamped);
+                }
+                let val_text = if eff_step >= 1.0 {
+                    format!("{}{}", clamped.round() as i32, unit.as_deref().unwrap_or(""))
+                } else {
+                    format!("{clamped:.1}{}", unit.as_deref().unwrap_or(""))
+                };
+                let mut col = div()
+                    .flex_none()
+                    .w_full()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0));
+                if let Some(lbl) = label {
+                    col = col.child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(GAP_S))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_size(px(11.5))
+                                    .text_color(theme.text_primary)
+                                    .child(lbl.clone()),
+                            )
+                            .child(badge_pill(val_text, theme)),
+                    );
+                }
+                col.child(
+                    div()
+                        .w_full()
+                        .min_w_0()
+                        .child(Slider::new(&slider).horizontal()),
+                )
+                .into_any_element()
+            }
         }
     }
 }
@@ -1267,7 +1877,14 @@ impl Render for PluginPanelView {
                 ),
             )
         };
-        if plugin_rev != self.synced_plugin_rev || ctx_key != self.last_context_key {
+        let is_enabled = {
+            let st = self.studio.read(cx);
+            st.plugin_manager
+                .try_lock()
+                .map(|g| g.is_plugin_enabled(&self.plugin_id))
+                .unwrap_or(true)
+        };
+        if is_enabled && (plugin_rev != self.synced_plugin_rev || ctx_key != self.last_context_key) {
             self.synced_plugin_rev = plugin_rev;
             self.last_context_key = ctx_key.clone();
             let active_ctx = ActiveContext {
@@ -1279,7 +1896,32 @@ impl Render for PluginPanelView {
         }
 
         // Lock-free render: reads cached immutable UiNode snapshot without touching WASM on UI thread.
-        let body = if let Some(ref err) = self.last_error {
+        let body = if !is_enabled {
+            let st_enable = self.studio.clone();
+            let pid_enable = self.plugin_id.clone();
+            empty_state(
+                IconName::Blocks,
+                format!("Plugin Disabled ({})", self.plugin_id),
+                "This plugin is currently disabled in Settings.",
+                Some(
+                    Button::new(SharedString::from(format!(
+                        "plugin-panel-enable-{}",
+                        self.plugin_id
+                    )))
+                    .small()
+                    .primary()
+                    .label("Enable Plugin")
+                    .tooltip("Re-enable this plugin and load its panel")
+                    .on_click(move |_, _, cx| {
+                        st_enable.update(cx, |s, cx| {
+                            let _ = s.set_plugin_enabled(&pid_enable, true, cx);
+                        });
+                    }),
+                ),
+                &theme,
+            )
+            .into_any_element()
+        } else if let Some(ref err) = self.last_error {
             empty_state(
                 IconName::CircleAlert,
                 format!("Plugin Error ({})", self.plugin_id),
@@ -1341,6 +1983,9 @@ mod tests {
             text_primary: None,
             text_secondary: None,
             border: None,
+            editor: None,
+            syntax: None,
+            ..Default::default()
         };
         let theme = theme_from_contribution(&contrib);
         let expected_accent: Hsla = rgba(0x38bdf8ff).into();
@@ -1371,5 +2016,156 @@ mod tests {
             "old",
             false
         ));
+    }
+
+    #[test]
+    fn editor_and_syntax_theme_overrides_sync_into_highlight_theme() {
+        let contrib = ThemeContribution {
+            id: "custom-hl".into(),
+            name: "Custom HL".into(),
+            base: "orbit".into(),
+            editor: Some(tul_plugin_abi::EditorChromeContribution {
+                gutter_bg: Some("#101018".into()),
+                cursor: Some("#ff5500".into()),
+                active_line_bg: Some("#202030".into()),
+                ..Default::default()
+            }),
+            syntax: Some(tul_plugin_abi::SyntaxPaletteContribution {
+                keyword: Some("#ff00aa".into()),
+                string: Some("#00ff88".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let theme = theme_from_contribution(&contrib);
+        let expected_gutter: Hsla = rgba(0x101018ff).into();
+        let expected_cursor: Hsla = rgba(0xff5500ff).into();
+        let expected_kw: Hsla = rgba(0xff00aaff).into();
+        assert_eq!(theme.editor_chrome.gutter_bg, expected_gutter);
+        assert_eq!(theme.editor_chrome.cursor, expected_cursor);
+        assert_eq!(theme.syntax.keyword, expected_kw);
+
+        let hl = build_highlight_theme_from_tul_theme(&theme, true, "custom-hl");
+        assert_eq!(hl.name, "tul:custom-hl");
+        assert_eq!(hl.style.editor_gutter_background, Some(expected_gutter));
+        assert!(hl.style.syntax.keyword.is_some());
+    }
+
+    #[test]
+    fn builtin_themes_build_distinct_highlight_themes_and_plugin_propagates_editor_console() {
+        let mut names = std::collections::HashSet::new();
+        let mut keyword_colors = std::collections::HashSet::new();
+        for id in ThemeId::ALL {
+            let t = TulTheme::from_id(id);
+            let hl = build_highlight_theme_from_tul_theme(&t, true, id.css_class());
+            assert!(
+                names.insert(hl.name.clone()),
+                "duplicate highlight theme name: {}",
+                hl.name
+            );
+            let kw = hl
+                .style
+                .syntax
+                .style("keyword")
+                .and_then(|s| s.color)
+                .expect("keyword color must be set");
+            keyword_colors.insert(hsla_to_hex_rgba(kw));
+            assert!(hl.style.syntax.comment.is_some());
+            assert!(hl.style.syntax.string.is_some());
+            assert!(hl.style.syntax.function.is_some());
+        }
+        assert_eq!(names.len(), ThemeId::ALL.len());
+        assert_eq!(keyword_colors.len(), ThemeId::ALL.len());
+
+        let dark_contrib = ThemeContribution {
+            id: "dracula-test".into(),
+            name: "Dracula Test".into(),
+            base: "orbit".into(),
+            bg_editor: Some("#282a36".into()),
+            text_primary: Some("#f8f8f2".into()),
+            ..Default::default()
+        };
+        let dark_theme = theme_from_contribution(&dark_contrib);
+        assert_eq!(dark_theme.text_editor, dark_theme.text_primary);
+        assert_eq!(dark_theme.text_header_active, dark_theme.text_primary);
+        assert_eq!(dark_theme.text_console, dark_theme.text_primary);
+        assert_eq!(dark_theme.bg_console, dark_theme.bg_editor);
+
+        let light_contrib = ThemeContribution {
+            id: "solarized-light-test".into(),
+            name: "Solarized Light Test".into(),
+            base: "light".into(),
+            bg_panel: Some("#f5efdc".into()),
+            bg_editor: Some("#fdf6e3".into()),
+            text_primary: Some("#586e75".into()),
+            ..Default::default()
+        };
+        let light_theme = theme_from_contribution(&light_contrib);
+        assert_eq!(light_theme.text_editor, light_theme.text_primary);
+        assert_eq!(light_theme.text_console, light_theme.text_primary);
+        assert_eq!(light_theme.bg_console, light_theme.bg_panel);
+    }
+
+    #[test]
+    fn full_theme_contribution_applies_surfaces_bevels_layout_flags_and_compact_hex() {
+        assert_eq!(hsla_to_hex_compact(rgba(0x7c9cffff).into()), "#7c9cff");
+        assert_eq!(hsla_to_hex_compact(rgba(0x7c9cff44).into()), "#7c9cff44");
+
+        let contrib = ThemeContribution {
+            id: "retro-full".into(),
+            name: "Retro Full".into(),
+            base: "retro".into(),
+            bg_header_active: Some("#000080".into()),
+            bg_hover: Some("#d4d4d4".into()),
+            bg_elevated: Some("#e0e0e0".into()),
+            bg_console: Some("#101010".into()),
+            text_muted: Some("#555555".into()),
+            text_header_active: Some("#ffffaa".into()),
+            text_editor: Some("#111111".into()),
+            text_console: Some("#00ff88".into()),
+            success: Some("#008800".into()),
+            warning: Some("#aa6600".into()),
+            danger: Some("#cc0000".into()),
+            info: Some("#0044cc".into()),
+            drop_zone: Some("#00008033".into()),
+            close_hover: Some("#ff2222".into()),
+            splitter_grip: Some("#666666aa".into()),
+            retro_bevel_light: Some("none".into()),
+            retro_bevel_dark: Some("#303030".into()),
+            layout: Some(tul_plugin_abi::ThemeLayoutContribution {
+                tab_height: Some(999.0),
+                splitter_size: Some(0.0),
+                radius_panel: Some(12.0),
+                radius_inner: Some(4.0),
+                stack_border_width: Some(2.0),
+                tab_gap: Some(5.0),
+                tab_pill_rounded: Some(true),
+                tab_show_active_bar: Some(false),
+                header_highlight_active: Some(true),
+                font_family: Some("IBM Plex Sans".into()),
+                mono_font_family: Some("JetBrains Mono".into()),
+            }),
+            ..Default::default()
+        };
+        let t = theme_from_contribution(&contrib);
+        assert_eq!(t.bg_header_active, rgba(0x000080ff).into());
+        assert_eq!(t.bg_console, rgba(0x101010ff).into());
+        assert_eq!(t.text_console, rgba(0x00ff88ff).into());
+        assert_eq!(t.text_editor, rgba(0x111111ff).into());
+        assert_eq!(t.success, rgba(0x008800ff).into());
+        assert_eq!(t.close_hover, rgba(0xff2222ff).into());
+        assert_eq!(t.retro_bevel_light, None);
+        assert_eq!(t.retro_bevel_dark, Some(rgba(0x303030ff).into()));
+        assert_eq!(t.tab_height, 72.0);
+        assert_eq!(t.splitter_size, 1.0);
+        assert_eq!(t.radius_panel, 12.0);
+        assert_eq!(t.radius_inner, 4.0);
+        assert_eq!(t.stack_border_width, 2.0);
+        assert_eq!(t.tab_gap, 5.0);
+        assert!(t.tab_pill_rounded);
+        assert!(!t.tab_show_active_bar);
+        assert!(t.header_highlight_active);
+        assert_eq!(t.font_family.as_ref(), "IBM Plex Sans");
+        assert_eq!(t.mono_font_family.as_ref(), "JetBrains Mono");
     }
 }

@@ -18,11 +18,12 @@ pub(super) fn write_atomic_file(path: &std::path::Path, text: &str) -> std::io::
     res
 }
 
-pub(super) fn apply_edit_and_reload(
+pub(super) fn apply_edit_and_reload_with_history(
     edit: &lsp_types::WorkspaceEdit,
     current_path: &std::path::Path,
+    history: &crate::studio::local_history::LocalHistoryStore,
 ) -> Option<String> {
-    let mod_paths = apply_workspace_edit(edit).ok()?;
+    let mod_paths = apply_workspace_edit_with_history(edit, Some(history)).ok()?;
     if mod_paths.iter().any(|p| p == current_path) {
         std::fs::read_to_string(current_path).ok()
     } else {
@@ -209,7 +210,10 @@ pub(super) fn apply_text_edits_to_string(
     content
 }
 
-pub(super) fn apply_workspace_edit(edit: &lsp_types::WorkspaceEdit) -> anyhow::Result<Vec<PathBuf>> {
+pub(super) fn apply_workspace_edit_with_history(
+    edit: &lsp_types::WorkspaceEdit,
+    history: Option<&crate::studio::local_history::LocalHistoryStore>,
+) -> anyhow::Result<Vec<PathBuf>> {
     let mut by_path: std::collections::HashMap<PathBuf, Vec<lsp_types::TextEdit>> =
         std::collections::HashMap::new();
     if let Some(ref changes) = edit.changes {
@@ -235,6 +239,9 @@ pub(super) fn apply_workspace_edit(edit: &lsp_types::WorkspaceEdit) -> anyhow::R
         let Ok(content) = std::fs::read_to_string(&path) else {
             continue;
         };
+        if let Some(store) = history {
+            let _ = store.record_snapshot(&path, content.as_bytes(), "Before Refactor");
+        }
         let next = apply_text_edits_to_string(content, edits);
         std::fs::write(&path, next)?;
         modified.push(path);
@@ -268,11 +275,22 @@ impl FileEditorPanel {
 
     pub(super) fn save_file(&mut self, cx: &mut Context<Self>) {
         let text = self.editor_state.read(cx).value().to_string();
+        let baseline = self.saved_content.clone();
         let path = self.path.clone();
+        let history = self.studio.read(cx).local_history.clone();
         cx.spawn(async move |weak, cx| {
             let write_res = cx
                 .background_executor()
-                .spawn(async move { write_atomic_file(&path, &text).map(|()| text) })
+                .spawn(async move {
+                    if history.list_entries(&path).is_empty() {
+                        let _ = history.record_snapshot(&path, baseline.as_bytes(), "Initial");
+                    }
+                    let res = write_atomic_file(&path, &text).map(|()| text);
+                    if let Ok(ref saved) = res {
+                        let _ = history.record_snapshot(&path, saved.as_bytes(), "Save");
+                    }
+                    res
+                })
                 .await;
             let _ = weak.update(cx, |this, cx| {
                 match write_res {
@@ -367,6 +385,7 @@ impl FileEditorPanel {
                     let p = path.clone();
                     let p_check = path.clone();
                     let l = lsp.clone();
+                    let history = this.studio.read(cx).local_history.clone();
                     let win_handle = window.window_handle();
                     cx.spawn(async move |weak, cx| {
                         let (modified, updated_txt) = cx
@@ -374,7 +393,8 @@ impl FileEditorPanel {
                             .spawn(async move {
                                 let pos = lsp_types::Position::new(ln0, col0);
                                 let modified = if let Ok(Some(edit)) = l.rename(&p, pos, &new_name) {
-                                    apply_workspace_edit(&edit).unwrap_or_default()
+                                    apply_workspace_edit_with_history(&edit, Some(&history))
+                                        .unwrap_or_default()
                                 } else {
                                     Vec::new()
                                 };
@@ -414,36 +434,53 @@ impl FileEditorPanel {
         _diags: &[lsp_types::Diagnostic],
         cx: &mut Context<Self>,
     ) {
-        let cursor_pos = self.editor_state.read(cx).cursor_position();
+        let (cursor_pos, symbol_name) = {
+            let ed = self.editor_state.read(cx);
+            let pos = ed.cursor_position();
+            let line_text = ed.value().lines().nth(pos.line as usize).unwrap_or("").to_string();
+            let word = crate::studio::diff_engine::ident_at_col(&line_text, pos.character as usize)
+                .map(|(w, _)| w)
+                .unwrap_or_default();
+            (pos, word)
+        };
         let ln0 = cursor_pos.line;
         let col0 = cursor_pos.character;
-        self.lsp_overlay = Some(EditorLspOverlay::Loading("Finding references…".into()));
-        cx.notify();
         let lsp = self.lsp_manager.clone();
         let path = self.path.clone();
         let root = self.studio.read(cx).project_root.clone();
-        cx.spawn(async move |weak, cx| {
-            let refs = cx
+        let studio = self.studio.clone();
+        studio.update(cx, |s, cx| {
+            s.references_state.symbol = symbol_name.clone();
+            s.references_state.origin_path = Some(path.clone());
+            s.references_state.origin_pos = Some((ln0, col0));
+            s.references_state.loading = true;
+            s.references_state.rev += 1;
+            s.open_or_activate_panel("references", "References", cx);
+            s.notify_editor(cx);
+        });
+        cx.spawn(async move |_weak, cx| {
+            let groups = cx
                 .background_executor()
                 .spawn(async move {
                     let pos = lsp_types::Position::new(ln0, col0);
-                    lsp.references(&path, pos)
+                    let locs: Vec<(PathBuf, u32, u32)> = lsp
+                        .references(&path, pos)
                         .unwrap_or_default()
                         .into_iter()
                         .filter_map(|loc| {
                             let p = crate::studio::lsp::uri_to_path(&loc.uri)?;
-                            let rel = p
-                                .strip_prefix(&root)
-                                .map(|r| r.to_string_lossy().into_owned())
-                                .unwrap_or_else(|_| p.display().to_string());
-                            Some((p, rel, loc.range.start.line, loc.range.start.character))
+                            Some((p, loc.range.start.line, loc.range.start.character))
                         })
-                        .collect::<Vec<_>>()
+                        .collect();
+                    crate::studio::panels::references::group_reference_locations(locs, &root)
                 })
                 .await;
-            let _ = weak.update(cx, |this, cx| {
-                this.lsp_overlay = Some(EditorLspOverlay::References(refs));
-                cx.notify();
+            let _ = studio.update(cx, |s, cx| {
+                s.references_state.symbol = symbol_name;
+                s.references_state.groups = groups;
+                s.references_state.loading = false;
+                s.references_state.rev += 1;
+                s.notify_editor(cx);
             });
         })
         .detach();
@@ -540,31 +577,35 @@ impl FileEditorPanel {
             Some("sql") => "-- ",
             _ => "// ",
         };
-        let (cursor_pos, full_text) = {
+        let (sel_range, full_text) = {
             let ed = self.editor_state.read(cx);
-            (ed.cursor_position(), ed.value().to_string())
+            (ed.selected_range(), ed.value().to_string())
         };
-        let mut lines: Vec<String> = full_text.split('\n').map(ToString::to_string).collect();
-        let line_idx = cursor_pos.line as usize;
-        if let Some(line) = lines.get_mut(line_idx) {
-            let indent_len = line.len() - line.trim_start().len();
-            let (indent, rest) = line.split_at(indent_len);
-            if let Some(stripped) = rest
-                .strip_prefix(prefix)
-                .or_else(|| rest.strip_prefix(prefix.trim_end()))
-            {
-                *line = format!("{indent}{stripped}");
-            } else {
-                *line = format!("{indent}{prefix}{rest}");
-            }
-            let updated = lines.join("\n");
-            self.editor_state.update(cx, |ed, cx| {
-                ed.set_value(updated, window, cx);
-                ed.set_cursor_position(cursor_pos, window, cx);
-                ed.focus(window, cx);
-            });
-            cx.notify();
-        }
+        let (updated, new_range) = toggle_comment_in_text(&full_text, sel_range, prefix);
+        self.editor_state.update(cx, |ed, cx| {
+            ed.set_value(updated, window, cx);
+            ed.set_selected_range(new_range, cx);
+            ed.focus(window, cx);
+        });
+        cx.notify();
+    }
+
+    pub(super) fn duplicate_line_or_selection(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (sel_range, full_text) = {
+            let ed = self.editor_state.read(cx);
+            (ed.selected_range(), ed.value().to_string())
+        };
+        let (updated, new_range) = duplicate_in_text(&full_text, sel_range);
+        self.editor_state.update(cx, |ed, cx| {
+            ed.set_value(updated, window, cx);
+            ed.set_selected_range(new_range, cx);
+            ed.focus(window, cx);
+        });
+        cx.notify();
     }
 
     pub(super) fn format_active_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -613,6 +654,21 @@ impl FileEditorPanel {
     }
 
     pub(super) fn revert_from_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let cur_text = self.editor_state.read(cx).value().to_string();
+        let is_dirty = self.dirty;
+        let history = self.studio.read(cx).local_history.clone();
+        let path_hist = self.path.clone();
+        if is_dirty {
+            cx.background_executor()
+                .spawn(async move {
+                    let _ = history.record_snapshot(&path_hist, cur_text.as_bytes(), "Before Revert");
+                })
+                .detach();
+        }
+        self.reload_from_disk_quiet(window, cx);
+    }
+
+    pub(super) fn reload_from_disk_quiet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let path = self.path.clone();
         let win_handle = window.window_handle();
         cx.spawn(async move |weak, cx| {
@@ -788,6 +844,18 @@ impl FileEditorPanel {
         }
         {
             let st = self.studio.clone();
+            let p = path.clone();
+            items.push(
+                ContextMenuItem::action("ed-local-history", "Show Local History…", move |_, cx| {
+                    st.update(cx, |s, cx| {
+                        s.open_local_history(Some(p.clone()), cx);
+                    });
+                })
+                .with_icon(IconName::RotateCcw),
+            );
+        }
+        {
+            let st = self.studio.clone();
             let p = path;
             items.push(
                 ContextMenuItem::action("ed-reveal-tree", "Reveal in Project Tree", move |_, cx| {
@@ -824,5 +892,184 @@ impl FileEditorPanel {
             }
             cx.notify();
         });
+    }
+}
+
+fn clamp_char_boundary(s: &str, idx: usize) -> usize {
+    let mut i = idx.min(s.len());
+    while i > 0 && !s.is_char_boundary(i) {
+        i -= 1;
+    }
+    i
+}
+
+fn line_starts(text: &str) -> Vec<usize> {
+    let mut starts = vec![0usize];
+    for (idx, b) in text.bytes().enumerate() {
+        if b == b'\n' {
+            starts.push(idx + 1);
+        }
+    }
+    starts
+}
+
+fn offset_to_line_idx(starts: &[usize], offset: usize) -> usize {
+    match starts.binary_search(&offset) {
+        Ok(i) => i,
+        Err(i) => i.saturating_sub(1),
+    }
+}
+
+pub(super) fn toggle_comment_in_text(
+    text: &str,
+    sel_range: std::ops::Range<usize>,
+    prefix: &str,
+) -> (String, std::ops::Range<usize>) {
+    let sel_start = clamp_char_boundary(text, sel_range.start.min(sel_range.end));
+    let sel_end = clamp_char_boundary(text, sel_range.start.max(sel_range.end));
+    let starts = line_starts(text);
+    let mut lines: Vec<String> = text.split('\n').map(ToString::to_string).collect();
+    if lines.is_empty() {
+        return (String::new(), 0..0);
+    }
+
+    let start_line = offset_to_line_idx(&starts, sel_start).min(lines.len() - 1);
+    let mut end_line = offset_to_line_idx(&starts, sel_end).min(lines.len() - 1);
+    if sel_end > sel_start && text[..sel_end].ends_with('\n') && end_line > start_line {
+        end_line -= 1;
+    }
+
+    let prefix_trimmed = prefix.trim_end();
+    let non_blank_indices: Vec<usize> = (start_line..=end_line)
+        .filter(|&i| !lines[i].trim().is_empty())
+        .collect();
+    let target_indices: Vec<usize> = if non_blank_indices.is_empty() {
+        (start_line..=end_line).collect()
+    } else {
+        non_blank_indices
+    };
+
+    let all_commented = target_indices.iter().all(|&i| {
+        let trimmed = lines[i].trim_start();
+        trimmed.starts_with(prefix) || trimmed.starts_with(prefix_trimmed)
+    });
+
+    if all_commented {
+        for &i in &target_indices {
+            let line = &lines[i];
+            let indent_len = line.len() - line.trim_start().len();
+            let (indent, rest) = line.split_at(indent_len);
+            if let Some(stripped) = rest
+                .strip_prefix(prefix)
+                .or_else(|| rest.strip_prefix(prefix_trimmed))
+            {
+                lines[i] = format!("{indent}{stripped}");
+            }
+        }
+    } else {
+        let min_indent = target_indices
+            .iter()
+            .map(|&i| lines[i].len() - lines[i].trim_start().len())
+            .min()
+            .unwrap_or(0);
+        for &i in &target_indices {
+            let insert_at = clamp_char_boundary(&lines[i], min_indent);
+            lines[i].insert_str(insert_at, prefix);
+        }
+    }
+
+    let updated = lines.join("\n");
+    let new_starts = line_starts(&updated);
+    let new_range = if sel_start == sel_end {
+        let col = sel_start.saturating_sub(starts[start_line]);
+        let line_len = lines[start_line].len();
+        let new_off = new_starts[start_line] + col.min(line_len);
+        new_off..new_off
+    } else {
+        let r_start = new_starts[start_line];
+        let r_end = new_starts[end_line] + lines[end_line].len();
+        r_start..r_end
+    };
+    (updated, new_range)
+}
+
+pub(super) fn duplicate_in_text(
+    text: &str,
+    sel_range: std::ops::Range<usize>,
+) -> (String, std::ops::Range<usize>) {
+    let sel_start = clamp_char_boundary(text, sel_range.start.min(sel_range.end));
+    let sel_end = clamp_char_boundary(text, sel_range.start.max(sel_range.end));
+    if sel_start < sel_end {
+        let snippet = &text[sel_start..sel_end];
+        let mut updated = String::with_capacity(text.len() + snippet.len());
+        updated.push_str(&text[..sel_end]);
+        updated.push_str(snippet);
+        updated.push_str(&text[sel_end..]);
+        let new_end = sel_end + snippet.len();
+        return (updated, sel_end..new_end);
+    }
+
+    let line_start = text[..sel_start].rfind('\n').map(|i| i + 1).unwrap_or(0);
+    let line_end = text[sel_start..]
+        .find('\n')
+        .map(|i| sel_start + i)
+        .unwrap_or(text.len());
+    let col = sel_start.saturating_sub(line_start);
+    let line_text = &text[line_start..line_end];
+
+    let mut updated = String::with_capacity(text.len() + line_text.len() + 1);
+    updated.push_str(&text[..line_end]);
+    updated.push('\n');
+    updated.push_str(line_text);
+    updated.push_str(&text[line_end..]);
+
+    let new_caret = line_end + 1 + col.min(line_text.len());
+    (updated, new_caret..new_caret)
+}
+
+#[cfg(test)]
+mod edit_helper_tests {
+    use super::*;
+
+    #[test]
+    fn toggle_comment_single_and_multiline_round_trip() {
+        let src = "fn main() {\n    let a = 1;\n\n    let b = 2;\n}";
+        let sel = 12..src.len() - 2; // lines 1..=3
+        let (commented, new_sel) = toggle_comment_in_text(src, sel, "// ");
+        assert_eq!(
+            commented,
+            "fn main() {\n    // let a = 1;\n\n    // let b = 2;\n}"
+        );
+        let (uncommented, _) = toggle_comment_in_text(&commented, new_sel, "// ");
+        assert_eq!(uncommented, src);
+    }
+
+    #[test]
+    fn toggle_comment_excludes_trailing_col0_line() {
+        let src = "a = 1\nb = 2\nc = 3";
+        let sel = 0..12; // ends at col 0 of line 2 ("c = 3")
+        let (out, _) = toggle_comment_in_text(src, sel, "# ");
+        assert_eq!(out, "# a = 1\n# b = 2\nc = 3");
+    }
+
+    #[test]
+    fn toggle_comment_mixed_state_comments_all_at_min_indent() {
+        let src = "  -- one\n    two\n  three";
+        let (out, _) = toggle_comment_in_text(src, 0..src.len(), "-- ");
+        assert_eq!(out, "  -- -- one\n  --   two\n  -- three");
+    }
+
+    #[test]
+    fn duplicate_caret_and_selection_cases() {
+        let src = "alpha\nbeta";
+        // Caret on last line without trailing newline
+        let (out_line, caret) = duplicate_in_text(src, 8..8);
+        assert_eq!(out_line, "alpha\nbeta\nbeta");
+        assert_eq!(caret, 13..13);
+
+        // Non-empty inline selection
+        let (out_sel, sel) = duplicate_in_text(src, 0..5);
+        assert_eq!(out_sel, "alphaalpha\nbeta");
+        assert_eq!(sel, 5..10);
     }
 }

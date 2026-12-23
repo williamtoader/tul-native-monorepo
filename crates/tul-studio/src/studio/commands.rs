@@ -25,6 +25,9 @@ actions!(
         SaveActiveFile,
         SaveAllFiles,
         RevertActiveFile,
+        ShowLocalHistory,
+        FocusReferencesPanel,
+        FocusLocalHistoryPanel,
         ReopenClosedTab,
         CloseActiveTab,
         CloseAllTabs,
@@ -37,6 +40,7 @@ actions!(
         ReplaceInWorkspace,
         GoToLine,
         ToggleLineComment,
+        DuplicateLineOrSelection,
         FormatDocument,
         FindReferences,
         RenameSymbol,
@@ -357,6 +361,33 @@ const COMMANDS: &[CommandSpec] = &[
         default_shortcut: Some("secondary-s"),
         key_context: None,
         make_action: || Box::new(SaveActiveFile),
+    },
+    CommandSpec {
+        id: "file.local_history",
+        title: "Show Local History…",
+        category: CommandCategory::File,
+        keywords: &["undo", "history", "snapshot", "restore", "diff"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(ShowLocalHistory),
+    },
+    CommandSpec {
+        id: "panel.references",
+        title: "Focus Panel: References",
+        category: CommandCategory::Panels,
+        keywords: &["references", "usages", "lsp", "tree"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(FocusReferencesPanel),
+    },
+    CommandSpec {
+        id: "panel.local_history",
+        title: "Focus Panel: Local History",
+        category: CommandCategory::Panels,
+        keywords: &["history", "snapshot", "undo", "restore"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(FocusLocalHistoryPanel),
     },
     CommandSpec {
         id: "file.close_tab",
@@ -980,6 +1011,15 @@ const COMMANDS: &[CommandSpec] = &[
         make_action: || Box::new(ToggleLineComment),
     },
     CommandSpec {
+        id: "edit.duplicate",
+        title: "Duplicate Line or Selection",
+        category: CommandCategory::Edit,
+        keywords: &["duplicate", "clone", "copy", "line", "selection"],
+        default_shortcut: Some("secondary-d"),
+        key_context: Some(EDITOR_CTX),
+        make_action: || Box::new(DuplicateLineOrSelection),
+    },
+    CommandSpec {
         id: "edit.format_document",
         title: "Format Document",
         category: CommandCategory::Edit,
@@ -1556,6 +1596,15 @@ pub fn apply_studio_keybindings_and_menus_with_context(
         if let Ok(binding) = KeyBinding::load(&raw, (spec.make_action)(), ctx_pred, false, None, cx)
         {
             studio_bindings.push(binding);
+        }
+        // Ensure global Save / Find in Workspace win over gpui-base Input defaults (e.g. cmd-shift-f -> Replace).
+        if matches!(spec.id, "file.save" | "edit.find_in_workspace") {
+            let input_pred = KeyBindingContextPredicate::parse("Input").ok().map(Rc::new);
+            if let Ok(binding) =
+                KeyBinding::load(&raw, (spec.make_action)(), input_pred, false, None, cx)
+            {
+                studio_bindings.push(binding);
+            }
         }
     }
 

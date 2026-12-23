@@ -5,10 +5,12 @@ pub mod debugger;
 pub mod file_editor;
 pub mod inspector;
 pub mod launcher;
+pub mod local_history;
 pub mod perf;
 pub mod plugin_panel;
 pub mod preview;
 pub mod project_files;
+pub mod references;
 pub mod script_editor;
 pub mod search_replace;
 pub mod settings;
@@ -24,10 +26,15 @@ pub use debugger::DebuggerPanel;
 pub use file_editor::FileEditorPanel;
 pub use inspector::InspectorPanel;
 pub use launcher::LauncherPanel;
+pub use local_history::LocalHistoryPanel;
 pub use perf::PerfPanel;
-pub use plugin_panel::{kit_theme_id_for_tul_theme, theme_from_contribution, PluginPanelView};
+pub use plugin_panel::{
+    build_highlight_theme_from_tul_theme, kit_theme_id_for_tul_theme,
+    sync_kit_theme_from_tul_theme, theme_from_contribution, PluginPanelView,
+};
 pub use preview::PreviewPanel;
 pub use project_files::ProjectFilesPanel;
+pub use references::ReferencesPanel;
 pub use script_editor::ScriptEditorPanel;
 pub use search_replace::SearchReplacePanel;
 pub use settings::SettingsPanel;

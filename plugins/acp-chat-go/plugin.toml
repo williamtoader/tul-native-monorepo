@@ -37,6 +37,13 @@ description = "Space-separated arguments passed to the ACP binary."
 kind = { type = "string" }
 default = "acp --stdio"
 
+[[settings]]
+key = "allow_all_commands"
+label = "Allow All Commands"
+description = "Automatically approve incoming ACP tool permission requests without prompting."
+kind = { type = "bool" }
+default = false
+
 [[menus]]
 menu = "Tools"
 label = "Open ACP AI Chat"

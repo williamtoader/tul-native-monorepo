@@ -508,6 +508,19 @@ impl ProjectFilesPanel {
                     },
                 ));
             }
+            {
+                let st = self.studio.clone();
+                let p = path.clone();
+                items.push(ContextMenuItem::action(
+                    "tree-local-history",
+                    "Show Local History…",
+                    move |_, cx| {
+                        st.update(cx, |s, cx| {
+                            s.open_local_history(Some(p.clone()), cx);
+                        });
+                    },
+                ));
+            }
             items.push(ContextMenuItem::Separator);
             {
                 let st = self.studio.clone();
