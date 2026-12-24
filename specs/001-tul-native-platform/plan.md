@@ -1,6 +1,6 @@
-# Technical Plan: tul-rust Platform & TulStudio IDE (Brown-Field Baseline)
+# Technical Plan: tul-native Platform & TulStudio IDE (Brown-Field Baseline)
 
-**Branch**: `main` | **Date**: 2026-12-16 | **Spec**: [spec.md](../../specs/001-tul-rust-platform/spec.md)
+**Branch**: `main` | **Date**: 2026-12-16 | **Spec**: [spec.md](../../specs/001-tul-native-platform/spec.md)
 
 ---
 
@@ -22,7 +22,7 @@
 | **I. 120fps Main-Thread Sanctity** | `PluginManager` uses shared `wasmi::Engine` + per-plugin `Arc<Mutex<WasmPluginInstance>>`; UI uses `try_lock()` + `cx.background_executor()` | PASS |
 | **II. Capability-Sandboxed Extensibility** | `PluginManifest` permission gates, `is_secret_path` denylist, `McpEnvVar` stripping, gesture-gated `WorkspaceEdit` | PASS |
 | **III. Inspectable & Testable** | `libdevtuls` broker + `tul-ctl` zero-GUI CLI + `tul-lint --strict` in CI | PASS |
-| **IV. Spec-First & Unified Tracking** | `.specify/` + `specs/001-tul-rust-platform/` synchronized with `tul-plan` | PASS |
+| **IV. Spec-First & Unified Tracking** | `.specify/` + `specs/001-tul-native-platform/` synchronized with `tul-plan` | PASS |
 | **V. GPUI UI & Resource Invariants** | `.occlude()` + scroll stop-propagation on overlays, `.flex_none()` in scroll columns, paired `did_open`/`did_close` | PASS |
 | **VI. Verification Before Completion** | `tul-plugin-host` (11/11), `tul-studio --lib` (44/44), `--offline` WASM builds | PASS |
 

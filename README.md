@@ -1,4 +1,4 @@
-# tul-rust
+# tul-native
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-edition%202024-orange.svg)](Cargo.toml)
@@ -152,6 +152,6 @@ cp plugins/tul-plan-rs/target/wasm32-unknown-unknown/release/tul_plan_rs.wasm pl
 
 ## License
 
-First-party crates, plugins, documentation, and scripts in `tul-rust` are licensed under the **MIT License** (`Copyright (c) 2026 Wiliam-Ioan Toader`) — see [LICENSE](LICENSE).
+First-party crates, plugins, documentation, and scripts in `tul-native` are licensed under the **MIT License** (`Copyright (c) 2026 Wiliam-Ioan Toader`) — see [LICENSE](LICENSE).
 
 Patched upstream components (`patches/gpui_platform_macos`) remain under their original **Apache-2.0** license — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

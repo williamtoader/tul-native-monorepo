@@ -68,7 +68,7 @@ As a developer paused at a breakpoint, I want to inspect threads, call stack fra
 
 As a plugin author, I want both lightweight WASM trace/replay debugging (Tier 1) and 1-click native Rust/Go DAP debugging inside an isolated Sandbox IDE host (Tier 2), so I can debug plugins safely without destabilizing my main IDE window.
 
-**Why this priority**: Essential developer workflow for `tul-rust`'s out-of-workspace WASM plugin ecosystem.
+**Why this priority**: Essential developer workflow for `tul-native`'s out-of-workspace WASM plugin ecosystem.
 
 **Independent Test**: Switch to `DebugSubTab::Plugin`, pick a loaded plugin (`dbg-plg-pick-*`), toggle Tier 1 tracing/recording (`dbg-plugin-trace-toggle`, `dbg-plugin-record-toggle`) and replay (`dbg-plugin-replay-btn`), or launch Tier 2 `dbg-plugin-native-sandbox-btn` (`build_and_debug_native_plugin_in_sandbox`).
 

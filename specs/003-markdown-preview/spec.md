@@ -64,7 +64,7 @@ As a reader of project documentation, I want links inside the Markdown preview t
 
 **Why this priority**: Documentation frequently links to source files, line numbers, sibling docs, and external references; dead or unsafe links degrade the reading experience.
 
-**Independent Test**: Click a relative file link (`./specs/001-tul-rust-platform/spec.md#L10`), an in-document anchor (`#requirements`), an `https://` link, and a `javascript:` link inside a test Markdown document; verify each routes or blocks as specified.
+**Independent Test**: Click a relative file link (`./specs/001-tul-native-platform/spec.md#L10`), an in-document anchor (`#requirements`), an `https://` link, and a `javascript:` link inside a test Markdown document; verify each routes or blocks as specified.
 
 **Acceptance Scenarios**:
 

@@ -31,7 +31,7 @@ As a developer reading or authoring architecture documents in TulStudio, I want 
 
 As an engineer documenting systems and protocols, I want native offline rendering for the core Mermaid diagram families (`flowchart`/`graph`, `sequenceDiagram`, `stateDiagram`/`stateDiagram-v2`, `classDiagram`, and `erDiagram`), and clean inline error diagnostics when a diagram has syntax errors or uses an unsupported family, so broken blocks while typing never crash or blank out the rest of the document.
 
-**Why this priority**: Architecture docs in `tul-rust` (and standard engineering specs) rely predominantly on flowcharts, sequence diagrams, state machines, class diagrams, and ER diagrams; graceful error fallback is mandatory for live `Split` editing where syntax is momentarily invalid between keystrokes.
+**Why this priority**: Architecture docs in `tul-native` (and standard engineering specs) rely predominantly on flowcharts, sequence diagrams, state machines, class diagrams, and ER diagrams; graceful error fallback is mandatory for live `Split` editing where syntax is momentarily invalid between keystrokes.
 
 **Independent Test**: Render a test Markdown file containing all 5 core Mermaid diagram types plus 1 syntactically invalid `mermaid` block and 1 empty `mermaid` block; verify the 5 valid diagrams render cleanly, the invalid block shows an inline diagnostic banner + raw source fallback, and surrounding Markdown prose renders normally.
 

@@ -1,6 +1,6 @@
-# tul-rust Constitution
+# tul-native Constitution
 
-> Governing principles for Spec-Driven Development (SDD) in `tul-rust`. Every Tier 1 and Tier 2 feature specification (`specs/<NNN-feature>/spec.md`), technical plan (`plan.md`), and task list (`tasks.md`) MUST pass a **Constitution Check** against these articles.
+> Governing principles for Spec-Driven Development (SDD) in `tul-native`. Every Tier 1 and Tier 2 feature specification (`specs/<NNN-feature>/spec.md`), technical plan (`plan.md`), and task list (`tasks.md`) MUST pass a **Constitution Check** against these articles.
 
 ## Core Principles
 
@@ -95,7 +95,7 @@
 - Docking, splitting, and tab-drop policies (`disableSplit`, `disabledSplitDirections`, `disableTabDrop`, `TabPosition::{Left, Right, Bottom}`) MUST be modeled declaratively in `tul-core` schema/engine and enforced uniformly across `tul-gpui` and all host applications (`tul-studio`, `tul-paint`, `tul-demo`) instead of custom activity rails or app-specific hacks.
 - Multi-project windowing (`StudioAppRegistry`, `ProjectSession`, `ide-project-tabs`) MUST guarantee clean session isolation: switching projects (`set_project_root`) MUST persist outgoing state, stop scoped terminals/debug/sandbox sessions, clear transient editor/LSP/decoration state, and restore only the incoming project's layout; merging or detaching project windows MUST transfer ownership without tearing down transferred sessions or breaking active-window menu/agent routing.
 
-*Rationale:* Clear boundaries between core shell, declarative layout engine, and plugins allow `tul-rust` to scale from a single IDE into a composable desktop application platform.
+*Rationale:* Clear boundaries between core shell, declarative layout engine, and plugins allow `tul-native` to scale from a single IDE into a composable desktop application platform.
 
 ## Platform & Security Constraints
 
@@ -118,7 +118,7 @@
 
 ## Governance
 
-- **Supremacy:** This Constitution supersedes ad-hoc practices across `tul-rust`. Any justified exception for a specific feature MUST be documented explicitly in that feature's `plan.md` Constitution Check table with scope and expiration/remediation criteria.
+- **Supremacy:** This Constitution supersedes ad-hoc practices across `tul-native`. Any justified exception for a specific feature MUST be documented explicitly in that feature's `plan.md` Constitution Check table with scope and expiration/remediation criteria.
 - **Versioning Policy:** Constitutional versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`):
   - **MAJOR:** Removal or backward-incompatible redefinition of an existing article or mandatory gate.
   - **MINOR:** Addition of new articles/sections or materially expanded binding guidance preserving existing article numbering.

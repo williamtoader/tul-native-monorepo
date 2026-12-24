@@ -14,7 +14,7 @@
 
 ### User Story 1 - One-Shortcut Quick Capture & Structured Routing (Priority: P1)
 
-As a developer using TulStudio to build `tul-rust` (or any project tracked with `tul-plan`), I want to press `Cmd+Shift+.` (or invoke **Tools → Quick Feedback & Steering…**) to open a dedicated Feedback panel with a persistent target plan selector (defaulting to `P-37`), feedback kind (`Task`, `Bug`, `Steering Note`), and priority (`P0`–`P3`) so I can log feedback without breaking flow.
+As a developer using TulStudio to build `tul-native` (or any project tracked with `tul-plan`), I want to press `Cmd+Shift+.` (or invoke **Tools → Quick Feedback & Steering…**) to open a dedicated Feedback panel with a persistent target plan selector (defaulting to `P-37`), feedback kind (`Task`, `Bug`, `Steering Note`), and priority (`P0`–`P3`) so I can log feedback without breaking flow.
 
 **Why this priority**: Low-friction capture is the core purpose of `feedback-steer-rs`; if capturing feedback takes more than a few seconds or loses target plan state, steering feedback stops happening.
 

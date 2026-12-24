@@ -1,6 +1,6 @@
 # Workspace Rule: Unified Planning & Problem Tracking (`tul-plan`)
 
-When working on any task in the `tul-rust` workspace, you MUST use the `tul-plan` CLI tool and its unified notebook (`.tul-plan/notebook.json`) instead of tracking work in sporadic or ad-hoc notes.
+When working on any task in the `tul-native` workspace, you MUST use the `tul-plan` CLI tool and its unified notebook (`.tul-plan/notebook.json`) instead of tracking work in sporadic or ad-hoc notes.
 
 ## Binary Resolution
 - Use `./target/debug/tul-plan` from the workspace root.
@@ -45,7 +45,7 @@ When working on any task in the `tul-rust` workspace, you MUST use the `tul-plan
   - **Tier 0** (trivial single-file fix / helper script): `tul-plan` task only (no Spec Kit directory).
   - **Tier 1** (focused feature / ABI change): concise `specs/<NNN-feature>/` (`spec.md`, `plan.md`, `tasks.md`) + `tul-plan` plan linked via `--spec`.
   - **Tier 2** (architectural refactor / multi-crate migration): full Spec Kit directory + coupling audit + mandatory human review gate tracked with task status `waiting_review`.
-- **Brown-Field Baseline:** `specs/001-tul-rust-platform/` documents the current `tul-rust` workspace, architecture, and known gaps.
+- **Brown-Field Baseline:** `specs/001-tul-native-platform/` documents the current `tul-native` workspace, architecture, and known gaps.
 - **Lifecycle:**
   1. **Constitution Check:** Verify the design against `.specify/memory/constitution.md`.
   2. **Specify:** Author `spec.md` (what & why, user stories, acceptance criteria — no premature implementation).

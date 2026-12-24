@@ -6,7 +6,7 @@ Stdio **Model Context Protocol (MCP)** server bridging AI agents to [`tul-ctl`](
 
 | Tool | Description |
 | --- | --- |
-| `doctor` | Check `tul-rust` environment health (`lldb-dap`, `rust-analyzer`, `DEVELOPER_DIR`). |
+| `doctor` | Check `tul-native` environment health (`lldb-dap`, `rust-analyzer`, `DEVELOPER_DIR`). |
 | `list_sessions` | List active `tul-ctl` broker sessions. |
 | `launch_target` | Launch a `tul-gpui` target binary under a tracked session with RAII teardown. |
 | `stop_session` | Stop a running `tul-ctl` session. |

@@ -1,17 +1,17 @@
 ---
 name: spec-driven-development
-description: Spec-Driven Development (SDD) workflow using GitHub Spec Kit (.specify/) integrated with tul-plan for tul-rust. Use when specifying new features, refactoring subsystems, or updating brown-field specs.
+description: Spec-Driven Development (SDD) workflow using GitHub Spec Kit (.specify/) integrated with tul-plan for tul-native. Use when specifying new features, refactoring subsystems, or updating brown-field specs.
 ---
 
 # Spec-Driven Development (Spec Kit + `tul-plan`)
 
-Use this skill whenever designing or implementing a non-trivial feature, ABI change, or subsystem refactor in `tul-rust`.
+Use this skill whenever designing or implementing a non-trivial feature, ABI change, or subsystem refactor in `tul-native`.
 
 ## Key Locations
 - **Constitution:** `.specify/memory/constitution.md`
 - **Templates:** `.specify/templates/{spec-template.md, plan-template.md, tasks-template.md, checklist-template.md}`
 - **Helper Scripts:** `.specify/scripts/` (`create-new-feature.sh`, `setup-plan.sh`, `setup-tasks.sh`, `check-prerequisites.sh`)
-- **Brown-Field Baseline:** `specs/001-tul-rust-platform/{spec.md, plan.md, tasks.md}`
+- **Brown-Field Baseline:** `specs/001-tul-native-platform/{spec.md, plan.md, tasks.md}`
 - **Upstream Reference:** `vendor/spec-kit`
 
 ## Spec Tiers

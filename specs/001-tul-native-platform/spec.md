@@ -1,4 +1,4 @@
-# Feature Specification: tul-rust Platform & TulStudio IDE (Brown-Field Baseline)
+# Feature Specification: tul-native Platform & TulStudio IDE (Brown-Field Baseline)
 
 **Feature Branch**: `main` (Brown-Field Baseline)  
 **Created**: 2026-12-16  
@@ -9,7 +9,7 @@
 
 ## Overview & Brown-Field Context
 
-`tul-rust` is a GPU-accelerated, 120fps native desktop platform and enterprise IDE workbench (`tul-studio`) built in Rust on `gpui-kit` (`0.12.0`). It comprises **17 workspace crates** and **5 out-of-workspace WASM plugins**, combining a capability-sandboxed WASM plugin host (`wasmi`), a zero-GUI DevTools introspection/automation bus (`libdevtuls` + `tul-ctl` + `tul-mcp`), native DAP debugging, multi-LSP language intelligence, an integrated POSIX PTY terminal, and a unified planning notebook (`tul-plan`).
+`tul-native` is a GPU-accelerated, 120fps native desktop platform and enterprise IDE workbench (`tul-studio`) built in Rust on `gpui-kit` (`0.12.0`). It comprises **17 workspace crates** and **5 out-of-workspace WASM plugins**, combining a capability-sandboxed WASM plugin host (`wasmi`), a zero-GUI DevTools introspection/automation bus (`libdevtuls` + `tul-ctl` + `tul-mcp`), native DAP debugging, multi-LSP language intelligence, an integrated POSIX PTY terminal, and a unified planning notebook (`tul-plan`).
 
 ---
 

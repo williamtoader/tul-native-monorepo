@@ -1,6 +1,6 @@
 # `tul-lint`
 
-Fast static linter enforcing `tul-rust` architecture, security, and GPUI invariants across `crates/`, plus cross-platform `#[cfg(...)]` diff reporting (`xcheck`).
+Fast static linter enforcing `tul-native` architecture, security, and GPUI invariants across `crates/`, plus cross-platform `#[cfg(...)]` diff reporting (`xcheck`).
 
 ## Active Rules
 

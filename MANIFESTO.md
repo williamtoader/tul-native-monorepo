@@ -2,7 +2,7 @@
 
 > **Desktop software should be fast enough to feel like thought, inspectable enough to debug itself, and composable enough that humans and AI agents share the exact same workspace.**
 
-`tul-rust` began as a deterministic docking engine (`tul-core`), a GPUI renderer (`tul-gpui`), and a live DevTools suite (`libdevtuls`, `tul-studio`, `tul-ctl`). It is evolving into something larger: the core developer experience and system UI toolkit for a modern, GPU-accelerated desktop userspace — powering everything from **desktop shells, settings apps, and file managers** to **media editors and enterprise IDEs**.
+`tul-native` began as a deterministic docking engine (`tul-core`), a GPUI renderer (`tul-gpui`), and a live DevTools suite (`libdevtuls`, `tul-studio`, `tul-ctl`). It is evolving into something larger: the core developer experience and system UI toolkit for a modern, GPU-accelerated desktop userspace — powering everything from **desktop shells, settings apps, and file managers** to **media editors and enterprise IDEs**.
 
 These eight tenets govern every crate, pixel, protocol, and line of code we ship.
 

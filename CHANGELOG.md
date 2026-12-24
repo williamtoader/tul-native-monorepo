@@ -24,7 +24,8 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - `tul-gpui`: unified horizontal and vertical tab title rendering onto a `1:1` physical-pixel CoreText + CoreGraphics `RenderImage` pipeline on macOS (with exact `1:1` SVG fallback elsewhere), disabled LCD font-smoothing dilation to eliminate Retina bloom, applied `theme.tab_gap` to vertical strips, and matched vertical tab axis padding/close-button spacing to horizontal tabs (`P-37`, `T-188`, `T-192`, `T-193`, Spec 015).
 - **BREAKING**: renamed trademarked theme IDs in `plugins/theme-pack-rs` (`monokai-pro` → `spectrum-pro`, `dracula` → `obsidian-violet`) while preserving open-source palette names; scrubbed third-party brand labels across `libdevtuls`, `tul-studio`, `acp-chat-go`, docs, specs, and `tul-plan` notebook.
 - Licensing: updated root `LICENSE` copyright holder to `Wiliam-Ioan Toader` (MIT).
-- Repository hygiene: hardened `.gitignore`, converted hardcoded local `/Users/madnerd/tul-rust` paths in `run-configs.json`, docs, specs, and notebook to relative paths, and purged tracked build artifacts (`linux-fixes-to-be-merged/`, `plugins/*/target/`), Delve `__debug_bin*` binaries, scratch exports, and personal `.tulstudio/` runtime state from `main` history.
+- Branding: renamed project from `tul-rust` (`TulRUST`) to `tul-native` (`TulNative`) across crates, plugins, documentation, specs (`specs/001-tul-native-platform`), governance files, and planning notebook.
+- Repository hygiene: hardened `.gitignore`, converted hardcoded local `/Users/madnerd/tul-native` paths in `run-configs.json`, docs, specs, and notebook to relative paths, and purged tracked build artifacts (`linux-fixes-to-be-merged/`, `plugins/*/target/`), Delve `__debug_bin*` binaries, scratch exports, and personal `.tulstudio/` runtime state from `main` history.
 
 ### Removed
 

@@ -1,6 +1,6 @@
 # Spec-Driven Development (`specs/`)
 
-Feature specifications, technical plans, and task checklists for `tul-rust`, managed with **Spec Kit** (`.specify/`) and synchronized against `.tul-plan/notebook.json` via [`tul-plan`](../crates/tul-plan/README.md).
+Feature specifications, technical plans, and task checklists for `tul-native`, managed with **Spec Kit** (`.specify/`) and synchronized against `.tul-plan/notebook.json` via [`tul-plan`](../crates/tul-plan/README.md).
 
 All Tier 1 and Tier 2 specs must pass a **Constitution Check** against the 8 governing articles in [`.specify/memory/constitution.md`](../.specify/memory/constitution.md) (`v1.2.0`).
 
@@ -29,7 +29,7 @@ All Tier 1 and Tier 2 specs must pass a **Constitution Check** against the 8 gov
 
 | # | Spec | Plan | Status | Documents |
 | --- | --- | --- | --- | --- |
-| 001 | `tul-rust` Platform & TulStudio Baseline | `P-10`, `P-26` | Active Baseline | [spec](001-tul-rust-platform/spec.md) · [plan](001-tul-rust-platform/plan.md) · [tasks](001-tul-rust-platform/tasks.md) |
+| 001 | `tul-native` Platform & TulStudio Baseline | `P-10`, `P-26` | Active Baseline | [spec](001-tul-native-platform/spec.md) · [plan](001-tul-native-platform/plan.md) · [tasks](001-tul-native-platform/tasks.md) |
 | 002 | Workspace Find & Replace + Document Outline | `P-10` | In Progress | [spec](002-find-replace-and-outline/spec.md) · [plan](002-find-replace-and-outline/plan.md) · [tasks](002-find-replace-and-outline/tasks.md) |
 | 003 | Built-in Markdown Previewer | `P-29` | Draft | [spec](003-markdown-preview/spec.md) · [plan](003-markdown-preview/plan.md) · [tasks](003-markdown-preview/tasks.md) |
 | 004 | Git Studio WASM Plugin (`git-studio-rs`) | `P-26` | Active Baseline | [spec](004-git-studio-plugin/spec.md) · [plan](004-git-studio-plugin/plan.md) · [tasks](004-git-studio-plugin/tasks.md) |

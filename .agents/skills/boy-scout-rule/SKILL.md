@@ -1,7 +1,7 @@
 ---
 name: boy-scout-rule
 description: >-
-  Enforces the Boy Scout Rule in tul-rust: leave every touched area cleaner and
+  Enforces the Boy Scout Rule in tul-native: leave every touched area cleaner and
   better tested than you found it. Use whenever reading, editing, or reviewing
   code and encountering poor-taste implementations, brittle hacks,
   Constitution or GPUI invariant violations, or missing test coverage.

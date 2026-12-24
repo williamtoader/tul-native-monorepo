@@ -14,7 +14,7 @@
 
 ### User Story 1 - Rich Filtering, Global Search & Single-Command Orientation (Priority: P1)
 
-As an agent or developer working in `tul-rust`, I want to filter tasks, problems, and notes precisely, search across the entire notebook, and orient myself with a single compact command so I do not waste round-trips or dump hundreds of completed records into context.
+As an agent or developer working in `tul-native`, I want to filter tasks, problems, and notes precisely, search across the entire notebook, and orient myself with a single compact command so I do not waste round-trips or dump hundreds of completed records into context.
 
 **Why this priority**: Every single task begins with orientation and filtering (e.g., *"implement the open P1 tickets in P-26"*). Today `task list` cannot filter by priority or "open" (non-`done`), `note list` cannot filter by plan/task/author, and `status` prints all 30+ completed plans inline.
 
@@ -162,7 +162,7 @@ As a user who runs the `tul-plan` web server (`scripts/start-tul-plan-web.sh`) a
 
 ## Spec-Driven Development (SDD) Retrospective
 
-Grounded in `tul-rust` specs `001`–`012` (including the 14-ticket `P-26` wave in Spec 010, the architecture decoupling audit in Spec 011, and the ABI/UI parity work in Spec 012), this section captures what worked, what created friction, and concrete footguns to guard against going forward.
+Grounded in `tul-native` specs `001`–`012` (including the 14-ticket `P-26` wave in Spec 010, the architecture decoupling audit in Spec 011, and the ABI/UI parity work in Spec 012), this section captures what worked, what created friction, and concrete footguns to guard against going forward.
 
 ### What Worked Well (Lessons Learned)
 
