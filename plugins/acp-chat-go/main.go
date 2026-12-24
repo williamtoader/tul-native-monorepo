@@ -216,7 +216,7 @@ func pluginInit() int32 {
 	loadThreadsFromKV()
 	loadModelSettingsFromKV()
 	loadAllowAllFromKV()
-	logMsg("info", "acp-chat-go (Zed-style) initialized")
+	logMsg("info", "acp-chat-go initialized")
 	return 0
 }
 
