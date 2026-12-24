@@ -1,5 +1,5 @@
 //! **libdevtuls** — Shared GPUI DevTools runtime, IPC broker, layout auditor,
-//! Playwright-style automation API, and persistent JS/TS REPL engine.
+//! declarative E2E automation API, and persistent JS/TS REPL engine.
 
 #[cfg(feature = "agent")]
 pub mod agent;

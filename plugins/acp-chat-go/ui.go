@@ -98,7 +98,7 @@ func renderChatPanel() uiNode {
 			ID:      "connect-acp",
 			Label:   connectLabel,
 			Primary: toolHandle <= 0,
-			Tooltip: "Connect or reconnect to Antigravity ACP agent",
+			Tooltip: "Connect or reconnect to ACP agent",
 		},
 	)
 
@@ -132,14 +132,14 @@ func renderChatPanel() uiNode {
 		if toolHandle > 0 {
 			bodyNode = uiNode{
 				Type:     "empty_state",
-				Title:    "Ready — Antigravity ACP",
+				Title:    "Ready — ACP Agent",
 				Subtitle: "Ask anything below, open Config for model/effort, or type /help for slash commands.",
 			}
 		} else {
 			bodyNode = uiNode{
 				Type:        "empty_state",
-				Title:       "Antigravity Agent Panel (ACP)",
-				Subtitle:    "Zed-style AI chat in Go WASM. Connect to `agy acp --stdio` or type a prompt below.",
+				Title:       "ACP Agent Panel",
+				Subtitle:    "ACP AI chat in Go WASM. Connect to `agy acp --stdio` or type a prompt below.",
 				ActionID:    "connect-acp-empty",
 				ActionLabel: "Connect ACP",
 			}
@@ -223,7 +223,7 @@ func renderChatPanel() uiNode {
 		uiNode{
 			Type:          "text_area",
 			ID:            "chat-input",
-			Placeholder:   "Ask Antigravity (ACP) or type /command (Enter to send, Shift+Enter newline)...",
+			Placeholder:   "Ask ACP agent or type /command (Enter to send, Shift+Enter newline)...",
 			Style:         "composer",
 			ClearOnSubmit: &clearOnSubmit,
 			MinRows:       &minRows,
@@ -515,7 +515,7 @@ func renderMessageStream(th *chatThread, gap, pad float32) uiNode {
 
 func renderMessageCard(m chatMessage, msgIdx int, gap float32) uiNode {
 	tone := "assistant"
-	roleTitle := "Antigravity (ACP)"
+	roleTitle := "ACP Agent"
 	if m.Role == "user" {
 		tone = "user"
 		roleTitle = "You"

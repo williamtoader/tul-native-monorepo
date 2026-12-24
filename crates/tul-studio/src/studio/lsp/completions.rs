@@ -556,7 +556,7 @@ pub fn local_language_completions(lang: &str, ctx: &CompletionQueryContext) -> V
             } else {
                 for (label, insert, kind, detail, doc) in [
                     ("page", "page", K::VARIABLE, "TulPage", "Active sandbox window controller."),
-                    ("expect", "expect()", K::FUNCTION, "Expect", "Auto-waiting Playwright assertion."),
+                    ("expect", "expect()", K::FUNCTION, "Expect", "Auto-waiting E2E assertion."),
                     ("test", "test(\"name\", async ({ page }) => {\n  \n});", K::SNIPPET, "Test", "Define an E2E test case."),
                     ("console", "console", K::VARIABLE, "Console", "Stream output to Studio console."),
                     ("async", "async", K::KEYWORD, "keyword", ""),

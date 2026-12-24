@@ -20,7 +20,7 @@ use crate::studio::root::StudioRootView;
 use crate::studio::state::StudioState;
 
 /// Owns one project's `StudioState` and `WorkspaceModel` independently of any single OS window,
-/// allowing projects to live in separate windows or merge into IntelliJ-style top tabs.
+/// allowing projects to live in separate windows or merge into top project tabs.
 pub struct ProjectSession {
     pub id: u64,
     pub studio: Entity<StudioState>,
@@ -164,7 +164,7 @@ impl StudioAppRegistry {
     }
 
     /// Merges all open project windows into the currently active window (or first live window)
-    /// as IntelliJ-style top project tabs. Returns the number of merged project sessions.
+    /// as top project tabs. Returns the number of merged project sessions.
     pub fn merge_all_project_windows(cx: &mut App) -> usize {
         if !cx.has_global::<Self>() {
             return 0;

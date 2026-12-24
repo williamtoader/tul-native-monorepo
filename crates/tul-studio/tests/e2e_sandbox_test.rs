@@ -5,7 +5,7 @@ use tul_studio::{
 };
 
 #[test]
-fn sandbox_demo_app_end_to_end_playwright_flow() -> Result<(), String> {
+fn sandbox_demo_app_end_to_end_flow() -> Result<(), String> {
     let bin = env!("CARGO_BIN_EXE_tul-studio-demo-app");
     let session = SandboxSession::launch(
         LaunchConfig::binary(bin)
@@ -34,7 +34,7 @@ fn sandbox_demo_app_end_to_end_playwright_flow() -> Result<(), String> {
     page.get_by_id("inc-btn").click()?;
     expect(page.get_by_id("counter-value")).to_contain_text("Count: 2")?;
 
-    page.get_by_id("task-input").fill("Verify Playwright IPC")?;
+    page.get_by_id("task-input").fill("Verify E2E IPC")?;
     page.get_by_id("add-task-btn").click()?;
     expect(page.get_by_id("task-count")).to_contain_text("3 tasks")?;
 

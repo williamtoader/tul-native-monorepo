@@ -18,10 +18,10 @@ var localSlashCommands = []slashCommand{
 	{Name: "connect", Description: "Connect or reconnect to agy acp --stdio", Source: "local"},
 	{Name: "settings", Description: "Toggle ACP model, effort & config settings", Source: "local"},
 	{Name: "threads", Description: "Toggle conversation threads list", Source: "local"},
-	{Name: "model", Description: "Switch model (e.g. /model gemini-4-neon-high)", Source: "local"},
+	{Name: "model", Description: "Switch model (e.g. /model <model-id>)", Source: "local"},
 	{Name: "effort", Description: "Switch effort (low | medium | high | xhigh)", Source: "local"},
 	{Name: "mode", Description: "Switch ACP mode (e.g. /mode plan)", Source: "local"},
-	{Name: "mcp", Description: "List discovered Antigravity CLI MCP servers", Source: "local"},
+	{Name: "mcp", Description: "List discovered ACP CLI MCP servers", Source: "local"},
 	{Name: "context", Description: "Toggle @ Active File context attachment", Source: "local"},
 }
 
@@ -136,7 +136,7 @@ func handleSlashCommand(raw string) bool {
 			for _, s := range ctx.McpServers {
 				sb.WriteString(fmt.Sprintf("- **`%s`**: `%s %s`\n", s.Name, s.Command, strings.Join(s.Args, " ")))
 			}
-			appendLocalInfo("Discovered Antigravity MCP Servers", sb.String())
+			appendLocalInfo("Discovered ACP MCP Servers", sb.String())
 		}
 		return true
 

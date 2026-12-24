@@ -2030,7 +2030,7 @@ title = "KV"
         assert_eq!(themes.len(), 10);
         assert!(themes.iter().any(|(_, t)| t.id == "catppuccin-mocha"));
         assert!(themes.iter().any(|(_, t)| t.id == "tokyo-night-storm"));
-        for expected_id in ["monokai-pro", "solarized-dark", "solarized-light", "dracula"] {
+        for expected_id in ["spectrum-pro", "solarized-dark", "solarized-light", "obsidian-violet"] {
             let (_, found) = themes
                 .iter()
                 .find(|(_, t)| t.id == expected_id)

@@ -209,7 +209,7 @@ impl Render for DemoAppView {
                                 div()
                                     .text_size(px(12.0))
                                     .text_color(text_muted)
-                                    .child("Interactive GPUI test target for Playwright-style automation"),
+                                    .child("Interactive GPUI test target for E2E automation"),
                             ),
                     )
                     .child(

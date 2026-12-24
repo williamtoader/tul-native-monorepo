@@ -254,8 +254,8 @@ operator = "#fede5d"
 macro_name = "#72f1b8"
 
 [[themes]]
-id = "monokai-pro"
-name = "Monokai Pro"
+id = "spectrum-pro"
+name = "Spectrum Pro"
 base = "orbit"
 bg_base = "#22231e"
 bg_panel = "#272822"
@@ -437,8 +437,8 @@ namespace = "#6c71c4"
 lifetime = "#d33682"
 
 [[themes]]
-id = "dracula"
-name = "Dracula"
+id = "obsidian-violet"
+name = "Obsidian Violet"
 base = "orbit"
 bg_base = "#21222c"
 bg_panel = "#282a36"

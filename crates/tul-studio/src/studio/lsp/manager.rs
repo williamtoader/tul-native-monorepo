@@ -1008,7 +1008,7 @@ fn location_to_link(loc: lsp_types::Location) -> lsp_types::LocationLink {
 fn fallback_ts_hover(word: &str) -> Option<lsp_types::Hover> {
     let doc = match word {
         "page" => "**`page: TulPage`** — Active sandbox window controller (`getById`, `getByRole`, `getByText`, `resize`, `screenshot`, `snapshot`).",
-        "expect" => "**`expect(locator)`** — Auto-waiting Playwright assertion (`toBeVisible`, `toContainText`, `toHaveValue`, `toBeChecked`, `toBeEnabled`).",
+        "expect" => "**`expect(locator)`** — Auto-waiting E2E assertion (`toBeVisible`, `toContainText`, `toHaveValue`, `toBeChecked`, `toBeEnabled`).",
         "test" => "**`test(name: string, fn: () => Promise<void>)`** — Defines a TulStudio E2E test case.",
         "getById" => "**`page.getById(id: string): Locator`** — Selects element matching GPUI `.id(id)`.",
         "fill" => "**`locator.fill(value: string): Promise<void>`** — Clicks, clears (`Cmd+A` + `Backspace`), and types `value`.",

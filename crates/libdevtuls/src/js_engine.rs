@@ -1,6 +1,6 @@
 //! Embedded V8 / TypeScript E2E test execution engine powered by `denoshim`.
 //!
-//! Exposes a Playwright-style `page` / `locator` / `expect` / `test` API to
+//! Exposes a declarative E2E `page` / `locator` / `expect` / `test` API to
 //! sandboxed JavaScript and TypeScript scripts, forwarding every action and
 //! assertion through [`SandboxSession`] and streaming live [`RunTrace`] updates.
 
@@ -36,7 +36,7 @@ pub struct JsRunOptions {
     pub script_name: String,
     /// Maximum wall-clock execution time for the entire JS/TS script.
     pub timeout: Duration,
-    /// Default auto-wait timeout for individual Playwright actions and assertions.
+    /// Default auto-wait timeout for individual E2E actions and assertions.
     pub default_step_timeout: Duration,
     /// When `true`, transpiles the script as TypeScript (`.ts`); otherwise `.js`.
     pub is_typescript: bool,
@@ -652,7 +652,7 @@ fn clone_trace(trace: &Arc<Mutex<RunTrace>>) -> RunTrace {
         })
 }
 
-/// Converts a declarative [`TestScript`] into an idiomatic Playwright-style TypeScript test.
+/// Converts a declarative [`TestScript`] into an idiomatic declarative E2E TypeScript test.
 pub fn generate_ts_test(script: &TestScript) -> String {
     let mut out = String::new();
     out.push_str(&format!("// {}\n", script.name));

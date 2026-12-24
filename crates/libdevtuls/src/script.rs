@@ -355,7 +355,7 @@ pub fn demo_tasks_and_resize_script() -> TestScript {
             },
             TestStep::Fill {
                 locator: LocatorQuery::by_id("task-input"),
-                value: "Verify Playwright IPC".to_string(),
+                value: "Verify E2E IPC".to_string(),
             },
             TestStep::Click {
                 locator: LocatorQuery::by_id("add-task-btn"),

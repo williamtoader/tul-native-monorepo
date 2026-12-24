@@ -131,7 +131,7 @@ impl Render for CodegenPanel {
                                 div()
                                     .text_size(px(12.5))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Generated Rust Playwright Test"),
+                                    .child("Generated Rust E2E Test"),
                             )
                             .child(Tag::info().outline().child("tul-studio API")),
                     )

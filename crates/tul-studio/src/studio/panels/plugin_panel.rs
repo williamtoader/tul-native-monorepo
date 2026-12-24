@@ -2351,8 +2351,8 @@ mod tests {
         assert_eq!(keyword_colors.len(), ThemeId::ALL.len());
 
         let dark_contrib = ThemeContribution {
-            id: "dracula-test".into(),
-            name: "Dracula Test".into(),
+            id: "obsidian-violet-test".into(),
+            name: "Obsidian Violet Test".into(),
             base: "orbit".into(),
             bg_editor: Some("#282a36".into()),
             text_primary: Some("#f8f8f2".into()),
