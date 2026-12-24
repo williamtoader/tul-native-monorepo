@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ### Added
 
+- `tul-gpui` / `tul-studio` / `tul-plugin-abi` / `theme-designer-rs`: reusable searchable `FontPicker` dropdown (`FontPickerItem`, `UiNode::FontPicker`) across Settings (Editor Font & Terminal Font) and Theme Designer (`font_family` / `mono_font_family`), plus Linux UI, monospace, terminal, SVG, and glyph/emoji font fallback chains (`LINUX_UI_FONT_FALLBACKS`, `LINUX_MONO_FONT_FALLBACKS`, `LINUX_GLYPH_FALLBACKS`, `Theme::with_resolved_fonts`) (`P-41`, `T-200`, `T-201`, `T-202`).
 - `tul-plan`: cross-process lockfile concurrency (`NotebookStore::update_locked`), rich CLI filters, `search`, `orient`, `status --compact`, batch `task start`/`done`, `--id-only`, `waiting_review` review gates, `depends_on` DAG validation, explicit `note ack`, Spec Kit `task import`/`spec sync`/`spec check`, locked REST API + Web UI parity, and `scripts/start-tul-plan-web.sh` (`P-36`, Spec 013).
 - `feedback-steer-rs`: first-party development steering plugin with `Cmd+Shift+.` binding, `ActiveContext` capture (file/cursor/selection/panel/theme), layout snapshot & PNG screenshot capture via `libdevtuls`, and one-click agent handoff (`P-38`, Spec 014).
 - `tul-core` / `tul-gpui` / `tul-paint` / `tul-studio`: declarative stack layout policies (`SplitDirection`, `disableSplit`, `disabledSplitDirections`, `disableTabDrop`) enforced on `tul-studio` sidebars and `tul-paint` toolstrip (`P-37`, `T-186`, `T-189`, Spec 015).

@@ -441,7 +441,7 @@ impl TerminalPanel {
             terminal_manager,
             session_id,
             focus_handle: cx.focus_handle(),
-            installed_fonts: cx.text_system().all_font_names(),
+            installed_fonts: tul_gpui::cached_installed_fonts(cx).to_vec(),
             viewport_bounds: Rc::new(Cell::new(Bounds::default())),
             last_grid_size: Rc::new(Cell::new((120, 24))),
             scroll_accum_y: Rc::new(Cell::new(0.0)),
@@ -1212,7 +1212,11 @@ impl Render for TerminalPanel {
                 .bg(rgb(0x0b0f17))
                 .p(px(pad))
                 .font_family(SharedString::from(term_font_family.clone()))
-                .text_size(px(term_font_size))
+                .text_size(px(term_font_size));
+            if let Some(fb) = tul_gpui::linux_glyph_fallbacks(&self.installed_fonts) {
+                out.text_style().font_fallbacks = Some(fb);
+            }
+            let mut out = out
                 .flex()
                 .flex_col()
                 .gap(px(0.0))

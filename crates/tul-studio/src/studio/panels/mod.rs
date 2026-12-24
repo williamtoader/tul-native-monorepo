@@ -3,6 +3,7 @@ pub mod command_palette;
 pub mod console;
 pub mod debugger;
 pub mod file_editor;
+pub mod font_picker;
 pub mod inspector;
 pub mod launcher;
 pub mod local_history;
@@ -24,6 +25,9 @@ pub use command_palette::CommandPaletteView;
 pub use console::ConsolePanel;
 pub use debugger::DebuggerPanel;
 pub use file_editor::FileEditorPanel;
+pub use font_picker::{
+    build_font_picker_items, new_font_picker_state, render_font_picker, FontPickerItem,
+};
 pub use inspector::InspectorPanel;
 pub use launcher::LauncherPanel;
 pub use local_history::LocalHistoryPanel;

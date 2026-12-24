@@ -845,13 +845,23 @@ impl StudioState {
         }
     }
 
+    pub fn resolved_effective_theme(&self, cx: &gpui_kit::App) -> tul_gpui::Theme {
+        let mut theme = self.effective_theme();
+        if let Some(ref fam) = self.settings.editor_font_family
+            && !fam.trim().is_empty()
+        {
+            theme.mono_font_family = fam.trim().to_string().into();
+        }
+        theme.with_resolved_fonts(tul_gpui::cached_installed_fonts(cx))
+    }
+
     pub fn set_preview_plugin_theme(
         &mut self,
         preview: Option<tul_plugin_abi::ThemeContribution>,
         cx: &mut Context<Self>,
     ) {
         self.preview_plugin_theme = preview;
-        let custom = self.effective_theme();
+        let custom = self.resolved_effective_theme(cx);
         let tag = self
             .preview_plugin_theme
             .as_ref()
@@ -939,7 +949,7 @@ impl StudioState {
         self.preview_plugin_theme = None;
         self.settings.plugin_theme_id = Some(contrib.id.clone());
         self.settings_revision += 1;
-        let custom = crate::studio::panels::theme_from_contribution(contrib);
+        let custom = self.resolved_effective_theme(cx);
         if let Some(ws) = self.workspace.as_ref().and_then(|w| w.upgrade()) {
             ws.update(cx, |w, cx| w.set_custom_theme(custom.clone(), cx));
         }
@@ -1125,7 +1135,7 @@ impl StudioState {
         self.plugin_ui_revision += 1;
         self.restore_saved_plugin_theme();
         if let Some(ref contrib) = self.active_plugin_theme {
-            let custom = crate::studio::panels::theme_from_contribution(contrib);
+            let custom = self.resolved_effective_theme(cx);
             if let Some(ws) = self.workspace.as_ref().and_then(|w| w.upgrade()) {
                 let ws_theme = custom.clone();
                 ws.update(cx, |w, cx| w.set_custom_theme(ws_theme, cx));
@@ -1557,13 +1567,17 @@ impl StudioState {
         mutate(&mut self.settings);
         self.debug_stop_on_entry = self.settings.debug_stop_on_entry;
         self.settings_revision += 1;
-        let eff = self.effective_theme();
+        let eff = self.resolved_effective_theme(cx);
         let tag = self
             .preview_plugin_theme
             .as_ref()
             .map(|c| format!("preview:{}", c.id))
             .or_else(|| self.active_plugin_theme.as_ref().map(|c| c.id.clone()))
             .unwrap_or_else(|| self.settings.theme.clone());
+        if let Some(ws) = self.workspace_entity() {
+            let ws_theme = eff.clone();
+            ws.update(cx, |w, cx| w.set_custom_theme(ws_theme, cx));
+        }
         crate::studio::panels::sync_kit_theme_from_tul_theme(
             &eff,
             &tag,
@@ -1634,12 +1648,12 @@ impl StudioState {
         self.active_plugin_theme = None;
         self.settings = StudioSettings::default();
         self.debug_stop_on_entry = self.settings.debug_stop_on_entry;
-        let theme_id = self.settings.theme_id();
         self.settings_revision += 1;
+        let built = self.resolved_effective_theme(cx);
         if let Some(ws) = self.workspace_entity() {
-            ws.update(cx, |w, cx| w.set_theme(theme_id, cx));
+            let ws_theme = built.clone();
+            ws.update(cx, |w, cx| w.set_custom_theme(ws_theme, cx));
         }
-        let built = tul_gpui::Theme::from_id(theme_id);
         crate::studio::panels::sync_kit_theme_from_tul_theme(
             &built,
             &self.settings.theme,
@@ -1660,10 +1674,11 @@ impl StudioState {
         self.settings.plugin_theme_id = None;
         self.settings.set_theme_id(theme_id);
         self.settings_revision += 1;
+        let built = self.resolved_effective_theme(cx);
         if let Some(ws) = self.workspace_entity() {
-            ws.update(cx, |w, cx| w.set_theme(theme_id, cx));
+            let ws_theme = built.clone();
+            ws.update(cx, |w, cx| w.set_custom_theme(ws_theme, cx));
         }
-        let built = tul_gpui::Theme::from_id(theme_id);
         crate::studio::panels::sync_kit_theme_from_tul_theme(
             &built,
             &self.settings.theme,

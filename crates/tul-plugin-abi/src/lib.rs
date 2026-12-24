@@ -615,6 +615,17 @@ pub enum UiNode {
         #[serde(default)]
         tooltip: Option<String>,
     },
+    FontPicker {
+        id: String,
+        #[serde(default)]
+        value: String,
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        placeholder: Option<String>,
+        #[serde(default)]
+        tooltip: Option<String>,
+    },
     Switch {
         id: String,
         label: String,
@@ -917,6 +928,21 @@ impl UiNode {
             id: id.into(),
             value: value.into(),
             label: label.map(ToString::to_string),
+            tooltip: None,
+        }
+    }
+
+    pub fn font_picker(
+        id: impl Into<String>,
+        value: impl Into<String>,
+        label: Option<&str>,
+        placeholder: Option<&str>,
+    ) -> Self {
+        Self::FontPicker {
+            id: id.into(),
+            value: value.into(),
+            label: label.map(ToString::to_string),
+            placeholder: placeholder.map(ToString::to_string),
             tooltip: None,
         }
     }
@@ -1425,5 +1451,11 @@ mono_font_family = "Menlo"
         let h_json = serde_json::to_string(&handoff).unwrap();
         let h_back: AgentHandoffRequest = serde_json::from_str(&h_json).unwrap();
         assert_eq!(h_back, handoff);
+
+        let fp = UiNode::font_picker("tok-mono", "JetBrains Mono", Some("Mono"), Some("Menlo"));
+        let fp_json = serde_json::to_string(&fp).unwrap();
+        assert!(fp_json.contains("\"type\":\"font_picker\""));
+        let fp_back: UiNode = serde_json::from_str(&fp_json).unwrap();
+        assert_eq!(fp_back, fp);
     }
 }

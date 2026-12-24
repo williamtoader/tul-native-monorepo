@@ -500,7 +500,7 @@ impl SvgBuilder {
         let weight = if bold { " font-weight=\"600\"" } else { "" };
         let escaped = xml_escape(text);
         self.body.push_str(&format!(
-            "<text x=\"{x:.1}\" y=\"{y:.1}\" font-family=\"Inter, Helvetica Neue, Arial, sans-serif\" font-size=\"{size:.1}\" fill=\"{fill}\" text-anchor=\"{anchor}\"{weight}>{escaped}</text>\n"
+            "<text x=\"{x:.1}\" y=\"{y:.1}\" font-family=\"Inter, Helvetica Neue, Ubuntu, Cantarell, Noto Sans, DejaVu Sans, Liberation Sans, Arial, sans-serif\" font-size=\"{size:.1}\" fill=\"{fill}\" text-anchor=\"{anchor}\"{weight}>{escaped}</text>\n"
         ));
     }
 

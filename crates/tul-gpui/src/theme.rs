@@ -1,4 +1,160 @@
-use gpui_kit::{rgba, Hsla, SharedString};
+use std::sync::OnceLock;
+
+use gpui_kit::{rgba, App, FontFallbacks, Hsla, SharedString};
+
+/// Ordered UI font fallback chain tuned for Linux desktops (Ubuntu, GNOME/Fedora, Arch, KDE)
+/// as well as cross-platform environments when a theme's primary UI font is unavailable.
+pub const LINUX_UI_FONT_FALLBACKS: &[&str] = &[
+    "Inter",
+    "Ubuntu",
+    "Cantarell",
+    "Adwaita Sans",
+    "Noto Sans",
+    "DejaVu Sans",
+    "Liberation Sans",
+    "IBM Plex Sans",
+    "Roboto",
+    ".SystemUIFont",
+];
+
+/// Ordered monospace font fallback chain tuned for Linux desktops and developer setups
+/// when a theme's primary monospace font (e.g. macOS Menlo) is unavailable.
+pub const LINUX_MONO_FONT_FALLBACKS: &[&str] = &[
+    "JetBrains Mono",
+    "Fira Code",
+    "Ubuntu Mono",
+    "Adwaita Mono",
+    "Noto Sans Mono",
+    "DejaVu Sans Mono",
+    "Liberation Mono",
+    "Hack",
+    "Source Code Pro",
+    "IBM Plex Mono",
+    "Cascadia Mono",
+    "Droid Sans Mono",
+    "Menlo",
+    "Monaco",
+    "Courier New",
+];
+
+/// Ordered glyph/symbol/emoji fallback fonts for Linux to prevent missing-glyph boxes
+/// (Nerd Font / Powerline PUA icons, Unicode symbols, and color emoji).
+pub const LINUX_GLYPH_FALLBACKS: &[&str] = &[
+    "Symbols Nerd Font Mono",
+    "Symbols Nerd Font",
+    "Noto Sans Symbols 2",
+    "Noto Sans Symbols",
+    "DejaVu Sans Mono",
+    "DejaVu Sans",
+    "Noto Color Emoji",
+];
+
+/// Platform-appropriate ultimate UI font fallback when no installed font list is available.
+pub fn default_ui_font_fallback() -> &'static str {
+    if cfg!(target_os = "linux") {
+        "DejaVu Sans"
+    } else {
+        ".SystemUIFont"
+    }
+}
+
+/// Platform-appropriate ultimate monospace font fallback when no installed font list is available.
+pub fn default_mono_font_fallback() -> &'static str {
+    if cfg!(target_os = "linux") {
+        "DejaVu Sans Mono"
+    } else {
+        "Menlo"
+    }
+}
+
+/// Process-wide cached list of installed system font family names.
+pub fn cached_installed_fonts(cx: &App) -> &'static [String] {
+    static INSTALLED_FONTS: OnceLock<Vec<String>> = OnceLock::new();
+    INSTALLED_FONTS
+        .get_or_init(|| cx.text_system().all_font_names())
+        .as_slice()
+}
+
+/// Resolve `configured` against `available` system font families, falling back through
+/// `fallbacks` in order before returning `ultimate_default`.
+pub fn resolve_installed_font(
+    configured: &str,
+    fallbacks: &[&str],
+    available: &[String],
+    ultimate_default: &str,
+) -> String {
+    let trimmed = configured.trim();
+    if available.is_empty() {
+        return if trimmed.is_empty() {
+            ultimate_default.to_string()
+        } else {
+            trimmed.to_string()
+        };
+    }
+    if !trimmed.is_empty()
+        && let Some(exact) = available.iter().find(|f| f.eq_ignore_ascii_case(trimmed))
+    {
+        return exact.clone();
+    }
+    for cand in fallbacks {
+        if let Some(found) = available.iter().find(|f| f.eq_ignore_ascii_case(cand)) {
+            return found.clone();
+        }
+    }
+    if !trimmed.is_empty() {
+        trimmed.to_string()
+    } else {
+        ultimate_default.to_string()
+    }
+}
+
+/// Resolve a UI font family against installed system fonts with Linux-friendly fallbacks.
+pub fn resolve_ui_font(configured: &str, available: &[String]) -> String {
+    resolve_installed_font(
+        configured,
+        LINUX_UI_FONT_FALLBACKS,
+        available,
+        default_ui_font_fallback(),
+    )
+}
+
+/// Resolve a monospace font family against installed system fonts with Linux-friendly fallbacks.
+pub fn resolve_mono_font(configured: &str, available: &[String]) -> String {
+    resolve_installed_font(
+        configured,
+        LINUX_MONO_FONT_FALLBACKS,
+        available,
+        default_mono_font_fallback(),
+    )
+}
+
+/// Build a [`FontFallbacks`] chain containing installed Linux glyph, symbol, and emoji fonts.
+pub fn linux_glyph_fallbacks(available: &[String]) -> Option<FontFallbacks> {
+    if available.is_empty() {
+        if cfg!(target_os = "linux") {
+            return Some(FontFallbacks::from_fonts(
+                LINUX_GLYPH_FALLBACKS
+                    .iter()
+                    .map(|s| (*s).to_string())
+                    .collect(),
+            ));
+        }
+        return None;
+    }
+    let mut matched = Vec::new();
+    for cand in LINUX_GLYPH_FALLBACKS {
+        if let Some(found) = available.iter().find(|f| f.eq_ignore_ascii_case(cand))
+            && !matched.iter().any(|m: &String| m.eq_ignore_ascii_case(found))
+        {
+            matched.push(found.clone());
+        }
+    }
+    if matched.is_empty() {
+        None
+    } else {
+        Some(FontFallbacks::from_fonts(matched))
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ThemeId {
@@ -706,6 +862,13 @@ impl Theme {
         self
     }
 
+    /// Resolve the theme's UI and monospace font families against `available` system fonts.
+    pub fn with_resolved_fonts(mut self, available: &[String]) -> Self {
+        self.font_family = resolve_ui_font(self.font_family.as_ref(), available).into();
+        self.mono_font_family = resolve_mono_font(self.mono_font_family.as_ref(), available).into();
+        self
+    }
+
     pub fn override_tokens(mut self, f: impl FnOnce(&mut Self)) -> Self {
         f(&mut self);
         self
@@ -728,6 +891,71 @@ mod tests {
         assert_eq!(custom.tab_height, 38.0);
         assert_eq!(custom.font_family.as_ref(), "IBM Plex Sans");
         assert_eq!(custom.mono_font_family.as_ref(), "JetBrains Mono");
+    }
+
+    #[test]
+    fn resolves_missing_macos_fonts_to_linux_fallbacks() {
+        let ubuntu_fonts = vec![
+            "Ubuntu".to_string(),
+            "Ubuntu Mono".to_string(),
+            "DejaVu Sans".to_string(),
+            "DejaVu Sans Mono".to_string(),
+        ];
+        assert_eq!(resolve_ui_font("Inter", &ubuntu_fonts), "Ubuntu");
+        assert_eq!(resolve_mono_font("Menlo", &ubuntu_fonts), "Ubuntu Mono");
+        assert_eq!(
+            resolve_mono_font("Courier New", &ubuntu_fonts),
+            "Ubuntu Mono"
+        );
+
+        let fedora_fonts = vec![
+            "Cantarell".to_string(),
+            "Noto Sans".to_string(),
+            "Liberation Mono".to_string(),
+        ];
+        assert_eq!(resolve_ui_font("Inter", &fedora_fonts), "Cantarell");
+        assert_eq!(resolve_mono_font("Menlo", &fedora_fonts), "Liberation Mono");
+    }
+
+    #[test]
+    fn preserves_exact_installed_font_with_canonical_casing() {
+        let available = vec![
+            "JetBrains Mono".to_string(),
+            "Ubuntu".to_string(),
+            "Noto Sans".to_string(),
+        ];
+        assert_eq!(
+            resolve_mono_font("jetbrains mono", &available),
+            "JetBrains Mono"
+        );
+        assert_eq!(resolve_ui_font("noto sans", &available), "Noto Sans");
+    }
+
+    #[test]
+    fn theme_with_resolved_fonts_updates_both_ui_and_mono() {
+        let available = vec!["Noto Sans".to_string(), "DejaVu Sans Mono".to_string()];
+        let theme = Theme::from_id(ThemeId::Orbit).with_resolved_fonts(&available);
+        assert_eq!(theme.font_family.as_ref(), "Noto Sans");
+        assert_eq!(theme.mono_font_family.as_ref(), "DejaVu Sans Mono");
+    }
+
+    #[test]
+    fn linux_glyph_fallbacks_filters_to_installed_symbol_and_emoji_fonts() {
+        let available = vec![
+            "Ubuntu".to_string(),
+            "Noto Color Emoji".to_string(),
+            "DejaVu Sans Mono".to_string(),
+            "Symbols Nerd Font".to_string(),
+        ];
+        let fb = linux_glyph_fallbacks(&available).expect("expected matching fallbacks");
+        assert_eq!(
+            fb.fallback_list(),
+            &[
+                "Symbols Nerd Font".to_string(),
+                "DejaVu Sans Mono".to_string(),
+                "Noto Color Emoji".to_string(),
+            ]
+        );
     }
 }
 

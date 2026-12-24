@@ -755,7 +755,7 @@ impl Render for StudioRootView {
                 .unwrap_or_else(|| format!("{:?}", s.settings.theme_id()));
             (
                 s.command_palette_open,
-                s.effective_theme(),
+                s.resolved_effective_theme(cx),
                 theme_label,
                 pname,
                 s.project_root.clone(),

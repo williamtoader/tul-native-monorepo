@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::select::{SearchableVec, SelectEvent, SelectState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{Disableable as _, Sizable as _};
@@ -19,6 +20,7 @@ use crate::studio::commands::{
     format_shortcut_display, is_customized, keystroke_to_binding_string,
 };
 use crate::studio::lsp::{LspKind, LspServerStatus};
+use crate::studio::panels::font_picker::{new_font_picker_state, render_font_picker, FontPickerItem};
 use crate::studio::panels::{section_heading, segmented_item, segmented_track};
 use crate::studio::settings::StudioSettings;
 use crate::studio::state::StudioState;
@@ -90,7 +92,8 @@ pub struct SettingsPanel {
     recording_command_id: Option<&'static str>,
     editing_command_id: Option<&'static str>,
     edit_shortcut_input: Entity<InputState>,
-    terminal_font_input: Entity<InputState>,
+    editor_font_picker: Entity<SelectState<SearchableVec<FontPickerItem>>>,
+    terminal_font_picker: Entity<SelectState<SearchableVec<FontPickerItem>>>,
     installed_terminal_fonts: Vec<String>,
     all_installed_fonts: Vec<String>,
     edit_error: Option<String>,
@@ -149,29 +152,67 @@ impl SettingsPanel {
         })
         .detach();
 
-        let all_installed_fonts = cx.text_system().all_font_names();
+        let all_installed_fonts = tul_gpui::cached_installed_fonts(cx).to_vec();
         let installed_terminal_fonts =
             StudioSettings::discover_terminal_font_presets(&all_installed_fonts);
-        let current_term_font = StudioSettings::resolve_installed_terminal_font(
-            &studio.read(cx).settings.terminal_font_family,
+        let (current_editor_font, current_term_font, theme_default_mono) = {
+            let st = studio.read(cx);
+            let theme_mono = tul_gpui::resolve_mono_font(
+                st.effective_theme().mono_font_family.as_ref(),
+                &all_installed_fonts,
+            );
+            let term_font = StudioSettings::resolve_installed_terminal_font(
+                &st.settings.terminal_font_family,
+                &all_installed_fonts,
+            );
+            (
+                st.settings.editor_font_family.clone(),
+                term_font,
+                theme_mono,
+            )
+        };
+        let editor_font_picker = new_font_picker_state(
             &all_installed_fonts,
+            current_editor_font.as_deref(),
+            Some(theme_default_mono.as_str()),
+            window,
+            cx,
         );
-        let terminal_font_input = cx.new(|cx| {
-            let mut st = InputState::new(window, cx).placeholder("e.g. Meslo LG S for Powerline");
-            st.set_value(current_term_font, window, cx);
-            st
-        });
-        let st_term_font_enter = studio.clone();
-        cx.subscribe(&terminal_font_input, move |_, state, ev: &InputEvent, cx| {
-            if matches!(ev, InputEvent::PressEnter { .. } | InputEvent::Blur) {
-                let val = state.read(cx).value().trim().to_string();
-                if !val.is_empty() {
-                    st_term_font_enter.update(cx, |s, cx| {
-                        s.update_settings(|cfg| cfg.terminal_font_family = val, cx);
+        let st_editor_font = studio.clone();
+        cx.subscribe(
+            &editor_font_picker,
+            move |_, _, ev: &SelectEvent<SearchableVec<FontPickerItem>>, cx| {
+                if let SelectEvent::Confirm(Some(val)) = ev {
+                    let next = (!val.trim().is_empty()).then(|| val.trim().to_string());
+                    st_editor_font.update(cx, |s, cx| {
+                        s.update_settings(|cfg| cfg.editor_font_family = next, cx);
                     });
                 }
-            }
-        })
+            },
+        )
+        .detach();
+
+        let terminal_font_picker = new_font_picker_state(
+            &all_installed_fonts,
+            Some(current_term_font.as_str()),
+            None,
+            window,
+            cx,
+        );
+        let st_term_font = studio.clone();
+        cx.subscribe(
+            &terminal_font_picker,
+            move |_, _, ev: &SelectEvent<SearchableVec<FontPickerItem>>, cx| {
+                if let SelectEvent::Confirm(Some(val)) = ev {
+                    let trimmed = val.trim().to_string();
+                    if !trimmed.is_empty() {
+                        st_term_font.update(cx, |s, cx| {
+                            s.update_settings(|cfg| cfg.terminal_font_family = trimmed, cx);
+                        });
+                    }
+                }
+            },
+        )
         .detach();
 
         let run_cfg_name_input =
@@ -208,7 +249,8 @@ impl SettingsPanel {
             recording_command_id: None,
             editing_command_id: None,
             edit_shortcut_input,
-            terminal_font_input,
+            editor_font_picker,
+            terminal_font_picker,
             installed_terminal_fonts,
             all_installed_fonts,
             edit_error: None,
@@ -694,6 +736,18 @@ impl SettingsPanel {
             );
         }
 
+        let resolved_editor_font = StudioSettings::resolve_installed_editor_font(
+            settings.editor_font_family.as_deref(),
+            theme.mono_font_family.as_ref(),
+            &self.all_installed_fonts,
+        );
+        let using_custom_editor_font = settings
+            .editor_font_family
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty());
+        let editor_font_picker = self.editor_font_picker.clone();
+        let st_rst_font = self.studio.clone();
+
         appearance
             .child(
                 div()
@@ -704,97 +758,157 @@ impl SettingsPanel {
                     .border_1()
                     .border_color(theme.border)
                     .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(12.0))
+                    .flex_col()
+                    .gap(px(8.0))
                     .child(
                         div()
                             .flex()
-                            .flex_col()
-                            .gap(px(2.0))
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(12.0))
                             .child(
                                 div()
-                                    .text_size(px(12.5))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(theme.text_primary)
-                                    .child("Editor Font Size"),
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(2.0))
+                                    .child(
+                                        div()
+                                            .text_size(px(12.5))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(theme.text_primary)
+                                            .child("Editor Font"),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(11.0))
+                                            .text_color(theme.text_secondary)
+                                            .child(format!(
+                                                "Active: {resolved_editor_font}{} @ {font_size:.0} px — applies immediately to File Editor and Script Editor.",
+                                                if using_custom_editor_font { "" } else { " (Theme Default)" }
+                                            )),
+                                    ),
                             )
                             .child(
                                 div()
-                                    .text_size(px(11.0))
-                                    .text_color(theme.text_secondary)
-                                    .child("Applies immediately to File Editor and Script Editor."),
+                                    .flex_none()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(6.0))
+                                    .child(
+                                        Button::new("settings-font-dec")
+                                            .outline()
+                                            .xsmall()
+                                            .min_w(px(22.0))
+                                            .label("-")
+                                            .tooltip("Decrease editor font size")
+                                            .on_click(move |_, _, cx| {
+                                                st_dec.update(cx, |s, cx| {
+                                                    s.update_settings(
+                                                        |cfg| {
+                                                            cfg.editor_font_size =
+                                                                (cfg.editor_font_size - 1.0)
+                                                                    .clamp(10.0, 24.0);
+                                                        },
+                                                        cx,
+                                                    );
+                                                });
+                                            }),
+                                    )
+                                    .child(
+                                        div()
+                                            .min_w(px(46.0))
+                                            .text_center()
+                                            .text_size(px(12.0))
+                                            .font_family(theme.mono_font_family.clone())
+                                            .child(format!("{font_size:.0} px")),
+                                    )
+                                    .child(
+                                        Button::new("settings-font-inc")
+                                            .outline()
+                                            .xsmall()
+                                            .min_w(px(22.0))
+                                            .label("+")
+                                            .tooltip("Increase editor font size")
+                                            .on_click(move |_, _, cx| {
+                                                st_inc.update(cx, |s, cx| {
+                                                    s.update_settings(
+                                                        |cfg| {
+                                                            cfg.editor_font_size =
+                                                                (cfg.editor_font_size + 1.0)
+                                                                    .clamp(10.0, 24.0);
+                                                        },
+                                                        cx,
+                                                    );
+                                                });
+                                            }),
+                                    )
+                                    .child(
+                                        Button::new("settings-font-reset")
+                                            .ghost()
+                                            .xsmall()
+                                            .label("Reset")
+                                            .tooltip("Reset editor font size to default (13 px)")
+                                            .on_click(move |_, _, cx| {
+                                                st_rst.update(cx, |s, cx| {
+                                                    s.update_settings(
+                                                        |cfg| cfg.editor_font_size = 13.0,
+                                                        cx,
+                                                    );
+                                                });
+                                            }),
+                                    ),
                             ),
                     )
                     .child(
                         div()
-                            .flex_none()
+                            .w_full()
                             .flex()
                             .flex_row()
                             .items_center()
                             .gap(px(6.0))
                             .child(
-                                Button::new("settings-font-dec")
-                                    .outline()
-                                    .xsmall()
-                                    .min_w(px(22.0))
-                                    .label("-")
-                                    .tooltip("Decrease editor font size")
-                                    .on_click(move |_, _, cx| {
-                                        st_dec.update(cx, |s, cx| {
-                                            s.update_settings(
-                                                |cfg| {
-                                                    cfg.editor_font_size =
-                                                        (cfg.editor_font_size - 1.0).clamp(10.0, 24.0);
-                                                },
-                                                cx,
-                                            );
-                                        });
-                                    }),
+                                div().flex_1().min_w_0().child(render_font_picker(
+                                    "settings-editor-font-picker",
+                                    &self.editor_font_picker,
+                                    "Theme Default",
+                                )),
                             )
-                            .child(
-                                div()
-                                    .min_w(px(46.0))
-                                    .text_center()
-                                    .text_size(px(12.0))
-                                    .font_family(theme.mono_font_family.clone())
-                                    .child(format!("{font_size:.0} px")),
-                            )
-                            .child(
-                                Button::new("settings-font-inc")
-                                    .outline()
-                                    .xsmall()
-                                    .min_w(px(22.0))
-                                    .label("+")
-                                    .tooltip("Increase editor font size")
-                                    .on_click(move |_, _, cx| {
-                                        st_inc.update(cx, |s, cx| {
-                                            s.update_settings(
-                                                |cfg| {
-                                                    cfg.editor_font_size =
-                                                        (cfg.editor_font_size + 1.0).clamp(10.0, 24.0);
-                                                },
-                                                cx,
-                                            );
-                                        });
-                                    }),
-                            )
-                            .child(
-                                Button::new("settings-font-reset")
-                                    .ghost()
-                                    .xsmall()
-                                    .label("Reset")
-                                    .tooltip("Reset editor font size to default (13 px)")
-                                    .on_click(move |_, _, cx| {
-                                        st_rst.update(cx, |s, cx| {
-                                            s.update_settings(
-                                                |cfg| cfg.editor_font_size = 13.0,
-                                                cx,
-                                            );
-                                        });
-                                    }),
-                            ),
+                            .when(using_custom_editor_font, |d| {
+                                d.child(
+                                    Button::new("settings-editor-font-reset")
+                                        .ghost()
+                                        .xsmall()
+                                        .label("Use Theme Default")
+                                        .tooltip("Reset editor font family to the active theme default")
+                                        .on_click(move |_, window, cx| {
+                                            st_rst_font.update(cx, |s, cx| {
+                                                s.update_settings(
+                                                    |cfg| cfg.editor_font_family = None,
+                                                    cx,
+                                                );
+                                            });
+                                            editor_font_picker.update(cx, |sel, cx| {
+                                                sel.set_selected_value(&String::new(), window, cx);
+                                            });
+                                        }),
+                                )
+                            }),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .px(px(10.0))
+                            .py(px(6.0))
+                            .rounded(px(5.0))
+                            .bg(theme.bg_editor)
+                            .border_1()
+                            .border_color(theme.border)
+                            .font_family(SharedString::from(resolved_editor_font))
+                            .text_size(px(font_size))
+                            .text_color(theme.text_editor)
+                            .child("fn main() { println!(\"Hello, TulStudio!\"); }"),
                     ),
             )
             .child(self.render_terminal_font_card(settings, theme))
@@ -1793,7 +1907,7 @@ impl SettingsPanel {
         for font in &self.installed_terminal_fonts {
             let active = resolved_font.eq_ignore_ascii_case(font);
             let st_preset = self.studio.clone();
-            let font_input = self.terminal_font_input.clone();
+            let font_picker = self.terminal_font_picker.clone();
             let font_owned = font.clone();
             let btn = Button::new(SharedString::from(format!(
                 "settings-term-font-preset-{}",
@@ -1805,11 +1919,11 @@ impl SettingsPanel {
             let btn = if active { btn.primary() } else { btn.ghost() };
             preset_row = preset_row.child(btn.on_click(move |_, window, cx| {
                 let f = font_owned.clone();
-                let f_input = f.clone();
+                let f_picker = f.clone();
                 st_preset.update(cx, |s, cx| {
                     s.update_settings(|cfg| cfg.terminal_font_family = f, cx);
                 });
-                font_input.update(cx, |inp, cx| inp.set_value(f_input, window, cx));
+                font_picker.update(cx, |sel, cx| sel.set_selected_value(&f_picker, window, cx));
             }));
         }
 
@@ -1923,33 +2037,12 @@ impl SettingsPanel {
             .child(
                 div()
                     .w_full()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(Input::new(&self.terminal_font_input).xsmall()),
-                    )
-                    .child({
-                        let font_input = self.terminal_font_input.clone();
-                        let st_apply = self.studio.clone();
-                        Button::new("settings-term-font-apply")
-                            .outline()
-                            .xsmall()
-                            .label("Apply Font")
-                            .tooltip("Apply custom terminal font family")
-                            .on_click(move |_, _, cx| {
-                                let val = font_input.read(cx).value().trim().to_string();
-                                if !val.is_empty() {
-                                    st_apply.update(cx, |s, cx| {
-                                        s.update_settings(|cfg| cfg.terminal_font_family = val, cx);
-                                    });
-                                }
-                            })
-                    }),
+                    .min_w_0()
+                    .child(render_font_picker(
+                        "settings-term-font-picker",
+                        &self.terminal_font_picker,
+                        "Select terminal font…",
+                    )),
             )
     }
 
@@ -2789,11 +2882,21 @@ impl Render for SettingsPanel {
                             .icon(IconName::RotateCcw)
                             .label("Reset All Defaults")
                             .tooltip("Reset all IDE settings to default values")
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_click(cx.listener(move |this, _, window, cx| {
                                 this.recording_command_id = None;
                                 this.editing_command_id = None;
                                 this.edit_error = None;
                                 st_reset_all.update(cx, |s, cx| s.reset_all_settings(cx));
+                                let default_term_font = StudioSettings::resolve_installed_terminal_font(
+                                    &this.studio.read(cx).settings.terminal_font_family,
+                                    &this.all_installed_fonts,
+                                );
+                                this.editor_font_picker.update(cx, |sel, cx| {
+                                    sel.set_selected_value(&String::new(), window, cx);
+                                });
+                                this.terminal_font_picker.update(cx, |sel, cx| {
+                                    sel.set_selected_value(&default_term_font, window, cx);
+                                });
                             })),
                     ),
             )

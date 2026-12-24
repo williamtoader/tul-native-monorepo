@@ -8,6 +8,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState};
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
+use gpui_kit::component::select::{SearchableVec, SelectEvent, SelectState};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::text::TextView;
@@ -24,6 +25,7 @@ use tul_ui::{
     segmented_track, selectable_row, status_bar, v_divider, Density, GAP_M, GAP_S, PAD,
 };
 
+use crate::studio::panels::font_picker::{new_font_picker_state, render_font_picker, FontPickerItem};
 use crate::studio::state::StudioState;
 
 fn should_sync_plugin_input(
@@ -400,17 +402,22 @@ pub fn sync_kit_theme_from_tul_theme(
     highlight_active_line: bool,
     cx: &mut gpui_kit::App,
 ) {
+    let available = tul_gpui::cached_installed_fonts(cx);
+    let ui_font = tul_gpui::resolve_ui_font(theme.font_family.as_ref(), available);
+    let mono_font = crate::studio::settings::StudioSettings::resolve_installed_editor_font(
+        editor_font_family,
+        theme.mono_font_family.as_ref(),
+        available,
+    );
+
     let kit_id = kit_theme_id_for_tul_theme(theme);
     tul_ui::sync_kit_theme(kit_id, cx);
     let hl = build_highlight_theme_from_tul_theme(theme, highlight_active_line, tag_name);
     let kit = gpui_kit::component::Theme::global_mut(cx);
     kit.colors.caret = theme.editor_chrome.cursor;
     kit.colors.selection = theme.editor_chrome.selection_bg;
-    if let Some(fam) = editor_font_family.filter(|s| !s.trim().is_empty()) {
-        kit.mono_font_family = fam.to_string().into();
-    } else {
-        kit.mono_font_family = theme.mono_font_family.clone();
-    }
+    kit.font_family = ui_font.into();
+    kit.mono_font_family = mono_font.into();
     if let Some(sz) = editor_font_size {
         kit.mono_font_size = px(sz.clamp(10.0, 24.0));
     }
@@ -441,6 +448,8 @@ pub struct PluginPanelView {
     last_synced_input_values: HashMap<String, String>,
     color_pickers: HashMap<String, Entity<ColorPickerState>>,
     last_synced_colors: HashMap<String, String>,
+    font_pickers: HashMap<String, Entity<SelectState<SearchableVec<FontPickerItem>>>>,
+    last_synced_fonts: HashMap<String, String>,
     sliders: HashMap<String, Entity<SliderState>>,
     last_synced_sliders: HashMap<String, f32>,
     mcp_servers: Vec<McpServerSpec>,
@@ -645,6 +654,8 @@ impl PluginPanelView {
             last_synced_input_values: HashMap::new(),
             color_pickers: HashMap::new(),
             last_synced_colors: HashMap::new(),
+            font_pickers: HashMap::new(),
+            last_synced_fonts: HashMap::new(),
             sliders: HashMap::new(),
             last_synced_sliders: HashMap::new(),
             mcp_servers,
@@ -1099,6 +1110,48 @@ impl PluginPanelView {
                 .insert(id.to_string(), hsla_to_hex_compact(c));
         }
         self.color_pickers.insert(id.to_string(), picker.clone());
+        picker
+    }
+
+    fn ensure_font_picker(
+        &mut self,
+        id: &str,
+        value: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<SelectState<SearchableVec<FontPickerItem>>> {
+        if let Some(existing) = self.font_pickers.get(id) {
+            return existing.clone();
+        }
+        let installed = tul_gpui::cached_installed_fonts(cx);
+        let initial = (!value.trim().is_empty()).then_some(value.trim());
+        let picker = new_font_picker_state(installed, initial, None, window, cx);
+        let picker_id = id.to_string();
+        cx.subscribe(
+            &picker,
+            move |this: &mut Self, _, ev: &SelectEvent<SearchableVec<FontPickerItem>>, cx| {
+                if let SelectEvent::Confirm(Some(font)) = ev {
+                    if this.last_synced_fonts.get(&picker_id).map(String::as_str)
+                        == Some(font.as_str())
+                    {
+                        return;
+                    }
+                    this.last_synced_fonts
+                        .insert(picker_id.clone(), font.clone());
+                    this.dispatch_plugin_event(
+                        UiEvent::InputChange {
+                            id: picker_id.clone(),
+                            value: font.clone(),
+                        },
+                        cx,
+                    );
+                }
+            },
+        )
+        .detach();
+        self.last_synced_fonts
+            .insert(id.to_string(), value.trim().to_string());
+        self.font_pickers.insert(id.to_string(), picker.clone());
         picker
     }
 
@@ -2022,6 +2075,53 @@ impl PluginPanelView {
                     el = el.label(lbl.clone());
                 }
                 div().flex_none().child(el).into_any_element()
+            }
+            UiNode::FontPicker {
+                id,
+                value,
+                label,
+                placeholder,
+                tooltip,
+            } => {
+                let picker = self.ensure_font_picker(id, value, window, cx);
+                let trimmed = value.trim().to_string();
+                if self.last_synced_fonts.get(id).map(String::as_str) != Some(trimmed.as_str()) {
+                    if picker.read(cx).selected_value().map(String::as_str)
+                        != Some(trimmed.as_str())
+                    {
+                        picker.update(cx, |sel, cx| sel.set_selected_value(&trimmed, window, cx));
+                    }
+                    self.last_synced_fonts.insert(id.clone(), trimmed);
+                }
+                let a11y = label
+                    .clone()
+                    .or_else(|| tooltip.clone())
+                    .unwrap_or_else(|| id.clone());
+                let ph = placeholder
+                    .clone()
+                    .unwrap_or_else(|| "Select font…".to_string());
+                let el = render_font_picker(self.namespaced_id(id), &picker, ph)
+                    .accessibility_label(a11y);
+                if let Some(lbl) = label {
+                    div()
+                        .flex_none()
+                        .w_full()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(3.0))
+                        .child(
+                            div()
+                                .text_size(px(11.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme.text_secondary)
+                                .child(lbl.clone()),
+                        )
+                        .child(div().w_full().min_w_0().child(el))
+                        .into_any_element()
+                } else {
+                    div().flex_none().w_full().min_w_0().child(el).into_any_element()
+                }
             }
             UiNode::Switch {
                 id,

@@ -1096,6 +1096,15 @@ fn text_field_row(key: &str, label: &str, value: &str, placeholder: &str) -> UiN
     }
 }
 
+fn font_picker_row(key: &str, label: &str, value: &str, placeholder: &str) -> UiNode {
+    UiNode::font_picker(
+        format!("tok-{key}"),
+        value,
+        Some(label),
+        Some(placeholder),
+    )
+}
+
 #[derive(Default)]
 pub struct ThemeDesignerPlugin {
     draft: DesignerDraft,
@@ -1237,8 +1246,8 @@ impl Plugin for ThemeDesignerPlugin {
                     UiNode::section(
                         "TYPOGRAPHY",
                         vec![
-                            text_field_row("font_family", "UI Font Family", &d.font_family, "Inter"),
-                            text_field_row("mono_font_family", "Mono Font Family", &d.mono_font_family, "Menlo"),
+                            font_picker_row("font_family", "UI Font Family", &d.font_family, "Inter"),
+                            font_picker_row("mono_font_family", "Mono Font Family", &d.mono_font_family, "Menlo"),
                         ],
                     ),
                 ]
@@ -1632,14 +1641,16 @@ mod tests {
         assert_eq!(contrib.layout.as_ref().unwrap().header_highlight_active, Some(true));
         assert_eq!(contrib.layout.as_ref().unwrap().stack_border_width, Some(2.0));
 
-        // Verify all tabs stay well below MAX_UI_NODES (2000) and emit ColorPicker/Switch/Slider
+        // Verify all tabs stay well below MAX_UI_NODES (2000) and emit ColorPicker/FontPicker/Switch/Slider
         let mut saw_picker = false;
+        let mut saw_font_picker = false;
         let mut saw_switch = false;
         let mut saw_slider = false;
 
-        fn scan(node: &UiNode, p: &mut bool, sw: &mut bool, sl: &mut bool) {
+        fn scan(node: &UiNode, p: &mut bool, fp: &mut bool, sw: &mut bool, sl: &mut bool) {
             match node {
                 UiNode::ColorPicker { .. } => *p = true,
+                UiNode::FontPicker { .. } => *fp = true,
                 UiNode::Switch { .. } => *sw = true,
                 UiNode::Slider { .. } => *sl = true,
                 UiNode::Column { children, .. }
@@ -1650,7 +1661,7 @@ mod tests {
                 | UiNode::Card { children, .. }
                 | UiNode::Collapsible { children, .. } => {
                     for c in children {
-                        scan(c, p, sw, sl);
+                        scan(c, p, fp, sw, sl);
                     }
                 }
                 _ => {}
@@ -1665,9 +1676,10 @@ mod tests {
                 "tab {tab} exceeded node budget: {}",
                 tree.count_nodes()
             );
-            scan(&tree, &mut saw_picker, &mut saw_switch, &mut saw_slider);
+            scan(&tree, &mut saw_picker, &mut saw_font_picker, &mut saw_switch, &mut saw_slider);
         }
         assert!(saw_picker, "expected ColorPicker nodes");
+        assert!(saw_font_picker, "expected FontPicker nodes");
         assert!(saw_switch, "expected Switch nodes");
         assert!(saw_slider, "expected Slider nodes");
 

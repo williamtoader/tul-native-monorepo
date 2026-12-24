@@ -11,7 +11,7 @@ use crate::actions::{
 };
 use crate::drag::{render_drag_ghost_pill, TulDragPayload};
 use crate::model::{TabContextMenuItem, WorkspaceModel};
-use crate::theme::Theme;
+use crate::theme::{cached_installed_fonts, linux_glyph_fallbacks, Theme};
 use crate::views::container::render_node;
 use crate::views::splitter::bounds_to_rect;
 use crate::views::stack::render_stack;
@@ -56,6 +56,7 @@ impl Render for WorkspaceView {
             )
         };
 
+        let glyph_fallbacks = linux_glyph_fallbacks(cached_installed_fonts(cx));
         let mut root = div()
             .id("tul-workspace-root")
             .size_full()
@@ -63,7 +64,11 @@ impl Render for WorkspaceView {
             .overflow_hidden()
             .bg(theme.bg_base)
             .text_color(theme.text_primary)
-            .font_family(theme.font_family.clone())
+            .font_family(theme.font_family.clone());
+        if let Some(fb) = glyph_fallbacks {
+            root.text_style().font_fallbacks = Some(fb);
+        }
+        let mut root = root
             .key_context("TulWorkspace")
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(|this, _: &CancelOverlay, _w, cx| {
@@ -326,6 +331,7 @@ impl Render for PopoutWorkspaceView {
         let ws_drop = self.workspace.clone();
         let ws_up_out = self.workspace.clone();
 
+        let glyph_fallbacks = linux_glyph_fallbacks(cached_installed_fonts(cx));
         let mut root = div()
             .id(SharedString::from(format!("popout-root-{}", self.popout_id)))
             .size_full()
@@ -333,7 +339,11 @@ impl Render for PopoutWorkspaceView {
             .overflow_hidden()
             .bg(theme.bg_base)
             .text_color(theme.text_primary)
-            .font_family(theme.font_family.clone())
+            .font_family(theme.font_family.clone());
+        if let Some(fb) = glyph_fallbacks {
+            root.text_style().font_fallbacks = Some(fb);
+        }
+        let mut root = root
             .key_context("TulWorkspace")
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(|this, _: &CancelOverlay, _w, cx| {

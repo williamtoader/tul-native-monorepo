@@ -126,11 +126,24 @@ impl StudioSettings {
         self.recent_files.truncate(12);
     }
 
+    pub fn resolve_installed_editor_font(
+        configured: Option<&str>,
+        theme_mono: &str,
+        available: &[String],
+    ) -> String {
+        let primary = configured
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(theme_mono);
+        tul_gpui::resolve_mono_font(primary, available)
+    }
+
     pub fn resolve_installed_terminal_font(configured: &str, available: &[String]) -> String {
+        let fallback_default = tul_gpui::default_mono_font_fallback();
         let trimmed = configured.trim();
         if available.is_empty() {
             return if trimmed.is_empty() {
-                "Menlo".to_string()
+                fallback_default.to_string()
             } else {
                 trimmed.to_string()
             };
@@ -146,15 +159,31 @@ impl StudioSettings {
             "Meslo LG M for Powerline",
             "Meslo LG L for Powerline",
             "JetBrainsMono Nerd Font",
+            "JetBrainsMono NF",
             "Hack Nerd Font",
             "FiraCode Nerd Font",
+            "CaskaydiaMono Nerd Font",
+            "UbuntuMono Nerd Font",
+            "DejaVuSansM Nerd Font",
             "Fira Mono for Powerline",
             "Source Code Pro for Powerline",
             "Roboto Mono for Powerline",
             "DejaVu Sans Mono for Powerline",
+            "JetBrains Mono",
+            "Fira Code",
+            "Ubuntu Mono",
+            "Adwaita Mono",
+            "Noto Sans Mono",
+            "DejaVu Sans Mono",
+            "Liberation Mono",
             "Hack",
+            "Source Code Pro",
+            "IBM Plex Mono",
+            "Cascadia Mono",
+            "Droid Sans Mono",
             "Menlo",
             "Monaco",
+            "Courier New",
         ];
         for cand in FALLBACKS {
             if let Some(found) = available.iter().find(|f| f.eq_ignore_ascii_case(cand)) {
@@ -164,7 +193,7 @@ impl StudioSettings {
         if !trimmed.is_empty() {
             trimmed.to_string()
         } else {
-            "Menlo".to_string()
+            fallback_default.to_string()
         }
     }
 
@@ -183,7 +212,23 @@ impl StudioSettings {
                 }
             } else if matches!(
                 lower.as_str(),
-                "menlo" | "monaco" | "hack" | "sf mono" | "jetbrains mono" | "fira code"
+                "menlo"
+                    | "monaco"
+                    | "hack"
+                    | "sf mono"
+                    | "jetbrains mono"
+                    | "fira code"
+                    | "dejavu sans mono"
+                    | "ubuntu mono"
+                    | "liberation mono"
+                    | "noto sans mono"
+                    | "adwaita mono"
+                    | "source code pro"
+                    | "ibm plex mono"
+                    | "cascadia mono"
+                    | "cascadia code"
+                    | "droid sans mono"
+                    | "inconsolata"
             ) && !standard_mono.contains(name)
             {
                 standard_mono.push(name.clone());
@@ -199,7 +244,19 @@ impl StudioSettings {
             out.push(s);
         }
         if out.is_empty() {
-            out = vec!["Meslo LG S for Powerline".into(), "Menlo".into(), "Monaco".into()];
+            if cfg!(target_os = "linux") {
+                out = vec![
+                    "DejaVu Sans Mono".into(),
+                    "Ubuntu Mono".into(),
+                    "Liberation Mono".into(),
+                ];
+            } else {
+                out = vec![
+                    "Meslo LG S for Powerline".into(),
+                    "Menlo".into(),
+                    "Monaco".into(),
+                ];
+            }
         }
         out
     }
@@ -341,5 +398,36 @@ mod tests {
         assert_eq!(corrupt, StudioSettings::default());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn linux_terminal_and_editor_font_fallbacks_work() {
+        let linux_fonts = vec![
+            "DejaVu Sans".to_string(),
+            "DejaVu Sans Mono".to_string(),
+            "Ubuntu Mono".to_string(),
+            "Noto Sans Mono".to_string(),
+            "Liberation Mono".to_string(),
+        ];
+        assert_eq!(
+            StudioSettings::resolve_installed_terminal_font("Meslo LG S for Powerline", &linux_fonts),
+            "Ubuntu Mono"
+        );
+        assert_eq!(
+            StudioSettings::resolve_installed_editor_font(None, "Menlo", &linux_fonts),
+            "Ubuntu Mono"
+        );
+        assert_eq!(
+            StudioSettings::resolve_installed_editor_font(
+                Some("noto sans mono"),
+                "Menlo",
+                &linux_fonts
+            ),
+            "Noto Sans Mono"
+        );
+        let presets = StudioSettings::discover_terminal_font_presets(&linux_fonts);
+        assert!(presets.contains(&"DejaVu Sans Mono".to_string()));
+        assert!(presets.contains(&"Ubuntu Mono".to_string()));
+        assert!(presets.contains(&"Liberation Mono".to_string()));
     }
 }

@@ -10,7 +10,7 @@ use tul_gpui::{TabContextMenuItem, WorkspaceModel};
 
 use crate::studio::layout::studio_default_layout;
 use crate::studio::panels::{
-    sync_kit_theme_from_tul_theme, theme_from_contribution, CodegenPanel, ConsolePanel,
+    sync_kit_theme_from_tul_theme, CodegenPanel, ConsolePanel,
     DebuggerPanel, FileEditorPanel, InspectorPanel, LauncherPanel, LocalHistoryPanel, PerfPanel,
     PluginPanelView, PreviewPanel, ProjectFilesPanel, ReferencesPanel, ScriptEditorPanel,
     SearchReplacePanel, SettingsPanel, StateInspectorPanel, TerminalPanel, TracePanel,
@@ -293,35 +293,27 @@ pub fn attach_plugin_panels_to_workspace(
 }
 
 pub fn sync_theme_for_studio(studio: &Entity<StudioState>, cx: &mut App) {
-    let (settings, theme_id, plugin_theme) = {
+    let (settings, resolved, tag) = {
         let s = studio.read(cx);
+        let tag = s
+            .active_plugin_theme
+            .as_ref()
+            .map(|c| c.id.clone())
+            .unwrap_or_else(|| s.settings.theme.clone());
         (
             s.settings.clone(),
-            s.settings.theme_id(),
-            s.active_plugin_theme.clone(),
+            s.resolved_effective_theme(cx),
+            tag,
         )
     };
-    if let Some(ref contrib) = plugin_theme {
-        let custom = theme_from_contribution(contrib);
-        sync_kit_theme_from_tul_theme(
-            &custom,
-            &contrib.id,
-            settings.editor_font_family.as_deref(),
-            Some(settings.clamped_font_size()),
-            settings.highlight_active_line,
-            cx,
-        );
-    } else {
-        let built = tul_gpui::Theme::from_id(theme_id);
-        sync_kit_theme_from_tul_theme(
-            &built,
-            &settings.theme,
-            settings.editor_font_family.as_deref(),
-            Some(settings.clamped_font_size()),
-            settings.highlight_active_line,
-            cx,
-        );
-    }
+    sync_kit_theme_from_tul_theme(
+        &resolved,
+        &tag,
+        settings.editor_font_family.as_deref(),
+        Some(settings.clamped_font_size()),
+        settings.highlight_active_line,
+        cx,
+    );
 }
 
 pub fn create_project_session(project_root: Option<PathBuf>, cx: &mut App) -> ProjectSession {
@@ -339,10 +331,7 @@ pub fn create_project_session(project_root: Option<PathBuf>, cx: &mut App) -> Pr
         s.workspace = Some(workspace.downgrade());
     });
 
-    let (initial_theme, initial_plugin_theme) = {
-        let s = studio.read(cx);
-        (s.settings.theme_id(), s.active_plugin_theme.clone())
-    };
+    let initial_resolved_theme = studio.read(cx).resolved_effective_theme(cx);
 
     {
         let st_close_ctx = studio.clone();
@@ -477,12 +466,7 @@ pub fn create_project_session(project_root: Option<PathBuf>, cx: &mut App) -> Pr
     }
 
     workspace.update(cx, |ws, cx| {
-        if let Some(ref contrib) = initial_plugin_theme {
-            let custom = theme_from_contribution(contrib);
-            ws.set_custom_theme(custom, cx);
-        } else {
-            ws.set_theme(initial_theme, cx);
-        }
+        ws.set_custom_theme(initial_resolved_theme, cx);
 
         register_studio_components(ws, &studio, cx);
         let _ = ws.load_layout(studio_default_layout(), cx);
