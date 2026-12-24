@@ -12,7 +12,7 @@ Upgrade `crates/tul-plan` with zero new external dependencies to eliminate recen
 
 **Language/Version**: Rust edition 2024 (workspace toolchain)
 
-**Primary Dependencies**: `serde`, `serde_json`, Rust `std` only (unchanged [Cargo.toml](file:///Users/madnerd/tul-rust/crates/tul-plan/Cargo.toml))
+**Primary Dependencies**: `serde`, `serde_json`, Rust `std` only (unchanged [Cargo.toml](../../crates/tul-plan/Cargo.toml))
 
 **Storage**: `.tul-plan/notebook.json` (JSON schema v1 with additive `#[serde(default)]` fields) + transient lockfile `.tul-plan/notebook.json.lock`
 

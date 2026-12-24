@@ -1,6 +1,6 @@
 # Technical Plan: TulStudio Debugger Subsystem (`tul-dap` & `DebuggerPanel`)
 
-**Spec**: [spec.md](file:///Users/madnerd/tul-rust/specs/005-debugger-subsystem/spec.md) | **Tasks**: [tasks.md](file:///Users/madnerd/tul-rust/specs/005-debugger-subsystem/tasks.md) | **Linked Plans**: `P-5`, `P-10`, `P-19`, `P-25`, `P-26` (`T-47` in `P-11`)
+**Spec**: [spec.md](../../specs/005-debugger-subsystem/spec.md) | **Tasks**: [tasks.md](../../specs/005-debugger-subsystem/tasks.md) | **Linked Plans**: `P-5`, `P-10`, `P-19`, `P-25`, `P-26` (`T-47` in `P-11`)
 
 ---
 

@@ -1,6 +1,6 @@
 # Tasks: IDE & Plugin UI Polish, Design System Unification & Render Architecture Overhaul
 
-**Spec**: [spec.md](file:///Users/madnerd/tul-rust/specs/008-ide-ui-polish-and-architecture/spec.md) | **Plan**: [plan.md](file:///Users/madnerd/tul-rust/specs/008-ide-ui-polish-and-architecture/plan.md) | **Plan ID**: `P-33`
+**Spec**: [spec.md](../../specs/008-ide-ui-polish-and-architecture/spec.md) | **Plan**: [plan.md](../../specs/008-ide-ui-polish-and-architecture/plan.md) | **Plan ID**: `P-33`
 
 ---
 

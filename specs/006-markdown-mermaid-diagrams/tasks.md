@@ -1,6 +1,6 @@
 # Tasks: Mermaid Diagram Rendering in TulStudio Markdown Preview
 
-**Spec**: [spec.md](file:///Users/madnerd/tul-rust/specs/006-markdown-mermaid-diagrams/spec.md) | **Plan**: [plan.md](file:///Users/madnerd/tul-rust/specs/006-markdown-mermaid-diagrams/plan.md) | **Plan ID**: `P-30`
+**Spec**: [spec.md](../../specs/006-markdown-mermaid-diagrams/spec.md) | **Plan**: [plan.md](../../specs/006-markdown-mermaid-diagrams/plan.md) | **Plan ID**: `P-30`
 
 ---
 

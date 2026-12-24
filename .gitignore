@@ -1,17 +1,42 @@
 # Rust / Cargo
-/target
+/target/
 plugins/*/target/
-vendor/
+examples/*/target/
 **/*.rs.bk
 *.pdb
 
-# Project-specific generated / local files
+# Go / Debugger binaries
+examples/**/__debug_bin*
+**/__debug_bin*
+
+# Vendored reference tooling
+vendor/
+
+# Local TulStudio runtime state (keep shareable .tulstudio/run-configs.json)
+.tulstudio/workspace.json
+.tulstudio/plugins/
+.tulstudio/feedback/
+.tulstudio/history/
+crates/*/.tulstudio/
 tul_saved_layout.json
 
-# macOS
+# Local tul-plan lockfiles
+.tul-plan/*.lock
+
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+
+# Logs & temporary artifacts
+*.log
+*.tmp
+
+# macOS / Windows
 .DS_Store
 .AppleDouble
 .LSOverride
+Thumbs.db
 
 # Editors / IDEs
 .idea/

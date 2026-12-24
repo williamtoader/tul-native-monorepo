@@ -1,6 +1,6 @@
 # Tasks: TulStudio Debugger Subsystem (`tul-dap` & `DebuggerPanel`)
 
-**Spec**: [spec.md](file:///Users/madnerd/tul-rust/specs/005-debugger-subsystem/spec.md) | **Plan**: [plan.md](file:///Users/madnerd/tul-rust/specs/005-debugger-subsystem/plan.md)
+**Spec**: [spec.md](../../specs/005-debugger-subsystem/spec.md) | **Plan**: [plan.md](../../specs/005-debugger-subsystem/plan.md)
 
 ---
 

@@ -1,6 +1,6 @@
 # Technical Plan: Viewport-Constrained Scrollable Overflow Menu in `tul-gpui`
 
-**Spec**: [spec.md](file:///Users/madnerd/tul-rust/specs/007-overflow-menu-viewport-scroll/spec.md) | **Tasks**: [tasks.md](file:///Users/madnerd/tul-rust/specs/007-overflow-menu-viewport-scroll/tasks.md) | **Plan ID**: `P-32` (`T-127`, `T-128`)
+**Spec**: [spec.md](../../specs/007-overflow-menu-viewport-scroll/spec.md) | **Tasks**: [tasks.md](../../specs/007-overflow-menu-viewport-scroll/tasks.md) | **Plan ID**: `P-32` (`T-127`, `T-128`)
 
 ---
 

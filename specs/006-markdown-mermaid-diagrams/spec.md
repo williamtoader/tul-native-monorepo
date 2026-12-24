@@ -120,7 +120,7 @@ As a power user who has `@mermaid-js/mermaid-cli` (`mmdc`) installed locally and
 
 ### Measurable Outcomes
 
-- **SC-001**: Opening a Markdown document (including [tul-studio-architecture.html](file:///Users/madnerd/tul-rust/docs/tul-studio-architecture.html) diagrams ported to `.md`, or a spec with flowchart + sequence + state + class + ER blocks) in `Preview` or `Split` mode renders all 5 core Mermaid diagram types inline with crisp typography and theme-matched colors.
+- **SC-001**: Opening a Markdown document (including [tul-studio-architecture.html](../../docs/tul-studio-architecture.html) diagrams ported to `.md`, or a spec with flowchart + sequence + state + class + ER blocks) in `Preview` or `Split` mode renders all 5 core Mermaid diagram types inline with crisp typography and theme-matched colors.
 - **SC-002**: Typing inside a ` ```mermaid ` block in `Split` mode updates the diagram within ~200–350ms without UI frame drops, and transient syntax errors while typing display inline diagnostics without crashing or clearing valid surrounding prose.
 - **SC-003**: 100% of unit tests in `studio::mermaid::tests` (header classification, flowchart/sequence/state/class/ER parsing & layout bounds, complexity cap enforcement, SVG/raster output, and error diagnostics) pass in `cargo test -p tul-studio --lib`.
 - **SC-004**: `tul-ctl audit --name studio` reports 0 errors across `Preview`, `Split`, Diagram/Source toggle, and Zoom lightbox states.

@@ -1,6 +1,6 @@
 # Tasks: Built-in Markdown Previewer in TulStudio
 
-**Spec**: [spec.md](file:///Users/madnerd/tul-rust/specs/003-markdown-preview/spec.md) | **Plan**: [plan.md](file:///Users/madnerd/tul-rust/specs/003-markdown-preview/plan.md) | **Plan ID**: `P-29`
+**Spec**: [spec.md](../../specs/003-markdown-preview/spec.md) | **Plan**: [plan.md](../../specs/003-markdown-preview/plan.md) | **Plan ID**: `P-29`
 
 ---
 

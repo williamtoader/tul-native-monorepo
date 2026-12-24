@@ -1,6 +1,6 @@
 # Technical Plan: Built-in Markdown Previewer in TulStudio
 
-**Spec**: [spec.md](file:///Users/madnerd/tul-rust/specs/003-markdown-preview/spec.md) | **Tasks**: [tasks.md](file:///Users/madnerd/tul-rust/specs/003-markdown-preview/tasks.md) | **Plan ID**: `P-29` (`T-117`, `T-118`, `T-119`, `T-120`)
+**Spec**: [spec.md](../../specs/003-markdown-preview/spec.md) | **Tasks**: [tasks.md](../../specs/003-markdown-preview/tasks.md) | **Plan ID**: `P-29` (`T-117`, `T-118`, `T-119`, `T-120`)
 
 ---
 

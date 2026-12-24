@@ -1,6 +1,6 @@
 # Technical Plan: IDE & Plugin UI Polish, Design System Unification & Render Architecture Overhaul
 
-**Spec**: [spec.md](file:///Users/madnerd/tul-rust/specs/008-ide-ui-polish-and-architecture/spec.md) | **Tasks**: [tasks.md](file:///Users/madnerd/tul-rust/specs/008-ide-ui-polish-and-architecture/tasks.md) | **Audit**: [ide-ui-taste-audit.md](file:///Users/madnerd/tul-rust/docs/ide-ui-taste-audit.md) | **Plan ID**: `P-33` (`T-130`–`T-134`)
+**Spec**: [spec.md](../../specs/008-ide-ui-polish-and-architecture/spec.md) | **Tasks**: [tasks.md](../../specs/008-ide-ui-polish-and-architecture/tasks.md) | **Audit**: [ide-ui-taste-audit.md](../../docs/ide-ui-taste-audit.md) | **Plan ID**: `P-33` (`T-130`–`T-134`)
 
 ---
 

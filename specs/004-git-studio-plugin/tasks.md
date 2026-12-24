@@ -1,6 +1,6 @@
 # Tasks: Git Studio WASM Plugin (`git-studio-rs`)
 
-**Spec**: [spec.md](file:///Users/madnerd/tul-rust/specs/004-git-studio-plugin/spec.md) | **Plan**: [plan.md](file:///Users/madnerd/tul-rust/specs/004-git-studio-plugin/plan.md) | **Linked Plan**: `P-26`
+**Spec**: [spec.md](../../specs/004-git-studio-plugin/spec.md) | **Plan**: [plan.md](../../specs/004-git-studio-plugin/plan.md) | **Linked Plan**: `P-26`
 
 ---
 

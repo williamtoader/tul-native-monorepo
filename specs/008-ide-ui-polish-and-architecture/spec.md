@@ -4,7 +4,7 @@
 **Created**: 2026-12-16  
 **Status**: Draft  
 **Linked Plan / Tasks**: `P-33` / `T-130`, `T-131`, `T-132`, `T-133`, `T-134`  
-**Audit Report**: [docs/ide-ui-taste-audit.md](file:///Users/madnerd/tul-rust/docs/ide-ui-taste-audit.md)  
+**Audit Report**: [docs/ide-ui-taste-audit.md](../../docs/ide-ui-taste-audit.md)  
 **Input**: User request: "review entire ide(plugins and all) ui structure, tell me what has deen done with bad taste in a markdown doc, plan imporvements in a spec"
 
 ---

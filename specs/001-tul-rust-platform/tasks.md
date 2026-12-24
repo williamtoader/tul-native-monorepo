@@ -1,6 +1,6 @@
 # Tasks: tul-rust Platform & TulStudio IDE (Brown-Field Baseline)
 
-**Spec**: [spec.md](file:///Users/madnerd/tul-rust/specs/001-tul-rust-platform/spec.md) | **Plan**: [plan.md](file:///Users/madnerd/tul-rust/specs/001-tul-rust-platform/plan.md)  
+**Spec**: [spec.md](../../specs/001-tul-rust-platform/spec.md) | **Plan**: [plan.md](../../specs/001-tul-rust-platform/plan.md)  
 **Synced with**: `.tul-plan/notebook.json` (`./target/debug/tul-plan status`)
 
 ---

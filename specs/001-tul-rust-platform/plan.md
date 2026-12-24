@@ -1,6 +1,6 @@
 # Technical Plan: tul-rust Platform & TulStudio IDE (Brown-Field Baseline)
 
-**Branch**: `main` | **Date**: 2026-12-16 | **Spec**: [spec.md](file:///Users/madnerd/tul-rust/specs/001-tul-rust-platform/spec.md)
+**Branch**: `main` | **Date**: 2026-12-16 | **Spec**: [spec.md](../../specs/001-tul-rust-platform/spec.md)
 
 ---
 

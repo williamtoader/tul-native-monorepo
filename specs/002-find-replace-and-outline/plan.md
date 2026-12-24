@@ -1,6 +1,6 @@
 # Technical Plan: Workspace Find & Replace & Document Symbol Outline
 
-**Spec**: [spec.md](file:///Users/madnerd/tul-rust/specs/002-find-replace-and-outline/spec.md) | **Task**: `T-42` (`P-10`)
+**Spec**: [spec.md](../../specs/002-find-replace-and-outline/spec.md) | **Task**: `T-42` (`P-10`)
 
 ## Constitution Check
 
