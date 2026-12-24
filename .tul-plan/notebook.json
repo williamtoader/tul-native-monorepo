@@ -1,10 +1,10 @@
 {
   "version": 1,
   "project": "tul-native",
-  "next_plan_id": 41,
-  "next_task_id": 200,
+  "next_plan_id": 42,
+  "next_task_id": 204,
   "next_problem_id": 10,
-  "next_note_id": 170,
+  "next_note_id": 171,
   "plans": [
     {
       "id": "P-1",
@@ -405,6 +405,16 @@
       "spec_path": null,
       "created_at": "2026-12-24T06:23:59Z",
       "updated_at": "2026-12-24T06:47:21Z"
+    },
+    {
+      "id": "P-41",
+      "title": "Font pickers and Linux fallback fonts",
+      "goal": "Provide searchable font pickers everywhere users configure fonts in TulStudio and configure robust Linux font fallback chains",
+      "status": "completed",
+      "crate_scope": "tul-gpui,tul-plugin-abi,tul-studio,theme-designer-rs",
+      "spec_path": null,
+      "created_at": "2026-12-24T06:58:43Z",
+      "updated_at": "2026-12-24T07:05:33Z"
     }
   ],
   "tasks": [
@@ -3674,6 +3684,70 @@
       "verification": "cargo test -p tul-studio --lib (91 passed, 0 failed); cargo run -p tul-lint -- --strict (0 errors, 0 warnings); cargo build -p tul-studio (ok)",
       "created_at": "2026-12-24T06:24:07Z",
       "updated_at": "2026-12-24T06:47:21Z"
+    },
+    {
+      "id": "T-200",
+      "plan_id": "P-41",
+      "title": "Implement Linux font fallback chains and font resolution",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "depends_on": [],
+      "commit": "ff788e9",
+      "verification": "cargo test --workspace --lib (tul-studio 94/94, tul-gpui 23/23, tul-plugin-abi 5/5, tul-style 4/4, tul-ui 6/6; skipped pre-existing sandbox/fixture tests in libdevtuls & tul-dap); cargo run -p tul-lint -- --strict (0 errors, 0 warnings); theme-designer-rs offline tests (3/3) + wasm32-unknown-unknown release build",
+      "created_at": "2026-12-24T06:58:47Z",
+      "updated_at": "2026-12-24T07:05:33Z"
+    },
+    {
+      "id": "T-201",
+      "plan_id": "P-41",
+      "title": "Create shared searchable FontPicker widget and integrate in SettingsPanel",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "depends_on": [],
+      "commit": "ff788e9",
+      "verification": "cargo test --workspace --lib (tul-studio 94/94, tul-gpui 23/23, tul-plugin-abi 5/5, tul-style 4/4, tul-ui 6/6; skipped pre-existing sandbox/fixture tests in libdevtuls & tul-dap); cargo run -p tul-lint -- --strict (0 errors, 0 warnings); theme-designer-rs offline tests (3/3) + wasm32-unknown-unknown release build",
+      "created_at": "2026-12-24T06:58:47Z",
+      "updated_at": "2026-12-24T07:05:33Z"
+    },
+    {
+      "id": "T-202",
+      "plan_id": "P-41",
+      "title": "Add UiNode::FontPicker to plugin ABI, host, and theme-designer-rs",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "depends_on": [],
+      "commit": "ff788e9",
+      "verification": "cargo test --workspace --lib (tul-studio 94/94, tul-gpui 23/23, tul-plugin-abi 5/5, tul-style 4/4, tul-ui 6/6; skipped pre-existing sandbox/fixture tests in libdevtuls & tul-dap); cargo run -p tul-lint -- --strict (0 errors, 0 warnings); theme-designer-rs offline tests (3/3) + wasm32-unknown-unknown release build",
+      "created_at": "2026-12-24T06:58:47Z",
+      "updated_at": "2026-12-24T07:05:33Z"
+    },
+    {
+      "id": "T-203",
+      "plan_id": "P-41",
+      "title": "Verify workspace tests, tul-lint, plugin WASM build, and CHANGELOG",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "depends_on": [],
+      "commit": "ff788e9",
+      "verification": "cargo test --workspace --lib (tul-studio 94/94, tul-gpui 23/23, tul-plugin-abi 5/5, tul-style 4/4, tul-ui 6/6; skipped pre-existing sandbox/fixture tests in libdevtuls & tul-dap); cargo run -p tul-lint -- --strict (0 errors, 0 warnings); theme-designer-rs offline tests (3/3) + wasm32-unknown-unknown release build",
+      "created_at": "2026-12-24T06:58:47Z",
+      "updated_at": "2026-12-24T07:05:33Z"
     }
   ],
   "problems": [
@@ -5494,6 +5568,16 @@
       "body": "Replaced wide center command-palette button on Linux with AppMenuBar and moved compact Search button (ide-topbar-palette) to right_controls; synced menus via apply_studio_menus.",
       "acked": true,
       "created_at": "2026-12-24T06:47:21Z"
+    },
+    {
+      "id": "N-170",
+      "plan_id": "P-41",
+      "task_id": null,
+      "author": "agent",
+      "kind": "progress",
+      "body": "Implemented Linux UI/mono/glyph/terminal/SVG fallback font chains and reusable searchable FontPicker dropdowns across Settings (Editor & Terminal) and theme-designer-rs (UiNode::FontPicker).",
+      "acked": true,
+      "created_at": "2026-12-24T07:05:33Z"
     }
   ]
 }
