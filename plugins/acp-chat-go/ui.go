@@ -41,6 +41,9 @@ type uiNode struct {
 	SubmitLabel   string            `json:"submit_label,omitempty"`
 	Style         string            `json:"style,omitempty"`
 	ClearOnSubmit *bool             `json:"clear_on_submit,omitempty"`
+	MinRows       *int              `json:"min_rows,omitempty"`
+	MaxRows       *int              `json:"max_rows,omitempty"`
+	SubmitOnEnter *bool             `json:"submit_on_enter,omitempty"`
 	ActionID      string            `json:"action_id,omitempty"`
 	ActionLabel   string            `json:"action_label,omitempty"`
 	Left          string            `json:"left,omitempty"`
@@ -207,6 +210,9 @@ func renderChatPanel() uiNode {
 		composerChildren = append(composerChildren, renderSlashCommandPopup(gap))
 	}
 	clearOnSubmit := true
+	minRows := 1
+	maxRows := 6
+	submitOnEnter := true
 	composerChildren = append(composerChildren,
 		uiNode{
 			Type:     "row",
@@ -215,11 +221,14 @@ func renderChatPanel() uiNode {
 			Children: modeButtons,
 		},
 		uiNode{
-			Type:          "text_input",
+			Type:          "text_area",
 			ID:            "chat-input",
-			Placeholder:   "Ask Antigravity (ACP) or type /command (Enter to send)...",
+			Placeholder:   "Ask Antigravity (ACP) or type /command (Enter to send, Shift+Enter newline)...",
 			Style:         "composer",
 			ClearOnSubmit: &clearOnSubmit,
+			MinRows:       &minRows,
+			MaxRows:       &maxRows,
+			SubmitOnEnter: &submitOnEnter,
 		},
 	)
 
