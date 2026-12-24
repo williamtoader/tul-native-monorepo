@@ -16,7 +16,7 @@ enum RunOutcome {
 
 fn print_help() {
     println!(
-        "tul-plan — Unified Planning & Problem Notebook for tul-rust
+        "tul-plan — Unified Planning & Problem Notebook for tul-native
 
 USAGE:
   tul-plan <command> [options]
@@ -2083,7 +2083,7 @@ mod tests {
     #[test]
     fn store_crud_and_atomic_reload() {
         let path = temp_nb_path("crud");
-        let mut nb = Notebook::new("tul-rust".into());
+        let mut nb = Notebook::new("tul-native".into());
         let p = nb
             .add_plan(
                 "Phase 0".into(),
@@ -2209,7 +2209,7 @@ mod tests {
 
     #[test]
     fn next_selects_highest_priority_and_unread_human_notes() {
-        let mut nb = Notebook::new("tul-rust".into());
+        let mut nb = Notebook::new("tul-native".into());
         let p_done = nb
             .add_plan("Old".into(), "Done".into(), "completed".into(), "core".into(), None)
             .unwrap();
@@ -2304,7 +2304,7 @@ mod tests {
     #[test]
     fn task_start_and_done_with_note_updates_notebook() {
         let path = temp_nb_path("start-done");
-        let mut nb = Notebook::new("tul-rust".into());
+        let mut nb = Notebook::new("tul-native".into());
         let p = nb
             .add_plan("Phase 3".into(), "Polish".into(), "active".into(), "tul-ctl".into(), None)
             .unwrap();
@@ -2445,7 +2445,7 @@ mod tests {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         let legacy_json = r#"{
   "version": 1,
-  "project": "tul-rust",
+  "project": "tul-native",
   "next_plan_id": 2,
   "next_task_id": 1,
   "next_problem_id": 1,
@@ -2472,7 +2472,7 @@ mod tests {
 
     #[test]
     fn waiting_review_and_depends_on_validation_and_cleanup() {
-        let mut nb = Notebook::new("tul-rust".into());
+        let mut nb = Notebook::new("tul-native".into());
         let p = nb
             .add_plan("Deps".into(), "Test deps".into(), "active".into(), "tul-plan".into(), None)
             .unwrap();
@@ -2559,7 +2559,7 @@ mod tests {
     #[test]
     fn batch_done_atomicity_start_next_and_complete_plan() {
         let path = temp_nb_path("batch");
-        let mut nb = Notebook::new("tul-rust".into());
+        let mut nb = Notebook::new("tul-native".into());
         let p = nb
             .add_plan("Wave".into(), "Ship wave".into(), "active".into(), "tul-plan".into(), None)
             .unwrap();

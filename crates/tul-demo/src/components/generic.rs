@@ -77,7 +77,7 @@ impl Render for GenericPanelView {
                     div()
                         .text_size(px(13.5))
                         .text_color(theme.text_primary)
-                        .child("Welcome to the TulRUST (GPUI) interactive demo. Create complex, responsive tiling and stacking layouts natively."),
+                        .child("Welcome to the TulNative (GPUI) interactive demo. Create complex, responsive tiling and stacking layouts natively."),
                 )
                 .child(
                     div()

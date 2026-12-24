@@ -1223,8 +1223,8 @@ mod tests {
 
     fn sample_ctx() -> ActiveContext {
         ActiveContext {
-            workspace_root: "/Users/dev/tul-rust".into(),
-            active_file: Some("/Users/dev/tul-rust/crates/tul-studio/src/main.rs".into()),
+            workspace_root: "/Users/dev/tul-native".into(),
+            active_file: Some("/Users/dev/tul-native/crates/tul-studio/src/main.rs".into()),
             mcp_servers: Vec::new(),
             cursor_line: Some(42),
             cursor_col: Some(9),

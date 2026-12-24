@@ -24,7 +24,7 @@ impl Default for ConsoleLogStore {
         Self {
             entries: vec![
                 ConsoleEntry {
-                    text: "TulRUST (GPUI) v0.1.0 initialized.".into(),
+                    text: "TulNative (GPUI) v0.1.0 initialized.".into(),
                     color: None,
                 },
                 ConsoleEntry {

@@ -27,11 +27,11 @@ pub fn ide_preset() -> LayoutConfig {
                         "kind": "howto"
                     })),
                     ItemConfig::component("generic", "README.md").with_state(json!({
-                        "name": "Welcome to TulRUST Demo",
+                        "name": "Welcome to TulNative Demo",
                         "kind": "readme"
                     })),
                     ItemConfig::component("editor", "main.js").with_state(json!({
-                        "text": "// TulRUST GPUI Editor\nconsole.log('IDE Mode');"
+                        "text": "// TulNative GPUI Editor\nconsole.log('IDE Mode');"
                     })),
                     ItemConfig::component("editor", "layout.json").with_state(json!({
                         "isLayoutEditor": true,

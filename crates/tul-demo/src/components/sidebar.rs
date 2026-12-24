@@ -124,7 +124,7 @@ impl Render for SidebarView {
                         .text_size(px(20.0))
                         .font_weight(FontWeight::BOLD)
                         .text_color(theme.accent)
-                        .child("TulRUST"),
+                        .child("TulNative"),
                 )
                 .child(Label::new("GPUI Windowing Toolkit").secondary("Drag & Drop into layout")),
         );

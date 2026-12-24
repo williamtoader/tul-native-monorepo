@@ -151,7 +151,7 @@ impl TargetPreset {
     pub fn label(self) -> &'static str {
         match self {
             Self::DemoApp => "Sandbox Demo App",
-            Self::TulDemo => "TulRUST Demo",
+            Self::TulDemo => "TulNative Demo",
             Self::TulPaint => "TulPaint",
             Self::Custom => "Custom Command",
         }

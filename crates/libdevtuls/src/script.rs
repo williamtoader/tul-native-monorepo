@@ -387,7 +387,7 @@ pub fn demo_tasks_and_resize_script() -> TestScript {
 
 pub fn tul_demo_workspace_script() -> TestScript {
     TestScript {
-        name: "TulRUST Demo — Tab Switch & Splitter Resize".to_string(),
+        name: "TulNative Demo — Tab Switch & Splitter Resize".to_string(),
         description: "Clicks tabs and drags splitters inside the live tul-demo window."
             .to_string(),
         viewport: Some((1280.0, 820.0)),

@@ -1199,8 +1199,8 @@ impl WorkspaceModel {
             .and_then(|s| s.children.first())
             .and_then(|cid| self.engine.get_component_by_id(cid))
             .and_then(|c| c.as_component())
-            .map(|c| format!("{} — TulRUST Popout", c.title))
-            .unwrap_or_else(|| "TulRUST Popout".to_string());
+            .map(|c| format!("{} — TulNative Popout", c.title))
+            .unwrap_or_else(|| "TulNative Popout".to_string());
 
         let (w, h) = match rect_opt {
             Some(r) => (

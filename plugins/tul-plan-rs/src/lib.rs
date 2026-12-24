@@ -872,7 +872,7 @@ mod tests {
     fn sample_plugin() -> TulPlanPlugin {
         TulPlanPlugin {
             notebook: Notebook {
-                project: "tul-rust".into(),
+                project: "tul-native".into(),
                 plans: vec![
                     Plan {
                         id: "P-26".into(),

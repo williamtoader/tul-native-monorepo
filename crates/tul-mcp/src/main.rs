@@ -82,7 +82,7 @@ fn tool_definitions() -> Value {
     json!([
         {
             "name": "doctor",
-            "description": "Check tul-rust environment health (lldb-dap, rust-analyzer, DEVELOPER_DIR)",
+            "description": "Check tul-native environment health (lldb-dap, rust-analyzer, DEVELOPER_DIR)",
             "inputSchema": {
                 "type": "object",
                 "properties": {

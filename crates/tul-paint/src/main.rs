@@ -27,7 +27,7 @@ use crate::panels::layers::LayersPanelView;
 use crate::panels::toolstrip::ToolstripPanelView;
 use crate::shell::PaintShell;
 
-/// Keep GPUI Kit's global component theme synchronized with TulRUST's active theme.
+/// Keep GPUI Kit's global component theme synchronized with TulNative's active theme.
 pub fn sync_kit_theme(theme_id: ThemeId, cx: &mut App) {
     let mode = if theme_id.is_light() {
         ThemeMode::Light

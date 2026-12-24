@@ -735,8 +735,8 @@ impl Render for ScriptEditorPanel {
                     Button::new("script-preset-2")
                         .ghost()
                         .xsmall()
-                        .label("TulRUST Demo")
-                        .tooltip("Load JSON TulRUST Demo preset template")
+                        .label("TulNative Demo")
+                        .tooltip("Load JSON TulNative Demo preset template")
                         .on_click(move |_, _, cx| {
                             st_p2.update(cx, |s, cx| s.load_preset_script(2, cx));
                         }),

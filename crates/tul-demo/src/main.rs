@@ -143,7 +143,7 @@ fn main() {
                 });
 
                 let _ = ws.load_layout(ide_preset(), cx);
-                ws.show_toast("TulRUST IDE Preset Ready", ToastKind::Info, cx);
+                ws.show_toast("TulNative IDE Preset Ready", ToastKind::Info, cx);
             });
 
             let bounds = WindowBounds::Windowed(Bounds::centered(
@@ -155,7 +155,7 @@ fn main() {
                 WindowOptions {
                     window_bounds: Some(bounds),
                     titlebar: Some(TitlebarOptions {
-                        title: Some("TulRUST — GPUI Windowing Toolkit".into()),
+                        title: Some("TulNative — GPUI Windowing Toolkit".into()),
                         ..Default::default()
                     }),
                     focus: true,
@@ -166,7 +166,7 @@ fn main() {
                 move |_window, cx| cx.new(|cx| WorkspaceView::new(workspace.clone(), cx)),
             );
             cx.spawn(async move |_| {
-                win_task.await.expect("Failed to open main TulRUST window");
+                win_task.await.expect("Failed to open main TulNative window");
             })
             .detach();
 

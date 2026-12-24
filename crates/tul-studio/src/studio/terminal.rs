@@ -1540,11 +1540,11 @@ mod tests {
     fn p10k_left_and_right_prompt_with_256_bg_and_csi_cursor_forward() {
         let mut grid = TerminalGrid::default();
         grid.feed(
-            b"\x1b[48;5;31;38;5;255m madnerd \x1b[48;5;238;38;5;31m\xee\x82\xb0\x1b[38;5;250m tul-rust \x1b[0m\x1b[10C\x1b[48;5;238;38;5;255m main \x1b[0m\r\x1b[21Cls",
+            b"\x1b[48;5;31;38;5;255m madnerd \x1b[48;5;238;38;5;31m\xee\x82\xb0\x1b[38;5;250m tul-native \x1b[0m\x1b[10C\x1b[48;5;238;38;5;255m main \x1b[0m\r\x1b[21Cls",
         );
         let text = grid.plain_text();
         assert!(text.contains("madnerd"), "left prompt missing: {text:?}");
-        assert!(text.contains("tul-rust"), "dir segment missing: {text:?}");
+        assert!(text.contains("tul-native"), "dir segment missing: {text:?}");
         assert!(text.contains("main"), "right prompt missing: {text:?}");
         assert!(text.contains("ls"), "typed input missing: {text:?}");
         assert_eq!(grid.cursor_col(), 23);

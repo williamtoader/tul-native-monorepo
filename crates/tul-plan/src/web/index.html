@@ -347,7 +347,7 @@
   <header class="topbar">
     <div class="brand">
       <span>tul-plan</span>
-      <span class="badge" id="project-badge">tul-rust</span>
+      <span class="badge" id="project-badge">tul-native</span>
       <span class="sync-dot" id="sync-status">Live Sync</span>
     </div>
     <div class="controls">
@@ -418,7 +418,7 @@
     <section id="tab-export" class="tab-panel">
       <div class="controls" style="margin-bottom: 10px;">
         <button class="btn btn-primary" onclick="copyMarkdown()">Copy Markdown</button>
-        <a class="btn" href="/api/export.md" download="tul-rust-notebook.md">Download .md</a>
+        <a class="btn" href="/api/export.md" download="tul-native-notebook.md">Download .md</a>
       </div>
       <pre class="md-box" id="md-preview">Loading...</pre>
     </section>
@@ -473,7 +473,7 @@
         if (editing || modalOpen) return;
       }
       notebook = await api("/api/notebook");
-      document.getElementById("project-badge").textContent = notebook.project || "tul-rust";
+      document.getElementById("project-badge").textContent = notebook.project || "tul-native";
       populateFilters();
       renderAll();
       if (activeTab === "export") loadMarkdown();

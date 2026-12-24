@@ -1918,7 +1918,7 @@ impl SettingsPanel {
                     .font_family(SharedString::from(resolved_font.clone()))
                     .text_size(px(term_size))
                     .text_color(theme.text_primary)
-                    .child("   main   ~/tul-rust  ✓ "),
+                    .child("   main   ~/tul-native  ✓ "),
             )
             .child(
                 div()

@@ -522,7 +522,7 @@ impl NotebookStore {
                 .and_then(|p| p.parent())
                 .and_then(|p| p.file_name())
                 .and_then(|n| n.to_str())
-                .unwrap_or("tul-rust")
+                .unwrap_or("tul-native")
                 .to_string();
             return Ok(Notebook::new(project));
         }
