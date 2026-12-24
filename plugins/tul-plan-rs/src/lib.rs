@@ -119,6 +119,8 @@ struct PendingCmd {
     empty_ticks: u32,
 }
 
+const KV_TARGET_PLAN_KEY: &str = "selected_plan_id";
+
 #[derive(Default)]
 pub struct TulPlanPlugin {
     notebook: Notebook,
@@ -126,6 +128,8 @@ pub struct TulPlanPlugin {
     plans_active_only: bool,
     tasks_open_only: bool,
     problems_open_only: bool,
+    selected_plan_id: Option<String>,
+    plan_picker_open: bool,
     task_draft: String,
     note_draft: String,
     last_error: Option<String>,
@@ -180,15 +184,101 @@ impl TulPlanPlugin {
         );
     }
 
-    fn latest_plan_id(&self) -> String {
+    fn target_plan(&self) -> (String, String) {
+        if let Some(ref sel) = self.selected_plan_id
+            && let Some(p) = self.notebook.plans.iter().find(|p| p.id == *sel)
+        {
+            return (p.id.clone(), p.title.clone());
+        }
         self.notebook
             .plans
             .iter()
             .rev()
-            .find(|p| p.status != "completed")
+            .find(|p| p.status == "active")
+            .or_else(|| {
+                self.notebook
+                    .plans
+                    .iter()
+                    .rev()
+                    .find(|p| p.status != "completed" && p.status != "archived")
+            })
             .or_else(|| self.notebook.plans.last())
-            .map(|p| p.id.clone())
-            .unwrap_or_else(|| "P-1".to_string())
+            .map(|p| (p.id.clone(), p.title.clone()))
+            .unwrap_or_else(|| ("P-1".to_string(), String::new()))
+    }
+
+    fn set_target_plan(&mut self, pid: String) {
+        self.selected_plan_id = Some(pid.clone());
+        self.plan_picker_open = false;
+        let _ = host::kv::set_json(KV_TARGET_PLAN_KEY, &pid);
+    }
+
+    fn render_target_plan_selector(&self) -> UiNode {
+        let (target_id, target_title) = self.target_plan();
+        let short_title = if target_title.chars().count() > 38 {
+            let truncated: String = target_title.chars().take(37).collect();
+            format!("{truncated}…")
+        } else {
+            target_title
+        };
+        let mut header_left = vec![
+            txt("Target Plan", true, false, false),
+            UiNode::badge_tone(target_id.clone(), Tone::Accent),
+        ];
+        if !short_title.is_empty() {
+            header_left.push(txt(short_title, false, true, false));
+        }
+        let mut children = vec![UiNode::Row {
+            gap: Some(6.0),
+            pad: None,
+            justify: Some("between".to_string()),
+            children: vec![
+                UiNode::row(6.0, header_left),
+                UiNode::button(
+                    "toggle-plan-picker",
+                    if self.plan_picker_open {
+                        "Close ▴"
+                    } else {
+                        "Change ▾"
+                    },
+                )
+                .with_tooltip("Choose which plan receives quick-added tasks and notes"),
+            ],
+        }];
+
+        if self.plan_picker_open {
+            let mut choices: Vec<&Plan> = self
+                .notebook
+                .plans
+                .iter()
+                .rev()
+                .filter(|p| p.status != "completed" && p.status != "archived")
+                .collect();
+            if choices.len() < 15 {
+                let remaining = 15 - choices.len();
+                choices.extend(
+                    self.notebook
+                        .plans
+                        .iter()
+                        .rev()
+                        .filter(|p| p.status == "completed" || p.status == "archived")
+                        .take(remaining),
+                );
+            }
+            if choices.is_empty() {
+                children.push(txt("No plans loaded yet.", true, false, false));
+            } else {
+                for p in choices {
+                    let label = format!("{} [{}] {}", p.id, p.status, p.title);
+                    children.push(UiNode::selectable_row(
+                        format!("select-target-plan:{}", p.id),
+                        label,
+                        p.id == target_id,
+                    ));
+                }
+            }
+        }
+        UiNode::card(6.0, 4.0, children)
     }
 
     fn render_task_card(&self, t: &Task) -> UiNode {
@@ -227,6 +317,15 @@ impl TulPlanPlugin {
             .iter()
             .filter(|t| t.plan_id == p.id && t.status == "done")
             .count();
+        let (target_id, _) = self.target_plan();
+        let is_target = p.id == target_id;
+        let target_btn = if is_target {
+            UiNode::primary_button(format!("set-target-plan:{}", p.id), "Target ✓")
+                .with_tooltip("Currently receives quick-added tasks and notes")
+        } else {
+            UiNode::button(format!("set-target-plan:{}", p.id), "Target")
+                .with_tooltip("Route quick-added tasks and notes to this plan")
+        };
         let mut children = vec![
             UiNode::row(
                 6.0,
@@ -234,6 +333,7 @@ impl TulPlanPlugin {
                     UiNode::badge(p.id.clone()),
                     UiNode::badge(p.status.clone()),
                     txt(format!("{done}/{total} tasks"), true, false, false),
+                    target_btn,
                 ],
             ),
             txt(&p.title, false, true, false),
@@ -295,6 +395,7 @@ impl TulPlanPlugin {
 
 impl Plugin for TulPlanPlugin {
     fn init(&mut self) {
+        self.selected_plan_id = host::kv::get_json(KV_TARGET_PLAN_KEY).ok();
         self.spawn_refresh();
         host::log("info", "tul-plan-rs initialized");
     }
@@ -367,8 +468,11 @@ impl Plugin for TulPlanPlugin {
                     "problems-filter-toggle" => {
                         self.problems_open_only = !self.problems_open_only
                     }
+                    "toggle-plan-picker" => self.plan_picker_open = !self.plan_picker_open,
                     other => {
-                        if let Some(tid) = other.strip_prefix("task-start:") {
+                        if let Some(pid) = other.strip_prefix("set-target-plan:") {
+                            self.set_target_plan(pid.to_string());
+                        } else if let Some(tid) = other.strip_prefix("task-start:") {
                             self.spawn_cmd(
                                 vec!["task".into(), "start".into(), tid.into()],
                                 CmdKind::Mutate,
@@ -398,7 +502,7 @@ impl Plugin for TulPlanPlugin {
                 if trimmed.is_empty() {
                     return false;
                 }
-                let plan_id = self.latest_plan_id();
+                let (plan_id, _) = self.target_plan();
                 match id.as_str() {
                     "quick-add-task" => {
                         self.task_draft.clear();
@@ -439,7 +543,13 @@ impl Plugin for TulPlanPlugin {
                     _ => false,
                 }
             }
-            UiEvent::SelectRow { .. } => false,
+            UiEvent::SelectRow { id } => {
+                if let Some(pid) = id.strip_prefix("select-target-plan:") {
+                    self.set_target_plan(pid.to_string());
+                    return true;
+                }
+                false
+            }
         }
     }
 
@@ -592,28 +702,30 @@ impl Plugin for TulPlanPlugin {
                 }
             }
             Tab::Tasks => {
-                body.push(UiNode::row(
-                    6.0,
-                    vec![
-                        UiNode::button(
-                            "tasks-filter-toggle",
-                            if self.tasks_open_only {
-                                "Showing: Open Only"
-                            } else {
-                                "Showing: All Tasks"
-                            },
-                        )
-                        .with_tooltip("Toggle open/all tasks filter"),
-                        UiNode::TextInput {
-                            id: "quick-add-task".to_string(),
-                            value: self.task_draft.clone(),
-                            placeholder: "Quick-add P1 task (Enter)...".to_string(),
-                            submit_label: None,
-                            style: Some("inline".to_string()),
-                            clear_on_submit: Some(true),
+                let (target_id, _) = self.target_plan();
+                body.push(self.render_target_plan_selector());
+                body.push(
+                    UiNode::button(
+                        "tasks-filter-toggle",
+                        if self.tasks_open_only {
+                            "Showing: Open Only"
+                        } else {
+                            "Showing: All Tasks"
                         },
-                    ],
-                ));
+                    )
+                    .with_tooltip("Toggle open/all tasks filter"),
+                );
+                body.push(UiNode::TextArea {
+                    id: "quick-add-task".to_string(),
+                    value: self.task_draft.clone(),
+                    placeholder: format!("Quick-add P1 task to {target_id} (Enter)..."),
+                    submit_label: None,
+                    style: Some("inline".to_string()),
+                    clear_on_submit: Some(true),
+                    min_rows: Some(1),
+                    max_rows: Some(5),
+                    submit_on_enter: Some(true),
+                });
                 let cards: Vec<_> = self
                     .notebook
                     .tasks
@@ -669,13 +781,18 @@ impl Plugin for TulPlanPlugin {
                 }
             }
             Tab::Notes => {
-                body.push(UiNode::TextInput {
+                let (target_id, _) = self.target_plan();
+                body.push(self.render_target_plan_selector());
+                body.push(UiNode::TextArea {
                     id: "quick-add-note".to_string(),
                     value: self.note_draft.clone(),
-                    placeholder: "Add progress note (Enter)...".to_string(),
+                    placeholder: format!("Add human note to {target_id} (Enter)..."),
                     submit_label: None,
                     style: Some("inline".to_string()),
                     clear_on_submit: Some(true),
+                    min_rows: Some(1),
+                    max_rows: Some(6),
+                    submit_on_enter: Some(true),
                 });
                 let cards: Vec<_> = self
                     .notebook
@@ -747,3 +864,77 @@ impl Plugin for TulPlanPlugin {
 }
 
 export_plugin!(TulPlanPlugin);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_plugin() -> TulPlanPlugin {
+        TulPlanPlugin {
+            notebook: Notebook {
+                project: "tul-rust".into(),
+                plans: vec![
+                    Plan {
+                        id: "P-26".into(),
+                        title: "IDE Grand Plan".into(),
+                        status: "active".into(),
+                        ..Default::default()
+                    },
+                    Plan {
+                        id: "P-35".into(),
+                        title: "Theme API Parity".into(),
+                        status: "completed".into(),
+                        ..Default::default()
+                    },
+                    Plan {
+                        id: "P-37".into(),
+                        title: "User Feedback Bucket".into(),
+                        status: "active".into(),
+                        ..Default::default()
+                    },
+                    Plan {
+                        id: "P-38".into(),
+                        title: "Steering Feedback Plugin".into(),
+                        status: "draft".into(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn target_plan_defaults_to_latest_active_and_respects_selection() {
+        let mut p = sample_plugin();
+        assert_eq!(p.target_plan().0, "P-37");
+
+        assert!(p.on_event(UiEvent::Click {
+            id: "set-target-plan:P-26".into(),
+        }));
+        assert_eq!(p.target_plan().0, "P-26");
+
+        assert!(p.on_event(UiEvent::Click {
+            id: "toggle-plan-picker".into(),
+        }));
+        assert!(p.plan_picker_open);
+
+        assert!(p.on_event(UiEvent::SelectRow {
+            id: "select-target-plan:P-38".into(),
+        }));
+        assert_eq!(p.target_plan().0, "P-38");
+        assert!(!p.plan_picker_open);
+    }
+
+    #[test]
+    fn tasks_tab_renders_target_plan_selector_and_placeholder() {
+        let mut p = sample_plugin();
+        p.tab = Tab::Tasks;
+        let json = serde_json::to_string(&p.render("tul-plan")).unwrap();
+        assert!(json.contains("toggle-plan-picker"));
+        assert!(json.contains("\"type\":\"text_area\""));
+        assert!(json.contains("Quick-add P1 task to P-37 (Enter)..."));
+        assert!(json.contains("User Feedback Bucket"));
+    }
+}
