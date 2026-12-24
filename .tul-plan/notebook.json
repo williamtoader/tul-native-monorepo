@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "project": "tul-rust",
+  "project": "tul-native",
   "next_plan_id": 40,
   "next_task_id": 199,
   "next_problem_id": 10,
-  "next_note_id": 168,
+  "next_note_id": 169,
   "plans": [
     {
       "id": "P-1",
@@ -219,7 +219,7 @@
     {
       "id": "P-22",
       "title": "Workspace Guardrails, tul-plan CLI Ergonomics & GPUI Hygiene",
-      "goal": "Eliminate recurring agent/dev footguns mined from past tul-rust conversations via AGENTS.md rules, tul-plan CLI upgrades, and GPUI hygiene fixes.",
+      "goal": "Eliminate recurring agent/dev footguns mined from past tul-native conversations via AGENTS.md rules, tul-plan CLI upgrades, and GPUI hygiene fixes.",
       "status": "completed",
       "crate_scope": "AGENTS.md, crates/tul-plan, crates/tul-studio",
       "spec_path": null,
@@ -279,7 +279,7 @@
     {
       "id": "P-28",
       "title": "Spec-Driven Development (Spec Kit) Integration & Brown-Field Platform Spec",
-      "goal": "Clone github/spec-kit, adopt .specify/ templates and constitution in AGENTS.md + workspace skill, and document the brown-field tul-rust platform spec",
+      "goal": "Clone github/spec-kit, adopt .specify/ templates and constitution in AGENTS.md + workspace skill, and document the brown-field tul-native platform spec",
       "status": "completed",
       "crate_scope": ".specify, specs, AGENTS.md, .agents/skills/spec-driven-development",
       "spec_path": null,
@@ -2235,7 +2235,7 @@
       "files": [],
       "depends_on": [],
       "commit": "",
-      "verification": "Cloned github/spec-kit into vendor/spec-kit, scaffolded .specify/, wrote constitution.md, updated AGENTS.md, created SDD skill, and authored specs/001-tul-rust-platform/{spec,plan,tasks}.md",
+      "verification": "Cloned github/spec-kit into vendor/spec-kit, scaffolded .specify/, wrote constitution.md, updated AGENTS.md, created SDD skill, and authored specs/001-tul-native-platform/{spec,plan,tasks}.md",
       "created_at": "2026-12-16T06:10:47Z",
       "updated_at": "2026-12-16T06:11:25Z"
     },
@@ -2978,7 +2978,7 @@
     {
       "id": "T-160",
       "plan_id": "P-26",
-      "title": "tul-rust vertical tabs on the right side text shoul be oriented facing towards left",
+      "title": "tul-native vertical tabs on the right side text shoul be oriented facing towards left",
       "description": "",
       "status": "done",
       "priority": "p1",
@@ -5441,6 +5441,16 @@
       "body": "Prepared repository for public GitHub push: created backup/pre-public-prep-2026-12-24, purged linux-fixes-to-be-merged/, tracked plugins/*/target/, personal .tulstudio/ runtime state, Delve __debug_bin* binaries, and scratch exports from main history (max blob now 3.3 MB); hardened .gitignore; sanitized /Users/madnerd paths; updated LICENSE to MIT Copyright (c) 2026 Wiliam-Ioan Toader with THIRD_PARTY_NOTICES.md (preserving Apache-2.0 on patches/gpui_platform_macos); renamed monokai-pro -> spectrum-pro and dracula -> obsidian-violet; scrubbed third-party trademarks across code, plugins, docs, specs, and notebook.",
       "acked": true,
       "created_at": "2026-12-24T03:33:39Z"
+    },
+    {
+      "id": "N-168",
+      "plan_id": null,
+      "task_id": null,
+      "author": "agent",
+      "kind": "decision",
+      "body": "Renamed project from tul-rust (TulRUST) to tul-native (TulNative) across crates, plugins, docs, READMEs, governance files, specs/001-tul-native-platform, CHANGELOG.md, and tul-plan notebook.",
+      "acked": true,
+      "created_at": "2026-12-24T03:45:25Z"
     }
   ]
 }
