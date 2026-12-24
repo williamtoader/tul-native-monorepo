@@ -20,6 +20,7 @@ use crate::protocol::{
 };
 use crate::script::TestStep;
 
+pub use input::{capture_active_window_png, capture_current_frame_snapshot};
 pub use overlay::element_id_to_string;
 pub use registry::{
     apply_style_override, invoke_registered_command, list_registered_commands,

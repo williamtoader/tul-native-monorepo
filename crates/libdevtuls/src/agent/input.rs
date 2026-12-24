@@ -475,3 +475,48 @@ pub(super) async fn handle_screenshot_async(
         .await
 }
 
+pub fn capture_current_frame_snapshot(cx: &mut App) -> Result<UiSnapshot, RpcError> {
+    let (idx, handle, is_active) = resolve_window(None, cx)?;
+    handle
+        .update(cx, |_, window, _| {
+            snapshot_from_current_frame(window, idx, is_active)
+        })
+        .map_err(|e| RpcError::new("window_error", e.to_string()))
+}
+
+pub async fn capture_active_window_png(
+    cx: &mut gpui_kit::AsyncApp,
+) -> Result<(u32, u32, Vec<u8>), RpcError> {
+    let rgba_img = cx.update(|cx| {
+        let (_idx, handle, _) = resolve_window(None, cx)?;
+        handle
+            .update(cx, |_, window, cx| {
+                render_window_frame(window, cx);
+                window
+                    .render_to_image()
+                    .map_err(|e| RpcError::new("screenshot_failed", e.to_string()))
+            })
+            .map_err(|e| RpcError::new("window_error", e.to_string()))?
+    })?;
+
+    cx.background_executor()
+        .spawn(async move {
+            let (width, height) = rgba_img.dimensions();
+            let mut png_bytes = Vec::new();
+            PngEncoder::new_with_quality(
+                &mut png_bytes,
+                CompressionType::Fast,
+                FilterType::NoFilter,
+            )
+            .write_image(
+                rgba_img.as_raw(),
+                width,
+                height,
+                image::ExtendedColorType::Rgba8,
+            )
+            .map_err(|e| RpcError::new("encode_failed", e.to_string()))?;
+            Ok((width, height, png_bytes))
+        })
+        .await
+}
+
