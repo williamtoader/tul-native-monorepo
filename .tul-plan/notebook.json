@@ -1,10 +1,10 @@
 {
   "version": 1,
   "project": "tul-native",
-  "next_plan_id": 40,
-  "next_task_id": 199,
+  "next_plan_id": 41,
+  "next_task_id": 200,
   "next_problem_id": 10,
-  "next_note_id": 169,
+  "next_note_id": 170,
   "plans": [
     {
       "id": "P-1",
@@ -395,6 +395,16 @@
       "spec_path": "specs/016-integrated-titlebar-topbar",
       "created_at": "2026-12-24T02:46:59Z",
       "updated_at": "2026-12-24T02:54:42Z"
+    },
+    {
+      "id": "P-40",
+      "title": "Linux topbar menu bar and compact search button",
+      "goal": "Replace the wide search button with AppMenuBar on Linux and add a compact Search button",
+      "status": "completed",
+      "crate_scope": "crates/tul-studio/src/studio/",
+      "spec_path": null,
+      "created_at": "2026-12-24T06:23:59Z",
+      "updated_at": "2026-12-24T06:47:21Z"
     }
   ],
   "tasks": [
@@ -3641,6 +3651,29 @@
       "verification": "cargo test -p tul-studio --lib (89 passed, 0 failed), cargo run -p tul-lint -- --strict (0 errors, 0 warnings), cargo build -p tul-studio (ok), live macOS tul-ctl check (single-project ide-topbar [0,0 1440x34], multi-project ide-project-tabs [0,0 1440x34] + ide-topbar [0,34 1440x34], run-config popover items y=96..240)",
       "created_at": "2026-12-24T02:47:01Z",
       "updated_at": "2026-12-24T02:54:42Z"
+    },
+    {
+      "id": "T-199",
+      "plan_id": "P-40",
+      "title": "Render Linux AppMenuBar and compact Search button in ide-topbar",
+      "description": "",
+      "status": "done",
+      "priority": "p2",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [
+        "crates/tul-studio/src/studio/menus.rs",
+        "crates/tul-studio/src/studio/commands.rs",
+        "crates/tul-studio/src/studio/state/mod.rs",
+        "crates/tul-studio/src/studio/window_manager.rs",
+        "crates/tul-studio/src/studio/root.rs",
+        "CHANGELOG.md"
+      ],
+      "depends_on": [],
+      "commit": "f6363e8",
+      "verification": "cargo test -p tul-studio --lib (91 passed, 0 failed); cargo run -p tul-lint -- --strict (0 errors, 0 warnings); cargo build -p tul-studio (ok)",
+      "created_at": "2026-12-24T06:24:07Z",
+      "updated_at": "2026-12-24T06:47:21Z"
     }
   ],
   "problems": [
@@ -5451,6 +5484,16 @@
       "body": "Renamed project from tul-rust (TulRUST) to tul-native (TulNative) across crates, plugins, docs, READMEs, governance files, specs/001-tul-native-platform, CHANGELOG.md, and tul-plan notebook.",
       "acked": true,
       "created_at": "2026-12-24T03:45:25Z"
+    },
+    {
+      "id": "N-169",
+      "plan_id": "P-40",
+      "task_id": "T-199",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Replaced wide center command-palette button on Linux with AppMenuBar and moved compact Search button (ide-topbar-palette) to right_controls; synced menus via apply_studio_menus.",
+      "acked": true,
+      "created_at": "2026-12-24T06:47:21Z"
     }
   ]
 }
