@@ -44,14 +44,59 @@ impl StudioState {
                 return;
             };
             cx.update(|cx| {
-                studio.update(cx, |s, cx| s.set_project_root(dir, cx));
+                studio.update(cx, |s, cx| s.request_open_project(dir, cx));
             });
         })
         .detach();
     }
 
+    pub fn request_open_project(&mut self, dir: PathBuf, cx: &mut Context<Self>) {
+        let canon = canonicalize_or_clone(&dir);
+        if canon == self.project_root {
+            self.pending_open_project = None;
+            self.status_text = format!("Already open: {}", canon.display());
+            self.notify_chrome(cx);
+            return;
+        }
+        self.pending_open_project = Some(canon);
+        self.notify_chrome(cx);
+    }
+
+    pub fn cancel_open_project(&mut self, cx: &mut Context<Self>) {
+        if self.pending_open_project.take().is_some() {
+            self.notify_chrome(cx);
+        }
+    }
+
     pub fn set_project_root(&mut self, dir: PathBuf, cx: &mut Context<Self>) {
         self.save_project_workspace_state(Some(cx));
+        self.pending_open_project = None;
+
+        // Tear down outgoing debug/sandbox sessions and PTY shells before swapping roots.
+        if self.debug_session.is_some() {
+            self.debug_stop(cx);
+        }
+        if self.session.is_some() {
+            self.stop(cx);
+        }
+        if let Ok(mut tm) = self.terminal_manager.lock() {
+            tm.shutdown_all();
+        }
+
+        // Clear all per-project transient state so nothing leaks from the outgoing project.
+        self.active_file_path = None;
+        self.closed_tab_history.clear();
+        self.dirty_files.clear();
+        self.buffer_revisions.clear();
+        self.builtin_editor_decorations.clear();
+        self.references_state = crate::studio::state::ReferencesState::default();
+        self.local_history_target_path = None;
+        self.search_folder_filter = None;
+        self.pending_navigation = None;
+        self.reveal_in_tree_path = None;
+        self.reload_file_path = None;
+        self.lsp_go_status = LspServerStatus::Stopped;
+        self.lsp_plugin_statuses.clear();
 
         let canon = canonicalize_or_clone(&dir);
         self.project_root = canon.clone();
@@ -128,6 +173,16 @@ impl StudioState {
             }
         }
         self.plugin_ui_revision += 1;
+
+        // Reset workspace layout cleanly so no old tabs, splits, or popouts carry over.
+        if let Some(ws) = self.workspace_entity() {
+            let layout = crate::studio::studio_default_layout();
+            let plugin_panels = self.snapshot_plugin_panel_descriptors();
+            let _ = ws.update(cx, |w, cx| {
+                let _ = w.load_layout(layout, cx);
+                crate::studio::window_manager::attach_plugin_panels_snapshot(w, plugin_panels, cx);
+            });
+        }
 
         self.pending_restore_files = ws_state.open_files;
         self.pending_restore_active_file = ws_state.active_file;
@@ -294,6 +349,9 @@ impl StudioState {
                         if let Some(child_node) = ws.engine.node(child_id) {
                             if let NodeKind::Component(comp) = &child_node.kind {
                                 if comp.component_name == component_name {
+                                    if ws.engine.node(&stack_id).is_some_and(|n| n.is_minimized()) {
+                                        ws.toggle_minimize(&stack_id, cx);
+                                    }
                                     ws.set_active_tab(&stack_id, idx, cx);
                                     ws.set_active_stack(Some(stack_id), cx);
                                     return;
@@ -322,6 +380,9 @@ impl StudioState {
                         if let Some(child_node) = ws.engine.node(child_id) {
                             if let NodeKind::Component(comp) = &child_node.kind {
                                 if comp.component_name == component_name {
+                                    if ws.engine.node(&stack_id).is_some_and(|n| n.is_minimized()) {
+                                        ws.toggle_minimize(&stack_id, cx);
+                                    }
                                     ws.set_active_tab(&stack_id, idx, cx);
                                     ws.set_active_stack(Some(stack_id), cx);
                                     return;
@@ -332,22 +393,34 @@ impl StudioState {
                 }
             }
 
-            let target_stack = match component_name {
-                "terminal" | "console" | "debugger" | "trace" | "perf" | "references" => {
-                    Self::find_bottom_stack(ws)
-                }
-                "inspector" | "state_inspector" => ws
-                    .engine
+            let target_stack = if component_name.starts_with("plugin:") {
+                ws.engine
                     .find_first_stack_with_component_type("inspector")
                     .or_else(|| ws.engine.find_first_stack_with_component_type("state_inspector"))
-                    .or_else(|| ws.engine.active_stack().cloned()),
-                "launcher" | "project_files" | "search_replace" => ws
-                    .engine
-                    .find_first_stack_with_component_type("project_files")
-                    .or_else(|| ws.engine.find_first_stack_with_component_type("launcher"))
-                    .or_else(|| ws.engine.active_stack().cloned()),
-                _ => Self::find_center_stack(ws),
+                    .or_else(|| ws.engine.active_stack().cloned())
+            } else {
+                match component_name {
+                    "terminal" | "console" | "debugger" | "trace" | "perf" | "references" => {
+                        Self::find_bottom_stack(ws)
+                    }
+                    "inspector" | "state_inspector" => ws
+                        .engine
+                        .find_first_stack_with_component_type("inspector")
+                        .or_else(|| ws.engine.find_first_stack_with_component_type("state_inspector"))
+                        .or_else(|| ws.engine.active_stack().cloned()),
+                    "launcher" | "project_files" | "search_replace" => ws
+                        .engine
+                        .find_first_stack_with_component_type("project_files")
+                        .or_else(|| ws.engine.find_first_stack_with_component_type("launcher"))
+                        .or_else(|| ws.engine.active_stack().cloned()),
+                    _ => Self::find_center_stack(ws),
+                }
             };
+            if let Some(ref sid) = target_stack
+                && ws.engine.node(sid).is_some_and(|n| n.is_minimized())
+            {
+                ws.toggle_minimize(sid, cx);
+            }
             let cfg = ItemConfig::component(component_name, title);
             ws.add_component(target_stack.as_ref(), cfg, cx);
         });

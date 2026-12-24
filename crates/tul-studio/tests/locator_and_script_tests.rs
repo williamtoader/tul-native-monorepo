@@ -586,6 +586,31 @@ fn studio_default_layout_loads_all_seven_panels() {
 }
 
 #[test]
+fn studio_sidebar_stacks_disable_splitting_while_center_allows_it() {
+    let layout = studio_default_layout();
+    let mut engine = LayoutEngine::new(LayoutSettings::default());
+    engine.load_layout(layout).expect("studio layout loads cleanly");
+
+    let mut left_split_disabled = false;
+    let mut right_split_disabled = false;
+    let mut center_split_allowed = false;
+
+    for sid in engine.get_all_stacks() {
+        let s = engine.node(&sid).unwrap().as_stack().unwrap();
+        match s.tab_position {
+            tul_core::TabPosition::Left => left_split_disabled = s.disable_split,
+            tul_core::TabPosition::Right => right_split_disabled = s.disable_split,
+            tul_core::TabPosition::Top => center_split_allowed = !s.disable_split,
+            _ => {}
+        }
+    }
+
+    assert!(left_split_disabled, "left sidebar stack must disable split");
+    assert!(right_split_disabled, "right sidebar stack must disable split");
+    assert!(center_split_allowed, "center editor stack must allow split");
+}
+
+#[test]
 fn wire_protocol_round_trips_every_request_response_and_event_variant() {
     let snap = sample_snapshot();
     let win = snap.window.clone();

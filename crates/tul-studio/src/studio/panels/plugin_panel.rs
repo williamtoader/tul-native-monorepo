@@ -7,7 +7,7 @@ use std::time::Duration;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::text::TextView;
@@ -175,22 +175,6 @@ pub fn theme_from_contribution(contrib: &ThemeContribution) -> TulTheme {
     apply_color!(close_hover);
     apply_color!(splitter_grip);
 
-    if let Some(ref raw) = contrib.retro_bevel_light {
-        let trimmed = raw.trim();
-        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
-            theme.retro_bevel_light = None;
-        } else if let Some(h) = parse_plugin_hex_color(trimmed) {
-            theme.retro_bevel_light = Some(h);
-        }
-    }
-    if let Some(ref raw) = contrib.retro_bevel_dark {
-        let trimmed = raw.trim();
-        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
-            theme.retro_bevel_dark = None;
-        } else if let Some(h) = parse_plugin_hex_color(trimmed) {
-            theme.retro_bevel_dark = Some(h);
-        }
-    }
     if let Some(ref lay) = contrib.layout {
         if let Some(v) = lay.tab_height
             && v.is_finite()
@@ -450,7 +434,10 @@ pub struct PluginPanelView {
     plugin_id: String,
     panel_id: String,
     inputs: HashMap<String, Entity<InputState>>,
+    textareas: HashMap<String, Entity<TextareaState>>,
     input_clear_on_submit: Rc<RefCell<HashMap<String, bool>>>,
+    textarea_submit_on_enter: Rc<RefCell<HashMap<String, bool>>>,
+    textarea_rows_bounds: HashMap<String, (usize, usize)>,
     last_synced_input_values: HashMap<String, String>,
     color_pickers: HashMap<String, Entity<ColorPickerState>>,
     last_synced_colors: HashMap<String, String>,
@@ -459,7 +446,13 @@ pub struct PluginPanelView {
     mcp_servers: Vec<McpServerSpec>,
     cached_tree: Option<Arc<UiNode>>,
     synced_plugin_rev: u64,
-    last_context_key: (String, Option<String>),
+    last_context_key: (
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ),
     render_epoch: u64,
     last_error: Option<String>,
 }
@@ -471,6 +464,8 @@ struct BgPluginResult {
     open_files: Vec<tul_plugin_abi::OpenFileRequest>,
     decorations: Option<HashMap<String, Vec<tul_plugin_abi::EditorDecoration>>>,
     theme_preview: Option<Option<ThemeContribution>>,
+    snapshot_request: Option<bool>,
+    agent_handoff: Option<tul_plugin_abi::AgentHandoffRequest>,
 }
 
 impl PluginPanelView {
@@ -492,17 +487,15 @@ impl PluginPanelView {
         let mcp_servers = tul_plugin_host::discover_agy_mcp_servers();
         let (pm_init, init_rev, init_ctx, init_ctx_key) = {
             let st = studio.read(cx);
-            let root = st.project_root.to_string_lossy().into_owned();
-            let active = st
-                .active_file_path
-                .as_ref()
-                .map(|p| p.to_string_lossy().into_owned());
-            let ctx = ActiveContext {
-                workspace_root: root.clone(),
-                active_file: active.clone(),
-                mcp_servers: mcp_servers.clone(),
-            };
-            (st.plugin_manager.clone(), st.plugin_ui_revision, ctx, (root, active))
+            let ctx = st.snapshot_active_context(cx, mcp_servers.clone());
+            let key = (
+                ctx.workspace_root.clone(),
+                ctx.active_file.clone(),
+                ctx.active_theme.clone(),
+                ctx.latest_layout_snapshot.clone(),
+                ctx.latest_screenshot.clone(),
+            );
+            (st.plugin_manager.clone(), st.plugin_ui_revision, ctx, key)
         };
 
         // Background tick loop: executes `plugin_on_tick` and (when dirty) `render_panel`
@@ -543,6 +536,8 @@ impl PluginPanelView {
                                 open_files: Vec::new(),
                                 decorations: None,
                                 theme_preview: None,
+                                snapshot_request: None,
+                                agent_handoff: None,
                             },
                             cx,
                         );
@@ -573,20 +568,42 @@ impl PluginPanelView {
                                 let toasts = inst.drain_toasts();
                                 let open_files = inst.drain_open_files();
                                 let theme_preview = inst.take_theme_preview();
-                                Some((Some(tree), clipboard, toasts, open_files, theme_preview, true))
+                                let snapshot_request = inst.take_snapshot_request();
+                                let agent_handoff = inst.take_agent_handoff();
+                                Some((
+                                    Some(tree),
+                                    clipboard,
+                                    toasts,
+                                    open_files,
+                                    theme_preview,
+                                    snapshot_request,
+                                    agent_handoff,
+                                    true,
+                                ))
                             }
                             Ok(false) => {
                                 let tp = inst.take_theme_preview();
-                                if tp.is_some() {
-                                    Some((None, None, Vec::new(), Vec::new(), tp, false))
+                                let sr = inst.take_snapshot_request();
+                                let ah = inst.take_agent_handoff();
+                                if tp.is_some() || sr.is_some() || ah.is_some() {
+                                    Some((None, None, Vec::new(), Vec::new(), tp, sr, ah, false))
                                 } else {
                                     None
                                 }
                             }
-                            Err(err) => Some((Some(Err(err)), None, Vec::new(), Vec::new(), None, false)),
+                            Err(err) => Some((
+                                Some(Err(err)),
+                                None,
+                                Vec::new(),
+                                Vec::new(),
+                                None,
+                                None,
+                                None,
+                                false,
+                            )),
                         }
                     }?;
-                    let decorations = if out.5 {
+                    let decorations = if out.7 {
                         pm_bg.try_lock().ok().map(|g| g.all_editor_decorations())
                     } else {
                         None
@@ -598,6 +615,8 @@ impl PluginPanelView {
                         open_files: out.3,
                         decorations,
                         theme_preview: out.4,
+                        snapshot_request: out.5,
+                        agent_handoff: out.6,
                     })
                 })
                 .await;
@@ -619,7 +638,10 @@ impl PluginPanelView {
             plugin_id,
             panel_id,
             inputs: HashMap::new(),
+            textareas: HashMap::new(),
             input_clear_on_submit: Rc::new(RefCell::new(HashMap::new())),
+            textarea_submit_on_enter: Rc::new(RefCell::new(HashMap::new())),
+            textarea_rows_bounds: HashMap::new(),
             last_synced_input_values: HashMap::new(),
             color_pickers: HashMap::new(),
             last_synced_colors: HashMap::new(),
@@ -638,14 +660,7 @@ impl PluginPanelView {
 
     fn current_active_context(&self, cx: &App) -> ActiveContext {
         let st = self.studio.read(cx);
-        ActiveContext {
-            workspace_root: st.project_root.to_string_lossy().into_owned(),
-            active_file: st
-                .active_file_path
-                .as_ref()
-                .map(|p| p.to_string_lossy().into_owned()),
-            mcp_servers: self.mcp_servers.clone(),
-        }
+        st.snapshot_active_context(cx, self.mcp_servers.clone())
     }
 
     fn apply_bg_result(&mut self, out: BgPluginResult, cx: &mut Context<Self>) {
@@ -662,13 +677,24 @@ impl PluginPanelView {
         }
         self.flush_host_side_effects(out.clipboard, out.toasts, cx);
         let has_open_files = !out.open_files.is_empty();
-        if out.decorations.is_some() || has_open_files || out.theme_preview.is_some() {
+        if out.decorations.is_some()
+            || has_open_files
+            || out.theme_preview.is_some()
+            || out.snapshot_request.is_some()
+            || out.agent_handoff.is_some()
+        {
             self.studio.update(cx, |s, cx| {
                 if let Some(preview) = out.theme_preview {
                     s.set_preview_plugin_theme(preview, cx);
                 }
                 if let Some(decs) = out.decorations {
                     s.plugin_editor_decorations = decs;
+                }
+                if let Some(include_shot) = out.snapshot_request {
+                    s.capture_feedback_snapshot(include_shot, None, cx);
+                }
+                if let Some(handoff) = out.agent_handoff {
+                    s.handle_plugin_agent_handoff(handoff, cx);
                 }
                 for req in out.open_files {
                 let target_path = if let Some(content) = req.content {
@@ -714,7 +740,15 @@ impl PluginPanelView {
                         guard.plugin_handle(&pid)
                     };
                     if let Some(inst_arc) = inst_arc {
-                        let (tree, clipboard, toasts, open_files, theme_preview) = {
+                        let (
+                            tree,
+                            clipboard,
+                            toasts,
+                            open_files,
+                            theme_preview,
+                            snapshot_request,
+                            agent_handoff,
+                        ) = {
                             let mut inst = inst_arc.lock().unwrap_or_else(|e| e.into_inner());
                             inst.set_active_context(active_ctx);
                             (
@@ -723,6 +757,8 @@ impl PluginPanelView {
                                 inst.drain_toasts(),
                                 inst.drain_open_files(),
                                 inst.take_theme_preview(),
+                                inst.take_snapshot_request(),
+                                inst.take_agent_handoff(),
                             )
                         };
                         let decorations = pm.try_lock().ok().map(|g| g.all_editor_decorations());
@@ -733,6 +769,8 @@ impl PluginPanelView {
                             open_files,
                             decorations,
                             theme_preview,
+                            snapshot_request,
+                            agent_handoff,
                         }
                     } else {
                         BgPluginResult {
@@ -742,6 +780,8 @@ impl PluginPanelView {
                             open_files: Vec::new(),
                             decorations: None,
                             theme_preview: None,
+                            snapshot_request: None,
+                            agent_handoff: None,
                         }
                     }
                 })
@@ -809,7 +849,16 @@ impl PluginPanelView {
                         mgr.plugin_handle(&pid)
                     };
                     if let Some(inst_arc) = inst_arc {
-                        let (tree, want_decorations, clipboard, toasts, open_files, theme_preview) = {
+                        let (
+                            tree,
+                            want_decorations,
+                            clipboard,
+                            toasts,
+                            open_files,
+                            theme_preview,
+                            snapshot_request,
+                            agent_handoff,
+                        ) = {
                             let mut inst = inst_arc.lock().unwrap_or_else(|e| e.into_inner());
                             inst.set_active_context(active_ctx);
                             let event_res = inst.dispatch_event(&event);
@@ -825,6 +874,8 @@ impl PluginPanelView {
                                 inst.drain_toasts(),
                                 inst.drain_open_files(),
                                 inst.take_theme_preview(),
+                                inst.take_snapshot_request(),
+                                inst.take_agent_handoff(),
                             )
                         };
                         let decorations = if want_decorations {
@@ -837,6 +888,8 @@ impl PluginPanelView {
                             && toasts.is_empty()
                             && open_files.is_empty()
                             && theme_preview.is_none()
+                            && snapshot_request.is_none()
+                            && agent_handoff.is_none()
                         {
                             None
                         } else {
@@ -847,6 +900,8 @@ impl PluginPanelView {
                                 open_files,
                                 decorations,
                                 theme_preview,
+                                snapshot_request,
+                                agent_handoff,
                             })
                         }
                     } else {
@@ -857,6 +912,8 @@ impl PluginPanelView {
                             open_files: Vec::new(),
                             decorations: None,
                             theme_preview: None,
+                            snapshot_request: None,
+                            agent_handoff: None,
                         })
                     }
                 })
@@ -922,6 +979,79 @@ impl PluginPanelView {
         .detach();
         self.inputs.insert(id.to_string(), input.clone());
         input
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn ensure_textarea(
+        &mut self,
+        id: &str,
+        placeholder: &str,
+        min_rows: usize,
+        max_rows: usize,
+        submit_on_enter: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<TextareaState> {
+        if let Some(existing) = self.textareas.get(id) {
+            return existing.clone();
+        }
+        let ph = placeholder.to_string();
+        let ta = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .placeholder(ph)
+                .soft_wrap(true)
+                .auto_grow(min_rows, max_rows)
+                .submit_on_enter(submit_on_enter)
+        });
+        let ta_id = id.to_string();
+        let clear_map = self.input_clear_on_submit.clone();
+        let submit_map = self.textarea_submit_on_enter.clone();
+        cx.subscribe_in(
+            &ta,
+            window,
+            move |this: &mut Self, state, ev: &InputEvent, window, cx| match ev {
+                InputEvent::Change => {
+                    let val = state.read(cx).value().to_string();
+                    this.last_synced_input_values
+                        .insert(ta_id.clone(), val.clone());
+                    this.dispatch_plugin_event(
+                        UiEvent::InputChange {
+                            id: ta_id.clone(),
+                            value: val,
+                        },
+                        cx,
+                    );
+                }
+                InputEvent::PressEnter { secondary, shift } => {
+                    // gpui-base always emits PressEnter even when inserting a newline,
+                    // so gate submission explicitly by (submit_on_enter, secondary, shift).
+                    let soe = submit_map.borrow().get(&ta_id).copied().unwrap_or(true);
+                    if !should_submit_textarea_enter(soe, *secondary, *shift) {
+                        return;
+                    }
+                    let val = state.read(cx).value().to_string();
+                    let should_clear = clear_map.borrow().get(&ta_id).copied().unwrap_or(false);
+                    if should_clear {
+                        state.update(cx, |s, cx| s.set_value("", window, cx));
+                        this.last_synced_input_values
+                            .insert(ta_id.clone(), String::new());
+                    }
+                    this.dispatch_plugin_event(
+                        UiEvent::InputSubmit {
+                            id: ta_id.clone(),
+                            value: val,
+                        },
+                        cx,
+                    );
+                }
+                _ => {}
+            },
+        )
+        .detach();
+        self.textarea_rows_bounds
+            .insert(id.to_string(), (min_rows, max_rows));
+        self.textareas.insert(id.to_string(), ta.clone());
+        ta
     }
 
     fn ensure_color_picker(
@@ -1587,6 +1717,147 @@ impl PluginPanelView {
                 }
                 row.into_any_element()
             }
+            UiNode::TextArea {
+                id,
+                value,
+                placeholder,
+                submit_label,
+                style,
+                clear_on_submit,
+                min_rows,
+                max_rows,
+                submit_on_enter,
+            } => {
+                let min_r = min_rows.unwrap_or(1).clamp(1, 12) as usize;
+                let max_r = max_rows.unwrap_or(6).clamp(min_r as u32, 20) as usize;
+                let is_composer = style.as_deref() == Some("composer")
+                    || (style.is_none() && submit_label.is_some());
+                let should_clear = clear_on_submit.unwrap_or(is_composer);
+                let should_submit_enter = submit_on_enter.unwrap_or(is_composer || should_clear);
+
+                let ta_state = self.ensure_textarea(
+                    id,
+                    placeholder,
+                    min_r,
+                    max_r,
+                    should_submit_enter,
+                    window,
+                    cx,
+                );
+                self.input_clear_on_submit
+                    .borrow_mut()
+                    .insert(id.clone(), should_clear);
+                let prev_soe = self
+                    .textarea_submit_on_enter
+                    .borrow_mut()
+                    .insert(id.clone(), should_submit_enter);
+                if prev_soe != Some(should_submit_enter) {
+                    ta_state.update(cx, |s, cx| s.set_submit_on_enter(should_submit_enter, cx));
+                }
+                if self.textarea_rows_bounds.get(id).copied() != Some((min_r, max_r)) {
+                    ta_state.update(cx, |s, cx| s.set_auto_grow(min_r, max_r, cx));
+                    self.textarea_rows_bounds.insert(id.clone(), (min_r, max_r));
+                }
+
+                let (current_value, is_focused) = {
+                    let st = ta_state.read(cx);
+                    (
+                        st.value().to_string(),
+                        st.focus_handle(cx).is_focused(window),
+                    )
+                };
+                if should_sync_plugin_input(
+                    value,
+                    self.last_synced_input_values.get(id).map(String::as_str),
+                    &current_value,
+                    is_focused,
+                ) {
+                    let synced = value.clone();
+                    ta_state.update(cx, |s, cx| s.set_value(synced.clone(), window, cx));
+                    self.last_synced_input_values.insert(id.clone(), synced);
+                } else if current_value == *value {
+                    self.last_synced_input_values
+                        .insert(id.clone(), value.clone());
+                }
+
+                let ta_id = id.clone();
+                let mut row = if is_composer {
+                    div()
+                        .flex_none()
+                        .w_full()
+                        .min_w_0()
+                        .p(px(8.0))
+                        .border_t_1()
+                        .border_color(theme.border)
+                        .bg(theme.bg_tab)
+                        .flex()
+                        .flex_row()
+                        .items_end()
+                        .gap(px(GAP_S))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .child(Textarea::new(&ta_state).small()),
+                        )
+                } else if in_row {
+                    div()
+                        .flex_1()
+                        .min_w(px(120.0))
+                        .max_w_full()
+                        .flex()
+                        .flex_row()
+                        .items_end()
+                        .gap(px(GAP_S))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .child(Textarea::new(&ta_state).xsmall()),
+                        )
+                } else {
+                    div()
+                        .flex_none()
+                        .w_full()
+                        .min_w_0()
+                        .flex()
+                        .flex_row()
+                        .items_end()
+                        .gap(px(GAP_S))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .child(Textarea::new(&ta_state).xsmall()),
+                        )
+                };
+                if let Some(lbl) = submit_label
+                    && !lbl.is_empty()
+                {
+                    let st_for_submit = ta_state.clone();
+                    let btn = Button::new(self.namespaced_id(&format!("{id}-submit")))
+                        .primary()
+                        .label(lbl.clone())
+                        .tooltip(format!("Submit `{}`", lbl));
+                    let btn = if is_composer { btn.small() } else { btn.xsmall() };
+                    row = row.child(btn.on_click(cx.listener(move |this, _, window, cx| {
+                        let val = st_for_submit.read(cx).value().to_string();
+                        if should_clear {
+                            st_for_submit.update(cx, |s, cx| s.set_value("", window, cx));
+                            this.last_synced_input_values
+                                .insert(ta_id.clone(), String::new());
+                        }
+                        this.dispatch_plugin_event(
+                            UiEvent::InputSubmit {
+                                id: ta_id.clone(),
+                                value: val,
+                            },
+                            cx,
+                        );
+                    })));
+                }
+                row.into_any_element()
+            }
             UiNode::Badge { text, tone } => {
                 let mut pill = badge_pill(text.clone(), theme);
                 pill = match tone {
@@ -1864,18 +2135,17 @@ impl PluginPanelView {
 impl Render for PluginPanelView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.ctx.theme(cx);
-        let (pm, plugin_rev, ctx_key) = {
+        let (pm, plugin_rev, active_ctx, ctx_key) = {
             let st = self.studio.read(cx);
-            (
-                st.plugin_manager.clone(),
-                st.plugin_ui_revision,
-                (
-                    st.project_root.to_string_lossy().into_owned(),
-                    st.active_file_path
-                        .as_ref()
-                        .map(|p| p.to_string_lossy().into_owned()),
-                ),
-            )
+            let ctx = st.snapshot_active_context(cx, self.mcp_servers.clone());
+            let key = (
+                ctx.workspace_root.clone(),
+                ctx.active_file.clone(),
+                ctx.active_theme.clone(),
+                ctx.latest_layout_snapshot.clone(),
+                ctx.latest_screenshot.clone(),
+            );
+            (st.plugin_manager.clone(), st.plugin_ui_revision, ctx, key)
         };
         let is_enabled = {
             let st = self.studio.read(cx);
@@ -1886,12 +2156,7 @@ impl Render for PluginPanelView {
         };
         if is_enabled && (plugin_rev != self.synced_plugin_rev || ctx_key != self.last_context_key) {
             self.synced_plugin_rev = plugin_rev;
-            self.last_context_key = ctx_key.clone();
-            let active_ctx = ActiveContext {
-                workspace_root: ctx_key.0,
-                active_file: ctx_key.1,
-                mcp_servers: self.mcp_servers.clone(),
-            };
+            self.last_context_key = ctx_key;
             self.schedule_background_render_with_ctx(pm, active_ctx, cx);
         }
 
@@ -1958,6 +2223,14 @@ impl Render for PluginPanelView {
             .flex()
             .flex_col()
             .child(body)
+    }
+}
+
+fn should_submit_textarea_enter(submit_on_enter: bool, secondary: bool, shift: bool) -> bool {
+    if submit_on_enter {
+        !shift
+    } else {
+        secondary
     }
 }
 
@@ -2130,8 +2403,6 @@ mod tests {
             drop_zone: Some("#00008033".into()),
             close_hover: Some("#ff2222".into()),
             splitter_grip: Some("#666666aa".into()),
-            retro_bevel_light: Some("none".into()),
-            retro_bevel_dark: Some("#303030".into()),
             layout: Some(tul_plugin_abi::ThemeLayoutContribution {
                 tab_height: Some(999.0),
                 splitter_size: Some(0.0),
@@ -2154,8 +2425,6 @@ mod tests {
         assert_eq!(t.text_editor, rgba(0x111111ff).into());
         assert_eq!(t.success, rgba(0x008800ff).into());
         assert_eq!(t.close_hover, rgba(0xff2222ff).into());
-        assert_eq!(t.retro_bevel_light, None);
-        assert_eq!(t.retro_bevel_dark, Some(rgba(0x303030ff).into()));
         assert_eq!(t.tab_height, 72.0);
         assert_eq!(t.splitter_size, 1.0);
         assert_eq!(t.radius_panel, 12.0);
@@ -2167,5 +2436,20 @@ mod tests {
         assert!(t.header_highlight_active);
         assert_eq!(t.font_family.as_ref(), "IBM Plex Sans");
         assert_eq!(t.mono_font_family.as_ref(), "JetBrains Mono");
+    }
+
+    #[test]
+    fn textarea_enter_submit_gating_covers_all_combinations() {
+        // submit_on_enter = true: Enter and Cmd/Ctrl+Enter submit; Shift+Enter inserts newline
+        assert!(should_submit_textarea_enter(true, false, false));
+        assert!(should_submit_textarea_enter(true, true, false));
+        assert!(!should_submit_textarea_enter(true, false, true));
+        assert!(!should_submit_textarea_enter(true, true, true));
+
+        // submit_on_enter = false: only Cmd/Ctrl+Enter submits; Enter and Shift+Enter insert newline
+        assert!(!should_submit_textarea_enter(false, false, false));
+        assert!(should_submit_textarea_enter(false, true, false));
+        assert!(!should_submit_textarea_enter(false, false, true));
+        assert!(should_submit_textarea_enter(false, true, true));
     }
 }

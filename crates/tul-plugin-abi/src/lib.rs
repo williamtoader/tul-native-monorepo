@@ -189,10 +189,6 @@ pub struct ThemeContribution {
     #[serde(default)]
     pub splitter_grip: Option<String>,
     #[serde(default)]
-    pub retro_bevel_light: Option<String>,
-    #[serde(default)]
-    pub retro_bevel_dark: Option<String>,
-    #[serde(default)]
     pub layout: Option<ThemeLayoutContribution>,
     #[serde(default)]
     pub editor: Option<EditorChromeContribution>,
@@ -315,17 +311,6 @@ fn validate_hex_color(field: &str, raw: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_optional_hex_or_none(field: &str, raw: Option<&str>) -> Result<(), String> {
-    let Some(val) = raw else {
-        return Ok(());
-    };
-    let trimmed = val.trim();
-    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
-        return Ok(());
-    }
-    validate_hex_color(field, Some(trimmed))
-}
-
 fn validate_layout_bound(field: &str, raw: Option<f32>, min: f32, max: f32) -> Result<(), String> {
     let Some(val) = raw else {
         return Ok(());
@@ -388,8 +373,6 @@ impl PluginManifest {
             validate_hex_color("drop_zone", theme.drop_zone.as_deref())?;
             validate_hex_color("close_hover", theme.close_hover.as_deref())?;
             validate_hex_color("splitter_grip", theme.splitter_grip.as_deref())?;
-            validate_optional_hex_or_none("retro_bevel_light", theme.retro_bevel_light.as_deref())?;
-            validate_optional_hex_or_none("retro_bevel_dark", theme.retro_bevel_dark.as_deref())?;
             if let Some(ref lay) = theme.layout {
                 validate_layout_bound("layout.tab_height", lay.tab_height, 20.0, 72.0)?;
                 validate_layout_bound("layout.splitter_size", lay.splitter_size, 1.0, 20.0)?;
@@ -603,6 +586,25 @@ pub enum UiNode {
         style: Option<String>,
         #[serde(default)]
         clear_on_submit: Option<bool>,
+    },
+    TextArea {
+        id: String,
+        #[serde(default)]
+        value: String,
+        #[serde(default)]
+        placeholder: String,
+        #[serde(default)]
+        submit_label: Option<String>,
+        #[serde(default)]
+        style: Option<String>,
+        #[serde(default)]
+        clear_on_submit: Option<bool>,
+        #[serde(default)]
+        min_rows: Option<u32>,
+        #[serde(default)]
+        max_rows: Option<u32>,
+        #[serde(default)]
+        submit_on_enter: Option<bool>,
     },
     ColorPicker {
         id: String,
@@ -881,6 +883,31 @@ impl UiNode {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
+    pub fn text_area(
+        id: impl Into<String>,
+        value: impl Into<String>,
+        placeholder: impl Into<String>,
+        submit_label: Option<&str>,
+        style: Option<&str>,
+        clear_on_submit: Option<bool>,
+        min_rows: Option<u32>,
+        max_rows: Option<u32>,
+        submit_on_enter: Option<bool>,
+    ) -> Self {
+        Self::TextArea {
+            id: id.into(),
+            value: value.into(),
+            placeholder: placeholder.into(),
+            submit_label: submit_label.map(ToString::to_string),
+            style: style.map(ToString::to_string),
+            clear_on_submit,
+            min_rows,
+            max_rows,
+            submit_on_enter,
+        }
+    }
+
     pub fn color_picker(
         id: impl Into<String>,
         value: impl Into<String>,
@@ -1015,6 +1042,27 @@ pub struct ActiveContext {
     pub active_file: Option<String>,
     #[serde(default)]
     pub mcp_servers: Vec<McpServerSpec>,
+    #[serde(default)]
+    pub cursor_line: Option<u32>,
+    #[serde(default)]
+    pub cursor_col: Option<u32>,
+    #[serde(default)]
+    pub selection_snippet: Option<String>,
+    #[serde(default)]
+    pub active_panel: Option<String>,
+    #[serde(default)]
+    pub active_theme: Option<String>,
+    #[serde(default)]
+    pub latest_layout_snapshot: Option<String>,
+    #[serde(default)]
+    pub latest_screenshot: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentHandoffRequest {
+    pub prompt: String,
+    #[serde(default)]
+    pub open_agent_panel: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1292,8 +1340,6 @@ info = "#000080"
 drop_zone = "#00008033"
 close_hover = "#ff0000"
 splitter_grip = "#333333aa"
-retro_bevel_light = "none"
-retro_bevel_dark = "#404040"
 [themes.layout]
 tab_height = 34.0
 splitter_size = 6.0
@@ -1311,13 +1357,9 @@ mono_font_family = "Menlo"
         let lay = m.themes[0].layout.as_ref().expect("layout present");
         assert_eq!(lay.radius_inner, Some(2.0));
         assert_eq!(lay.header_highlight_active, Some(true));
-        assert_eq!(m.themes[0].retro_bevel_light.as_deref(), Some("none"));
 
         let bad_radius = raw.replace("radius_inner = 2.0", "radius_inner = 99.0");
         assert!(PluginManifest::from_toml(&bad_radius).is_err());
-
-        let bad_bevel = raw.replace(r#"retro_bevel_light = "none""#, r#"retro_bevel_light = "xyz""#);
-        assert!(PluginManifest::from_toml(&bad_bevel).is_err());
 
         let tree = UiNode::column(
             6.0,
@@ -1326,11 +1368,62 @@ mono_font_family = "Menlo"
                 UiNode::color_picker("pick-accent", "#7c9cff", Some("Accent")),
                 UiNode::switch("flag-pill", "Rounded Pill Tabs", true),
                 UiNode::slider("num-radius", 8.0, 0.0, 28.0, Some(1.0), Some("Inner Radius"), Some("px")),
+                UiNode::text_area(
+                    "notes-area",
+                    "hello",
+                    "Write notes...",
+                    Some("Save"),
+                    Some("composer"),
+                    Some(true),
+                    Some(2),
+                    Some(6),
+                    Some(true),
+                ),
             ],
         );
-        assert_eq!(tree.count_nodes(), 4);
+        assert_eq!(tree.count_nodes(), 5);
         let json = serde_json::to_string(&tree).unwrap();
+        assert!(json.contains("\"type\":\"text_area\""));
         let decoded: UiNode = serde_json::from_str(&json).unwrap();
         assert_eq!(decoded, tree);
+    }
+
+    #[test]
+    fn active_context_backward_compat_and_agent_handoff_roundtrip() {
+        let legacy = r#"{"workspace_root":"/tmp/ws","active_file":"/tmp/ws/a.rs"}"#;
+        let decoded: ActiveContext = serde_json::from_str(legacy).expect("legacy ActiveContext");
+        assert_eq!(decoded.workspace_root, "/tmp/ws");
+        assert_eq!(decoded.active_file.as_deref(), Some("/tmp/ws/a.rs"));
+        assert!(decoded.cursor_line.is_none());
+        assert!(decoded.cursor_col.is_none());
+        assert!(decoded.selection_snippet.is_none());
+        assert!(decoded.active_panel.is_none());
+        assert!(decoded.active_theme.is_none());
+        assert!(decoded.latest_layout_snapshot.is_none());
+        assert!(decoded.latest_screenshot.is_none());
+
+        let rich = ActiveContext {
+            workspace_root: "/tmp/ws".into(),
+            active_file: Some("/tmp/ws/src/main.rs".into()),
+            mcp_servers: Vec::new(),
+            cursor_line: Some(42),
+            cursor_col: Some(7),
+            selection_snippet: Some("let x = 1;".into()),
+            active_panel: Some("Code View (file_editor)".into()),
+            active_theme: Some("Orbit (orbit)".into()),
+            latest_layout_snapshot: Some(".tul-plan/snapshots/layout-123.json".into()),
+            latest_screenshot: Some(".tul-plan/snapshots/screenshot-123.png".into()),
+        };
+        let rich_json = serde_json::to_string(&rich).unwrap();
+        let rich_back: ActiveContext = serde_json::from_str(&rich_json).unwrap();
+        assert_eq!(rich_back, rich);
+
+        let handoff = AgentHandoffRequest {
+            prompt: "Investigate T-178".into(),
+            open_agent_panel: true,
+        };
+        let h_json = serde_json::to_string(&handoff).unwrap();
+        let h_back: AgentHandoffRequest = serde_json::from_str(&h_json).unwrap();
+        assert_eq!(h_back, handoff);
     }
 }

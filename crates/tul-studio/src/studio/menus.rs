@@ -21,9 +21,10 @@ pub use crate::studio::commands::{
     FocusProjectFilesPanel, FocusReferencesPanel,
     FocusScriptEditorPanel, FocusSearchReplacePanel, FocusStateInspectorPanel, FocusTerminalPanel,
     FocusTracePanel, FocusWelcomePanel, FoldAllEditor, FormatDocument, GoToLine, LaunchSandbox,
-    LaunchWithDebugger, NewFile, NewTerminalShell, OpenCommandPalette, OpenFindInFile,
+    LaunchWithDebugger, MergeAllProjectWindows, NewFile, NewTerminalShell, NextProjectTab,
+    OpenCommandPalette, OpenFindInFile,
     OpenPluginManager, OpenProjectFolder, OpenRecentFile, OpenRecentProject, OpenReplaceInFile,
-    OpenSettings, OpenSuiteFolder, PopoutActiveStack, QuitApp, ReloadAllPlugins, ReloadSuiteFolder,
+    OpenSettings, OpenSuiteFolder, PopoutActiveStack, PrevProjectTab, QuitApp, ReloadAllPlugins, ReloadSuiteFolder,
     RenameSymbol, ReopenClosedTab, ReplaceInWorkspace, ResetWorkspaceLayout, RestartSandbox,
     RevealActiveFileInFinder, RevertActiveFile, RunActiveConfig, RunActiveScript,
     RunAllSuiteScripts, RunPerfBenchmark, SaveActiveFile, SaveAllFiles, SelectTargetApp,
@@ -295,6 +296,10 @@ pub fn build_studio_menus_with_context(
             MenuItem::action("Zoom", WindowZoom),
             MenuItem::action("Popout Active Stack", PopoutActiveStack),
             MenuItem::separator(),
+            MenuItem::action("Merge All Project Windows", MergeAllProjectWindows),
+            MenuItem::action("Next Project Tab", NextProjectTab),
+            MenuItem::action("Previous Project Tab", PrevProjectTab),
+            MenuItem::separator(),
             MenuItem::action("Close Window", CloseCurrentWindow),
         ]),
         Menu::new("Help").items([
@@ -310,6 +315,11 @@ pub fn register_studio_keybindings_and_menus(cx: &mut App) {
     apply_studio_keybindings_and_menus(&settings, cx);
 }
 
+fn resolve_studio(fallback: &Entity<StudioState>, cx: &App) -> Entity<StudioState> {
+    crate::studio::window_manager::StudioAppRegistry::active_studio(cx)
+        .unwrap_or_else(|| fallback.clone())
+}
+
 fn on_panel_focus<A: gpui_kit::Action>(
     studio: &Entity<StudioState>,
     component_name: &'static str,
@@ -318,7 +328,7 @@ fn on_panel_focus<A: gpui_kit::Action>(
 ) {
     let st = studio.clone();
     cx.on_action(move |_: &A, cx| {
-        st.update(cx, |s, cx| s.open_or_activate_panel(component_name, title, cx));
+        resolve_studio(&st, cx).update(cx, |s, cx| s.open_or_activate_panel(component_name, title, cx));
     });
 }
 
@@ -329,276 +339,289 @@ fn on_theme_select<A: gpui_kit::Action>(
 ) {
     let st = studio.clone();
     cx.on_action(move |_: &A, cx| {
-        st.update(cx, |s, cx| s.apply_theme(theme_id, cx));
+        resolve_studio(&st, cx).update(cx, |s, cx| s.apply_theme(theme_id, cx));
     });
 }
 
 pub fn bind_studio_menu_handlers(studio: Entity<StudioState>, cx: &mut App) {
     let st_palette = studio.clone();
     cx.on_action(move |_: &OpenCommandPalette, cx| {
-        st_palette.update(cx, |s, cx| s.toggle_command_palette(cx));
+        resolve_studio(&st_palette, cx).update(cx, |s, cx| s.toggle_command_palette(cx));
     });
 
     let st_settings = studio.clone();
     cx.on_action(move |_: &OpenSettings, cx| {
-        st_settings.update(cx, |s, cx| s.open_settings(cx));
+        resolve_studio(&st_settings, cx).update(cx, |s, cx| s.open_settings(cx));
     });
 
     let st_quit = studio.clone();
     cx.on_action(move |_: &QuitApp, cx| {
-        st_quit.update(cx, |s, _| s.shutdown_background_services());
+        let studios = crate::studio::window_manager::StudioAppRegistry::all_studios(cx);
+        if studios.is_empty() {
+            resolve_studio(&st_quit, cx).update(cx, |s, cx| {
+                s.save_project_workspace_state(Some(cx));
+                s.shutdown_background_services();
+            });
+        } else {
+            for st in studios {
+                st.update(cx, |s, cx| {
+                    s.save_project_workspace_state(Some(cx));
+                    s.shutdown_background_services();
+                });
+            }
+        }
         cx.quit();
     });
 
     let st_new_file = studio.clone();
     cx.on_action(move |_: &NewFile, cx| {
-        StudioState::create_new_file_dialog(st_new_file.clone(), cx);
+        StudioState::create_new_file_dialog(resolve_studio(&st_new_file, cx), cx);
     });
 
     let st_proj = studio.clone();
     cx.on_action(move |_: &OpenProjectFolder, cx| {
-        StudioState::open_project_folder_dialog(st_proj.clone(), cx);
+        StudioState::open_project_folder_dialog(resolve_studio(&st_proj, cx), cx);
     });
 
     let st_rec_proj = studio.clone();
     cx.on_action(move |act: &OpenRecentProject, cx| {
         let dir = act.path.clone();
-        st_rec_proj.update(cx, |s, cx| s.set_project_root(dir, cx));
+        resolve_studio(&st_rec_proj, cx).update(cx, |s, cx| s.request_open_project(dir, cx));
     });
 
     let st_rec_file = studio.clone();
     cx.on_action(move |act: &OpenRecentFile, cx| {
         let file = act.path.clone();
-        st_rec_file.update(cx, |s, cx| s.open_file_in_workspace(file, None, cx));
+        resolve_studio(&st_rec_file, cx).update(cx, |s, cx| s.open_file_in_workspace(file, None, cx));
     });
 
     let st_save = studio.clone();
     cx.on_action(move |_: &SaveActiveFile, cx| {
-        st_save.update(cx, |s, cx| s.request_save_active_file(cx));
+        resolve_studio(&st_save, cx).update(cx, |s, cx| s.request_save_active_file(cx));
     });
 
     let st_save_all = studio.clone();
     cx.on_action(move |_: &SaveAllFiles, cx| {
-        st_save_all.update(cx, |s, cx| s.request_save_all_files(cx));
+        resolve_studio(&st_save_all, cx).update(cx, |s, cx| s.request_save_all_files(cx));
     });
 
     let st_revert = studio.clone();
     cx.on_action(move |_: &RevertActiveFile, cx| {
-        st_revert.update(cx, |s, cx| s.request_revert_active_file(cx));
+        resolve_studio(&st_revert, cx).update(cx, |s, cx| s.request_revert_active_file(cx));
     });
 
     let st_lh = studio.clone();
     cx.on_action(move |_: &ShowLocalHistory, cx| {
-        st_lh.update(cx, |s, cx| s.open_local_history(None, cx));
+        resolve_studio(&st_lh, cx).update(cx, |s, cx| s.open_local_history(None, cx));
     });
 
     let st_reopen = studio.clone();
     cx.on_action(move |_: &ReopenClosedTab, cx| {
-        st_reopen.update(cx, |s, cx| s.reopen_closed_tab(cx));
+        resolve_studio(&st_reopen, cx).update(cx, |s, cx| s.reopen_closed_tab(cx));
     });
 
     let st_close = studio.clone();
     cx.on_action(move |_: &CloseActiveTab, cx| {
-        st_close.update(cx, |s, cx| s.close_active_tab(cx));
+        resolve_studio(&st_close, cx).update(cx, |s, cx| s.close_active_tab(cx));
     });
 
     let st_close_all = studio.clone();
     cx.on_action(move |_: &CloseAllTabs, cx| {
-        st_close_all.update(cx, |s, cx| s.close_all_tabs_in_active_stack(cx));
+        resolve_studio(&st_close_all, cx).update(cx, |s, cx| s.close_all_tabs_in_active_stack(cx));
     });
 
     let st_reveal = studio.clone();
     cx.on_action(move |_: &RevealActiveFileInFinder, cx| {
-        let target = st_reveal.read(cx).reveal_target_path();
+        let target = resolve_studio(&st_reveal, cx).read(cx).reveal_target_path();
         cx.reveal_path(&target);
     });
 
     let st_target = studio.clone();
     cx.on_action(move |_: &SelectTargetApp, cx| {
-        StudioState::open_target_app_dialog(st_target.clone(), cx);
+        StudioState::open_target_app_dialog(resolve_studio(&st_target, cx), cx);
     });
 
     let st_open = studio.clone();
     cx.on_action(move |_: &OpenSuiteFolder, cx| {
-        StudioState::open_suite_folder_dialog(st_open.clone(), cx);
+        StudioState::open_suite_folder_dialog(resolve_studio(&st_open, cx), cx);
     });
 
     let st_reload = studio.clone();
     cx.on_action(move |_: &ReloadSuiteFolder, cx| {
-        st_reload.update(cx, |s, cx| s.reload_suite_folder(cx));
+        resolve_studio(&st_reload, cx).update(cx, |s, cx| s.reload_suite_folder(cx));
     });
 
     let st_comp = studio.clone();
     cx.on_action(move |_: &ShowCompletions, cx| {
-        st_comp.update(cx, |s, cx| {
+        resolve_studio(&st_comp, cx).update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::TriggerCompletions, cx)
         });
     });
 
     let st_find = studio.clone();
     cx.on_action(move |_: &OpenFindInFile, cx| {
-        st_find.update(cx, |s, cx| {
+        resolve_studio(&st_find, cx).update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::OpenFind, cx)
         });
     });
 
     let st_rep = studio.clone();
     cx.on_action(move |_: &OpenReplaceInFile, cx| {
-        st_rep.update(cx, |s, cx| {
+        resolve_studio(&st_rep, cx).update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::OpenReplace, cx)
         });
     });
 
     let st_find_ws = studio.clone();
     cx.on_action(move |_: &FindInWorkspace, cx| {
-        st_find_ws.update(cx, |s, cx| {
+        resolve_studio(&st_find_ws, cx).update(cx, |s, cx| {
             s.open_command_palette_with_scope(crate::studio::search::SearchScope::Text, cx);
         });
     });
 
     let st_rep_ws = studio.clone();
     cx.on_action(move |_: &ReplaceInWorkspace, cx| {
-        st_rep_ws.update(cx, |s, cx| {
+        resolve_studio(&st_rep_ws, cx).update(cx, |s, cx| {
             s.open_or_activate_panel("search_replace", "Search", cx);
         });
     });
 
     let st_goto = studio.clone();
     cx.on_action(move |_: &GoToLine, cx| {
-        st_goto.update(cx, |s, cx| {
+        resolve_studio(&st_goto, cx).update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::GoToLine, cx)
         });
     });
 
     let st_comment = studio.clone();
     cx.on_action(move |_: &ToggleLineComment, cx| {
-        st_comment.update(cx, |s, cx| {
+        resolve_studio(&st_comment, cx).update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::ToggleLineComment, cx)
         });
     });
 
     let st_dup = studio.clone();
     cx.on_action(move |_: &DuplicateLineOrSelection, cx| {
-        st_dup.update(cx, |s, cx| {
+        resolve_studio(&st_dup, cx).update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::Duplicate, cx)
         });
     });
 
     let st_format = studio.clone();
     cx.on_action(move |_: &FormatDocument, cx| {
-        st_format.update(cx, |s, cx| {
+        resolve_studio(&st_format, cx).update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::FormatDocument, cx)
         });
     });
 
     let st_def = studio.clone();
     cx.on_action(move |_: &GoToDefinition, cx| {
-        st_def.update(cx, |s, cx| {
+        resolve_studio(&st_def, cx).update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::GoToDefinition, cx)
         });
     });
 
     let st_refs = studio.clone();
     cx.on_action(move |_: &FindReferences, cx| {
-        st_refs.update(cx, |s, cx| {
+        resolve_studio(&st_refs, cx).update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::FindReferences, cx)
         });
     });
 
     let st_rename = studio.clone();
     cx.on_action(move |_: &RenameSymbol, cx| {
-        st_rename.update(cx, |s, cx| {
+        resolve_studio(&st_rename, cx).update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::RenameSymbol, cx)
         });
     });
 
     let st_ca = studio.clone();
     cx.on_action(move |_: &ShowCodeActions, cx| {
-        st_ca.update(cx, |s, cx| {
+        resolve_studio(&st_ca, cx).update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::ShowCodeActions, cx)
         });
     });
 
     let st_wrap = studio.clone();
     cx.on_action(move |_: &ToggleEditorSoftWrap, cx| {
-        st_wrap.update(cx, |s, cx| {
+        resolve_studio(&st_wrap, cx).update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::ToggleSoftWrap, cx)
         });
     });
 
     let st_fold = studio.clone();
     cx.on_action(move |_: &FoldAllEditor, cx| {
-        st_fold.update(cx, |s, cx| {
+        resolve_studio(&st_fold, cx).update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::FoldAll, cx)
         });
     });
 
     let st_unfold = studio.clone();
     cx.on_action(move |_: &UnfoldAllEditor, cx| {
-        st_unfold.update(cx, |s, cx| {
+        resolve_studio(&st_unfold, cx).update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::UnfoldAll, cx)
         });
     });
 
     let st_md_preview = studio.clone();
     cx.on_action(move |_: &ToggleMarkdownPreview, cx| {
-        st_md_preview.update(cx, |s, cx| {
+        resolve_studio(&st_md_preview, cx).update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::ToggleMarkdownPreview, cx)
         });
     });
 
     let st_md_split = studio.clone();
     cx.on_action(move |_: &ToggleMarkdownSplitPreview, cx| {
-        st_md_split.update(cx, |s, cx| {
+        resolve_studio(&st_md_split, cx).update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::ToggleMarkdownSplitPreview, cx)
         });
     });
 
     let st_outline = studio.clone();
     cx.on_action(move |_: &ToggleDocumentOutline, cx| {
-        st_outline.update(cx, |s, cx| {
+        resolve_studio(&st_outline, cx).update(cx, |s, cx| {
             s.dispatch_editor_command(EditorCommand::ToggleOutline, cx)
         });
     });
 
     let st_left_dock = studio.clone();
     cx.on_action(move |_: &ToggleLeftDock, cx| {
-        st_left_dock.update(cx, |s, cx| s.toggle_dock_by_tab_position(TabPosition::Left, cx));
+        resolve_studio(&st_left_dock, cx).update(cx, |s, cx| s.toggle_dock_by_tab_position(TabPosition::Left, cx));
     });
 
     let st_bottom_dock = studio.clone();
     cx.on_action(move |_: &ToggleBottomDock, cx| {
-        st_bottom_dock.update(cx, |s, cx| s.toggle_dock_by_tab_position(TabPosition::Bottom, cx));
+        resolve_studio(&st_bottom_dock, cx).update(cx, |s, cx| s.toggle_dock_by_tab_position(TabPosition::Bottom, cx));
     });
 
     let st_right_dock = studio.clone();
     cx.on_action(move |_: &ToggleRightDock, cx| {
-        st_right_dock.update(cx, |s, cx| s.toggle_dock_by_tab_position(TabPosition::Right, cx));
+        resolve_studio(&st_right_dock, cx).update(cx, |s, cx| s.toggle_dock_by_tab_position(TabPosition::Right, cx));
     });
 
     let st_max_stack = studio.clone();
     cx.on_action(move |_: &ToggleMaximizeActiveStack, cx| {
-        st_max_stack.update(cx, |s, cx| s.toggle_maximize_active_stack(cx));
+        resolve_studio(&st_max_stack, cx).update(cx, |s, cx| s.toggle_maximize_active_stack(cx));
     });
 
     let st_zoom_in = studio.clone();
     cx.on_action(move |_: &EditorZoomIn, cx| {
-        st_zoom_in.update(cx, |s, cx| s.adjust_editor_font_size(1.0, cx));
+        resolve_studio(&st_zoom_in, cx).update(cx, |s, cx| s.adjust_editor_font_size(1.0, cx));
     });
 
     let st_zoom_out = studio.clone();
     cx.on_action(move |_: &EditorZoomOut, cx| {
-        st_zoom_out.update(cx, |s, cx| s.adjust_editor_font_size(-1.0, cx));
+        resolve_studio(&st_zoom_out, cx).update(cx, |s, cx| s.adjust_editor_font_size(-1.0, cx));
     });
 
     let st_zoom_reset = studio.clone();
     cx.on_action(move |_: &EditorZoomReset, cx| {
-        st_zoom_reset.update(cx, |s, cx| s.reset_editor_font_size(cx));
+        resolve_studio(&st_zoom_reset, cx).update(cx, |s, cx| s.reset_editor_font_size(cx));
     });
 
     let st_reset_layout = studio.clone();
     cx.on_action(move |_: &ResetWorkspaceLayout, cx| {
-        st_reset_layout.update(cx, |s, cx| s.reset_workspace_layout(cx));
+        resolve_studio(&st_reset_layout, cx).update(cx, |s, cx| s.reset_workspace_layout(cx));
     });
 
     on_panel_focus::<FocusWelcomePanel>(&studio, "welcome", "Welcome", cx);
@@ -622,31 +645,31 @@ pub fn bind_studio_menu_handlers(studio: Entity<StudioState>, cx: &mut App) {
     cx.on_action(move |act: &FocusPluginPanel, cx| {
         let comp = format!("plugin:{}:{}", act.plugin_id, act.panel_id);
         let title = act.title.clone();
-        st_plugin_panel.update(cx, |s, cx| s.open_or_activate_panel(&comp, &title, cx));
+        resolve_studio(&st_plugin_panel, cx).update(cx, |s, cx| s.open_or_activate_panel(&comp, &title, cx));
     });
 
     let st_plugin_menu = studio.clone();
     cx.on_action(move |act: &TriggerPluginMenuItem, cx| {
         let pid = act.plugin_id.clone();
         let cmd = act.command.clone();
-        st_plugin_menu.update(cx, |s, cx| s.dispatch_plugin_command(pid, cmd, cx));
+        resolve_studio(&st_plugin_menu, cx).update(cx, |s, cx| s.dispatch_plugin_command(pid, cmd, cx));
     });
 
     let st_reload_plugins = studio.clone();
     cx.on_action(move |_: &ReloadAllPlugins, cx| {
-        st_reload_plugins.update(cx, |s, cx| {
+        resolve_studio(&st_reload_plugins, cx).update(cx, |s, cx| {
             let _ = s.reload_plugins(None, false, cx);
         });
     });
 
     let st_plugin_mgr = studio.clone();
     cx.on_action(move |_: &OpenPluginManager, cx| {
-        st_plugin_mgr.update(cx, |s, cx| s.open_settings_category("plugins", cx));
+        resolve_studio(&st_plugin_mgr, cx).update(cx, |s, cx| s.open_settings_category("plugins", cx));
     });
 
     let st_cycle_theme = studio.clone();
     cx.on_action(move |_: &CycleTheme, cx| {
-        st_cycle_theme.update(cx, |s, cx| s.cycle_theme(cx));
+        resolve_studio(&st_cycle_theme, cx).update(cx, |s, cx| s.cycle_theme(cx));
     });
     on_theme_select::<SetThemeOrbit>(&studio, ThemeId::Orbit, cx);
     on_theme_select::<SetThemeExecutive>(&studio, ThemeId::Executive, cx);
@@ -657,29 +680,29 @@ pub fn bind_studio_menu_handlers(studio: Entity<StudioState>, cx: &mut App) {
 
     let st_run_cfg = studio.clone();
     cx.on_action(move |_: &RunActiveConfig, cx| {
-        st_run_cfg.update(cx, |s, cx| {
+        resolve_studio(&st_run_cfg, cx).update(cx, |s, cx| {
             let _ = s.run_active_configuration(cx);
         });
     });
 
     let st_dbg_ctx = studio.clone();
     cx.on_action(move |_: &DebugActiveContext, cx| {
-        st_dbg_ctx.update(cx, |s, cx| s.debug_active_context(cx));
+        resolve_studio(&st_dbg_ctx, cx).update(cx, |s, cx| s.debug_active_context(cx));
     });
 
     let st_stop_proc = studio.clone();
     cx.on_action(move |_: &StopActiveProcess, cx| {
-        st_stop_proc.update(cx, |s, cx| s.stop(cx));
+        resolve_studio(&st_stop_proc, cx).update(cx, |s, cx| s.stop(cx));
     });
 
     let st_edit_rc = studio.clone();
     cx.on_action(move |_: &EditRunConfigs, cx| {
-        st_edit_rc.update(cx, |s, cx| s.open_run_configurations(cx));
+        resolve_studio(&st_edit_rc, cx).update(cx, |s, cx| s.open_run_configurations(cx));
     });
 
     let st_new_term = studio.clone();
     cx.on_action(move |_: &NewTerminalShell, cx| {
-        st_new_term.update(cx, |s, cx| {
+        resolve_studio(&st_new_term, cx).update(cx, |s, cx| {
             if let Ok(sid) = s.spawn_terminal_shell(cx) {
                 s.open_terminal_tab(&sid, "Shell", cx);
             } else {
@@ -690,37 +713,37 @@ pub fn bind_studio_menu_handlers(studio: Entity<StudioState>, cx: &mut App) {
 
     let st_launch = studio.clone();
     cx.on_action(move |_: &LaunchSandbox, cx| {
-        st_launch.update(cx, |s, cx| s.launch(cx));
+        resolve_studio(&st_launch, cx).update(cx, |s, cx| s.launch(cx));
     });
 
     let st_launch_dbg = studio.clone();
     cx.on_action(move |_: &LaunchWithDebugger, cx| {
-        st_launch_dbg.update(cx, |s, cx| s.launch_with_debugger(cx));
+        resolve_studio(&st_launch_dbg, cx).update(cx, |s, cx| s.launch_with_debugger(cx));
     });
 
     let st_restart = studio.clone();
     cx.on_action(move |_: &RestartSandbox, cx| {
-        st_restart.update(cx, |s, cx| s.restart(cx));
+        resolve_studio(&st_restart, cx).update(cx, |s, cx| s.restart(cx));
     });
 
     let st_stop = studio.clone();
     cx.on_action(move |_: &StopSandbox, cx| {
-        st_stop.update(cx, |s, cx| s.stop(cx));
+        resolve_studio(&st_stop, cx).update(cx, |s, cx| s.stop(cx));
     });
 
     let st_snap = studio.clone();
     cx.on_action(move |_: &CaptureSnapshot, cx| {
-        st_snap.update(cx, |s, cx| s.refresh_snapshot_and_screenshot(cx));
+        resolve_studio(&st_snap, cx).update(cx, |s, cx| s.refresh_snapshot_and_screenshot(cx));
     });
 
     let st_live = studio.clone();
     cx.on_action(move |_: &ToggleLivePreview, cx| {
-        st_live.update(cx, |s, cx| s.set_live_preview_enabled(!s.live_preview_enabled, cx));
+        resolve_studio(&st_live, cx).update(cx, |s, cx| s.set_live_preview_enabled(!s.live_preview_enabled, cx));
     });
 
     let st_pick = studio.clone();
     cx.on_action(move |_: &TogglePickLocator, cx| {
-        st_pick.update(cx, |s, cx| {
+        resolve_studio(&st_pick, cx).update(cx, |s, cx| {
             let next = if s.agent_mode == AgentMode::PickLocator {
                 AgentMode::Idle
             } else {
@@ -732,7 +755,7 @@ pub fn bind_studio_menu_handlers(studio: Entity<StudioState>, cx: &mut App) {
 
     let st_rec = studio.clone();
     cx.on_action(move |_: &ToggleRecordMode, cx| {
-        st_rec.update(cx, |s, cx| {
+        resolve_studio(&st_rec, cx).update(cx, |s, cx| {
             let next = if s.agent_mode == AgentMode::Record {
                 AgentMode::Idle
             } else {
@@ -744,79 +767,79 @@ pub fn bind_studio_menu_handlers(studio: Entity<StudioState>, cx: &mut App) {
 
     let st_flash = studio.clone();
     cx.on_action(move |_: &TogglePaintFlashing, cx| {
-        st_flash.update(cx, |s, cx| s.toggle_paint_flashing(cx));
+        resolve_studio(&st_flash, cx).update(cx, |s, cx| s.toggle_paint_flashing(cx));
     });
 
     let st_run_one = studio.clone();
     cx.on_action(move |_: &RunActiveScript, cx| {
-        st_run_one.update(cx, |s, cx| s.run_active_script(cx));
+        resolve_studio(&st_run_one, cx).update(cx, |s, cx| s.run_active_script(cx));
     });
 
     let st_run_all = studio.clone();
     cx.on_action(move |_: &RunAllSuiteScripts, cx| {
-        st_run_all.update(cx, |s, cx| s.run_suite_all(cx));
+        resolve_studio(&st_run_all, cx).update(cx, |s, cx| s.run_suite_all(cx));
     });
 
     let st_dbg_start = studio.clone();
     cx.on_action(move |_: &DebugStart, cx| {
-        st_dbg_start.update(cx, |s, cx| s.start_debug(cx));
+        resolve_studio(&st_dbg_start, cx).update(cx, |s, cx| s.start_debug(cx));
     });
 
     let st_dbg_res = studio.clone();
     cx.on_action(move |_: &DebugResume, cx| {
-        st_dbg_res.update(cx, |s, cx| s.debug_resume(cx));
+        resolve_studio(&st_dbg_res, cx).update(cx, |s, cx| s.debug_resume(cx));
     });
 
     let st_dbg_pause = studio.clone();
     cx.on_action(move |_: &DebugPause, cx| {
-        st_dbg_pause.update(cx, |s, cx| s.debug_pause(cx));
+        resolve_studio(&st_dbg_pause, cx).update(cx, |s, cx| s.debug_pause(cx));
     });
 
     let st_dbg_over = studio.clone();
     cx.on_action(move |_: &DebugStepOver, cx| {
-        st_dbg_over.update(cx, |s, cx| s.debug_step_over(cx));
+        resolve_studio(&st_dbg_over, cx).update(cx, |s, cx| s.debug_step_over(cx));
     });
 
     let st_dbg_into = studio.clone();
     cx.on_action(move |_: &DebugStepInto, cx| {
-        st_dbg_into.update(cx, |s, cx| s.debug_step_into(cx));
+        resolve_studio(&st_dbg_into, cx).update(cx, |s, cx| s.debug_step_into(cx));
     });
 
     let st_dbg_out = studio.clone();
     cx.on_action(move |_: &DebugStepOut, cx| {
-        st_dbg_out.update(cx, |s, cx| s.debug_step_out(cx));
+        resolve_studio(&st_dbg_out, cx).update(cx, |s, cx| s.debug_step_out(cx));
     });
 
     let st_dbg_stop = studio.clone();
     cx.on_action(move |_: &DebugStop, cx| {
-        st_dbg_stop.update(cx, |s, cx| s.debug_stop(cx));
+        resolve_studio(&st_dbg_stop, cx).update(cx, |s, cx| s.debug_stop(cx));
     });
 
     let st_dbg_mute = studio.clone();
     cx.on_action(move |_: &DebugToggleMuteBreakpoints, cx| {
-        st_dbg_mute.update(cx, |s, cx| s.toggle_mute_breakpoints(cx));
+        resolve_studio(&st_dbg_mute, cx).update(cx, |s, cx| s.toggle_mute_breakpoints(cx));
     });
 
     let st_dbg_entry = studio.clone();
     cx.on_action(move |_: &DebugToggleStopOnEntry, cx| {
-        st_dbg_entry.update(cx, |s, cx| {
+        resolve_studio(&st_dbg_entry, cx).update(cx, |s, cx| {
             s.update_settings(|cfg| cfg.debug_stop_on_entry = !cfg.debug_stop_on_entry, cx);
         });
     });
 
     let st_dbg_clr = studio.clone();
     cx.on_action(move |_: &DebugClearAllBreakpoints, cx| {
-        st_dbg_clr.update(cx, |s, cx| s.clear_breakpoints(cx));
+        resolve_studio(&st_dbg_clr, cx).update(cx, |s, cx| s.clear_breakpoints(cx));
     });
 
     let st_bench = studio.clone();
     cx.on_action(move |_: &RunPerfBenchmark, cx| {
-        st_bench.update(cx, |s, cx| s.run_perf_benchmark(12, cx));
+        resolve_studio(&st_bench, cx).update(cx, |s, cx| s.run_perf_benchmark(12, cx));
     });
 
     let st_prof = studio.clone();
     cx.on_action(move |_: &ToggleLiveProfiling, cx| {
-        st_prof.update(cx, |s, cx| {
+        resolve_studio(&st_prof, cx).update(cx, |s, cx| {
             if s.is_profiling {
                 s.stop_live_profiling(cx);
             } else {
@@ -827,12 +850,12 @@ pub fn bind_studio_menu_handlers(studio: Entity<StudioState>, cx: &mut App) {
 
     let st_exp_md = studio.clone();
     cx.on_action(move |_: &ExportPerfMarkdown, cx| {
-        StudioState::export_perf_report_dialog(st_exp_md.clone(), false, cx);
+        StudioState::export_perf_report_dialog(resolve_studio(&st_exp_md, cx), false, cx);
     });
 
     let st_exp_json = studio.clone();
     cx.on_action(move |_: &ExportPerfJson, cx| {
-        StudioState::export_perf_report_dialog(st_exp_json.clone(), true, cx);
+        StudioState::export_perf_report_dialog(resolve_studio(&st_exp_json, cx), true, cx);
     });
 
     cx.on_action(|_: &WindowMinimize, cx| {
@@ -849,12 +872,36 @@ pub fn bind_studio_menu_handlers(studio: Entity<StudioState>, cx: &mut App) {
 
     let st_popout = studio.clone();
     cx.on_action(move |_: &PopoutActiveStack, cx| {
-        let ws_opt = st_popout.read(cx).workspace_entity();
+        let ws_opt = resolve_studio(&st_popout, cx).read(cx).workspace_entity();
         if let Some(ws) = ws_opt {
             let active_sid = ws.read(cx).engine.active_stack().cloned();
             if let Some(sid) = active_sid {
                 WorkspaceModel::open_popout(&ws, &sid, cx);
             }
+        }
+    });
+
+    cx.on_action(|_: &MergeAllProjectWindows, cx| {
+        crate::studio::window_manager::StudioAppRegistry::merge_all_project_windows(cx);
+    });
+
+    cx.on_action(|_: &NextProjectTab, cx| {
+        if let Some((handle, root)) =
+            crate::studio::window_manager::StudioAppRegistry::active_root_view(cx)
+        {
+            let _ = handle.update(cx, |_, _, cx| {
+                root.update(cx, |r, cx| r.cycle_project_tab(1, cx));
+            });
+        }
+    });
+
+    cx.on_action(|_: &PrevProjectTab, cx| {
+        if let Some((handle, root)) =
+            crate::studio::window_manager::StudioAppRegistry::active_root_view(cx)
+        {
+            let _ = handle.update(cx, |_, _, cx| {
+                root.update(cx, |r, cx| r.cycle_project_tab(-1, cx));
+            });
         }
     });
 
@@ -866,7 +913,7 @@ pub fn bind_studio_menu_handlers(studio: Entity<StudioState>, cx: &mut App) {
 
     let st_shortcuts = studio.clone();
     cx.on_action(move |_: &ShowKeyboardShortcuts, cx| {
-        st_shortcuts.update(cx, |s, cx| s.open_settings_category("keybindings", cx));
+        resolve_studio(&st_shortcuts, cx).update(cx, |s, cx| s.open_settings_category("keybindings", cx));
     });
 
     st_shortcuts_diag_bind(studio, cx);
@@ -874,7 +921,7 @@ pub fn bind_studio_menu_handlers(studio: Entity<StudioState>, cx: &mut App) {
 
 fn st_shortcuts_diag_bind(studio: Entity<StudioState>, cx: &mut App) {
     cx.on_action(move |_: &ShowWorkspaceDiagnostics, cx| {
-        studio.update(cx, |s, cx| {
+        resolve_studio(&studio, cx).update(cx, |s, cx| {
             s.open_or_activate_panel("state_inspector", "App State", cx);
         });
     });

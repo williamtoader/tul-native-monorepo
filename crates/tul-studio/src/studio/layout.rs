@@ -20,7 +20,8 @@ pub fn studio_default_layout() -> LayoutConfig {
             .with_min_width(DimensionConstraint::Px(220.0))
             .with_tab_position(TabPosition::Left)
             .with_controls(true, false, false, true)
-            .with_prevent_empty_closure(true),
+            .with_prevent_empty_closure(true)
+            .with_disable_split(true),
             ItemConfig::column(vec![
                 ItemConfig::stack(vec![
                     ItemConfig::component("welcome", "Welcome").with_closeable(true),
@@ -43,7 +44,8 @@ pub fn studio_default_layout() -> LayoutConfig {
             .with_min_width(DimensionConstraint::Px(280.0))
             .with_tab_position(TabPosition::Right)
             .with_minimized(true)
-            .with_prevent_empty_closure(true),
+            .with_prevent_empty_closure(true)
+            .with_disable_split(true),
         ])],
     }
 }

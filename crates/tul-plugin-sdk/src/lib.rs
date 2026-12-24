@@ -8,10 +8,10 @@
 use std::fmt;
 
 pub use tul_plugin_abi::{
-    self as abi, host_error, ActiveContext, EditorChromeContribution, EditorDecoration,
-    EditorLayerUpdate, McpEnvVar, McpServerSpec, OpenFileRequest, SegmentedOption,
-    SyntaxPaletteContribution, ThemeContribution, ThemeLayoutContribution, Tone, ToolSpawnRequest,
-    UiEvent, UiNode,
+    self as abi, host_error, ActiveContext, AgentHandoffRequest, EditorChromeContribution,
+    EditorDecoration, EditorLayerUpdate, McpEnvVar, McpServerSpec, OpenFileRequest,
+    SegmentedOption, SyntaxPaletteContribution, ThemeContribution, ThemeLayoutContribution, Tone,
+    ToolSpawnRequest, UiEvent, UiNode,
 };
 
 pub fn txt(text: impl Into<String>, muted: bool, bold: bool, mono: bool) -> UiNode {
@@ -140,6 +140,8 @@ pub mod host {
             pub fn host_editor_set_layer(ptr: i32, len: i32) -> i32;
             pub fn host_open_file(ptr: i32, len: i32) -> i32;
             pub fn host_preview_theme(ptr: i32, len: i32) -> i32;
+            pub fn host_capture_snapshot(include_screenshot: i32) -> i32;
+            pub fn host_agent_handoff(ptr: i32, len: i32) -> i32;
         }
     }
 
@@ -161,6 +163,8 @@ pub mod host {
         pub unsafe fn host_editor_set_layer(_: i32, _: i32) -> i32 { 0 }
         pub unsafe fn host_open_file(_: i32, _: i32) -> i32 { 0 }
         pub unsafe fn host_preview_theme(_: i32, _: i32) -> i32 { 0 }
+        pub unsafe fn host_capture_snapshot(_: i32) -> i32 { 0 }
+        pub unsafe fn host_agent_handoff(_: i32, _: i32) -> i32 { 0 }
     }
 
     #[cfg(all(not(target_arch = "wasm32"), feature = "native-debug"))]
@@ -341,6 +345,23 @@ pub mod host {
         }
         pub unsafe fn host_preview_theme(_ptr: i32, _len: i32) -> i32 {
             0
+        }
+        pub unsafe fn host_capture_snapshot(include_screenshot: i32) -> i32 {
+            call(json!({
+                "op": "host_capture_snapshot",
+                "include_screenshot": include_screenshot != 0
+            }))["code"]
+            .as_i64()
+            .unwrap_or(-1) as i32
+        }
+        pub unsafe fn host_agent_handoff(ptr: i32, len: i32) -> i32 {
+            let raw = unsafe { std::slice::from_raw_parts(ptr as *const u8, len as usize) };
+            let Ok(req) = serde_json::from_slice::<tul_plugin_abi::AgentHandoffRequest>(raw) else {
+                return -3;
+            };
+            call(json!({ "op": "host_agent_handoff", "request": req }))["code"]
+                .as_i64()
+                .unwrap_or(-1) as i32
         }
     }
 
@@ -639,6 +660,30 @@ pub mod host {
             check(rc).map(|_| ())
         }
     }
+
+    pub mod workspace {
+        use super::{check, ffi, HostError};
+
+        pub fn capture_snapshot(include_screenshot: bool) -> Result<(), HostError> {
+            let rc = unsafe { ffi::host_capture_snapshot(i32::from(include_screenshot)) };
+            check(rc).map(|_| ())
+        }
+    }
+
+    pub mod agent {
+        use super::{check, ffi, HostError};
+
+        pub fn handoff(prompt: impl Into<String>, open_agent_panel: bool) -> Result<(), HostError> {
+            let req = crate::AgentHandoffRequest {
+                prompt: prompt.into(),
+                open_agent_panel,
+            };
+            let bytes =
+                serde_json::to_vec(&req).map_err(|e| HostError::Serialization(e.to_string()))?;
+            let rc = unsafe { ffi::host_agent_handoff(bytes.as_ptr() as i32, bytes.len() as i32) };
+            check(rc).map(|_| ())
+        }
+    }
 }
 
 #[doc(hidden)]
@@ -758,10 +803,10 @@ macro_rules! export_plugin {
 
 pub mod prelude {
     pub use super::{
-        export_plugin, host, segmented, txt, ActiveContext, EditorChromeContribution,
-        EditorDecoration, EditorLayerUpdate, HostError, Plugin, SegmentedOption,
-        SyntaxPaletteContribution, ThemeContribution, ThemeLayoutContribution, Tone, UiEvent,
-        UiNode,
+        export_plugin, host, segmented, txt, ActiveContext, AgentHandoffRequest,
+        EditorChromeContribution, EditorDecoration, EditorLayerUpdate, HostError, Plugin,
+        SegmentedOption, SyntaxPaletteContribution, ThemeContribution, ThemeLayoutContribution,
+        Tone, UiEvent, UiNode,
     };
 }
 

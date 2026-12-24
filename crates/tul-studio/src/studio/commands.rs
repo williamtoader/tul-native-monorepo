@@ -111,6 +111,9 @@ actions!(
         WindowMinimize,
         WindowZoom,
         PopoutActiveStack,
+        MergeAllProjectWindows,
+        NextProjectTab,
+        PrevProjectTab,
         CloseCurrentWindow,
         ShowKeyboardShortcuts,
         ShowWorkspaceDiagnostics,
@@ -316,7 +319,7 @@ pub struct CommandSpec {
 
 const EDITOR_CTX: &str = "Input && mode == editor";
 
-const COMMANDS: &[CommandSpec] = &[
+pub(crate) const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         id: "studio.command_palette",
         title: "Open Command Palette",
@@ -1236,6 +1239,33 @@ const COMMANDS: &[CommandSpec] = &[
         make_action: || Box::new(PopoutActiveStack),
     },
     CommandSpec {
+        id: "window.merge_all_projects",
+        title: "Merge All Project Windows",
+        category: CommandCategory::Window,
+        keywords: &["merge", "windows", "projects", "tabs", "intellij"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(MergeAllProjectWindows),
+    },
+    CommandSpec {
+        id: "window.next_project_tab",
+        title: "Next Project Tab",
+        category: CommandCategory::Window,
+        keywords: &["project", "tab", "next", "switch"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(NextProjectTab),
+    },
+    CommandSpec {
+        id: "window.prev_project_tab",
+        title: "Previous Project Tab",
+        category: CommandCategory::Window,
+        keywords: &["project", "tab", "previous", "switch"],
+        default_shortcut: None,
+        key_context: None,
+        make_action: || Box::new(PrevProjectTab),
+    },
+    CommandSpec {
         id: "window.close",
         title: "Close Window",
         category: CommandCategory::Window,
@@ -1572,6 +1602,82 @@ pub fn snapshot_base_keybindings(cx: &mut App) {
     cx.set_global(BaseKeybindings(bindings));
 }
 
+pub fn normalize_plugin_shortcut(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mut chords = Vec::new();
+    for chord_raw in trimmed.split_whitespace() {
+        let chord = chord_raw.trim();
+        if chord.is_empty() {
+            continue;
+        }
+        let mut parts: Vec<String> = Vec::new();
+        let mut key_tok: Option<String> = None;
+        if chord.contains('+') {
+            let mut segs: Vec<&str> = chord.split('+').collect();
+            if chord.ends_with("++") {
+                segs.pop();
+                if let Some(last) = segs.last_mut() {
+                    *last = "+";
+                }
+            }
+            if let Some(k) = segs.pop() {
+                key_tok = Some(k.to_ascii_lowercase());
+            }
+            for m in segs {
+                match m.trim().to_ascii_lowercase().as_str() {
+                    "" => {}
+                    "cmd" | "meta" | "super" | "command" | "secondary" => {
+                        parts.push("secondary".into())
+                    }
+                    "ctrl" | "control" => parts.push("ctrl".into()),
+                    "alt" | "opt" | "option" => parts.push("alt".into()),
+                    "shift" => parts.push("shift".into()),
+                    "fn" => parts.push("fn".into()),
+                    _ => return None,
+                }
+            }
+        } else {
+            let mut segs: Vec<&str> = chord.split('-').collect();
+            if chord.ends_with("--") {
+                segs.pop();
+                if let Some(last) = segs.last_mut() {
+                    *last = "-";
+                }
+            }
+            if let Some(k) = segs.pop() {
+                key_tok = Some(k.to_ascii_lowercase());
+            }
+            for m in segs {
+                match m.trim().to_ascii_lowercase().as_str() {
+                    "" => {}
+                    "cmd" | "meta" | "super" | "command" | "secondary" => {
+                        parts.push("secondary".into())
+                    }
+                    "ctrl" | "control" => parts.push("ctrl".into()),
+                    "alt" | "opt" | "option" => parts.push("alt".into()),
+                    "shift" => parts.push("shift".into()),
+                    "fn" => parts.push("fn".into()),
+                    _ => return None,
+                }
+            }
+        }
+        let key = key_tok?;
+        if key.is_empty() {
+            return None;
+        }
+        parts.push(key);
+        chords.push(parts.join("-"));
+    }
+    if chords.is_empty() {
+        return None;
+    }
+    let normalized = chords.join(" ");
+    validate_keystroke_sequence(&normalized).ok()
+}
+
 pub fn apply_studio_keybindings_and_menus_with_context(
     settings: &StudioSettings,
     plugin_menus: &[(String, tul_plugin_abi::MenuContribution)],
@@ -1584,11 +1690,15 @@ pub fn apply_studio_keybindings_and_menus_with_context(
         cx.bind_keys(base);
     }
 
-    let mut studio_bindings = Vec::with_capacity(COMMANDS.len());
+    let mut studio_bindings = Vec::with_capacity(COMMANDS.len() + plugin_menus.len());
+    let mut builtin_seqs: Vec<Vec<(Modifiers, String)>> = Vec::new();
     for spec in COMMANDS {
         let Some(raw) = effective_shortcut(spec, settings) else {
             continue;
         };
+        if let Some(seq) = canonical_sequence(&raw) {
+            builtin_seqs.push(seq);
+        }
         let ctx_pred = spec
             .key_context
             .and_then(|c| KeyBindingContextPredicate::parse(c).ok())
@@ -1602,6 +1712,37 @@ pub fn apply_studio_keybindings_and_menus_with_context(
             let input_pred = KeyBindingContextPredicate::parse("Input").ok().map(Rc::new);
             if let Ok(binding) =
                 KeyBinding::load(&raw, (spec.make_action)(), input_pred, false, None, cx)
+            {
+                studio_bindings.push(binding);
+            }
+        }
+    }
+
+    for (pid, contrib) in plugin_menus {
+        let Some(raw) = contrib.shortcut.as_deref() else {
+            continue;
+        };
+        let Some(ks) = normalize_plugin_shortcut(raw) else {
+            continue;
+        };
+        let Some(seq) = canonical_sequence(&ks) else {
+            continue;
+        };
+        if builtin_seqs.iter().any(|b| b == &seq) {
+            continue;
+        }
+        let action = TriggerPluginMenuItem {
+            plugin_id: pid.clone(),
+            command: contrib.command.clone(),
+        };
+        if let Ok(binding) = KeyBinding::load(&ks, Box::new(action.clone()), None, false, None, cx)
+        {
+            studio_bindings.push(binding);
+        }
+        if ks.contains("secondary-") {
+            let input_pred = KeyBindingContextPredicate::parse("Input").ok().map(Rc::new);
+            if let Ok(binding) =
+                KeyBinding::load(&ks, Box::new(action), input_pred, false, None, cx)
             {
                 studio_bindings.push(binding);
             }
@@ -1690,5 +1831,39 @@ mod tests {
 
         let themes = filter_commands("theme");
         assert!(themes.iter().any(|c| c.id == "theme.cyber"));
+    }
+
+    #[test]
+    fn normalize_plugin_shortcut_parses_and_avoids_builtin_conflicts() {
+        assert_eq!(
+            normalize_plugin_shortcut("Cmd+Shift+.").as_deref(),
+            Some("secondary-shift-.")
+        );
+        assert_eq!(
+            normalize_plugin_shortcut("Cmd+Shift+A").as_deref(),
+            Some("secondary-shift-a")
+        );
+        assert_eq!(
+            normalize_plugin_shortcut("Ctrl+Alt+K").as_deref(),
+            Some("ctrl-alt-k")
+        );
+        assert_eq!(
+            normalize_plugin_shortcut("secondary-shift-.").as_deref(),
+            Some("secondary-shift-.")
+        );
+        assert_eq!(normalize_plugin_shortcut(""), None);
+        assert_eq!(normalize_plugin_shortcut("BogusMod+X"), None);
+
+        let feedback_seq = canonical_sequence("secondary-shift-.").expect("valid keystroke");
+        for spec in all_commands() {
+            if let Some(raw) = spec.default_shortcut {
+                assert_ne!(
+                    canonical_sequence(raw).as_ref(),
+                    Some(&feedback_seq),
+                    "secondary-shift-. unexpectedly collides with {}",
+                    spec.id
+                );
+            }
+        }
     }
 }

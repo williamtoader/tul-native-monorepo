@@ -418,7 +418,45 @@ pub fn dispatch_proxy_request(state: &Arc<Mutex<HostState>>, req: &Value) -> Val
             if !guard.manifest.permissions.workspace_read {
                 return json!({ "ok": false, "code": -1, "error": "permission denied" });
             }
-            json!({ "ok": true, "code": 0, "value": guard.active_context })
+            let mut ctx = guard.active_context.clone();
+            if !guard.tool_allowed("agy") {
+                ctx.mcp_servers.clear();
+            }
+            if ctx
+                .active_file
+                .as_deref()
+                .is_some_and(tul_plugin_abi::is_secret_path)
+            {
+                ctx.selection_snippet = None;
+            }
+            json!({ "ok": true, "code": 0, "value": ctx })
+        }
+        "host_capture_snapshot" => {
+            if !guard.manifest.permissions.devtools_read {
+                return json!({ "ok": false, "code": -1, "error": "permission denied" });
+            }
+            let want_shot = req
+                .get("include_screenshot")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let prev = guard.pending_snapshot_request.unwrap_or(false);
+            guard.pending_snapshot_request = Some(prev || want_shot);
+            json!({ "ok": true, "code": 0 })
+        }
+        "host_agent_handoff" => {
+            if !guard.manifest.permissions.clipboard {
+                return json!({ "ok": false, "code": -1, "error": "permission denied" });
+            }
+            let Ok(handoff) = serde_json::from_value::<tul_plugin_abi::AgentHandoffRequest>(
+                req.get("request").cloned().unwrap_or(Value::Null),
+            ) else {
+                return json!({ "ok": false, "code": -3, "error": "invalid agent handoff request" });
+            };
+            if handoff.prompt.trim().is_empty() {
+                return json!({ "ok": false, "code": -3, "error": "empty prompt" });
+            }
+            guard.pending_agent_handoff = Some(handoff);
+            json!({ "ok": true, "code": 0 })
         }
         "host_tool_spawn" => {
             let Ok(spawn_req) = serde_json::from_value::<ToolSpawnRequest>(

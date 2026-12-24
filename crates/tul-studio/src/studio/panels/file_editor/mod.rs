@@ -1155,6 +1155,69 @@ impl Render for FileEditorPanel {
         if let Ok(mut g) = self.studio.read(cx).active_editor_status.lock() {
             *g = Some(ed_status_summary);
         }
+        if self.studio.read(cx).active_file_path.as_ref() == Some(&self.path) {
+            let selection_snippet = if tul_plugin_abi::is_secret_path(&self.path.to_string_lossy()) {
+                None
+            } else {
+                let ed = self.editor_state.read(cx);
+                let sel = ed.selected_range();
+                if sel.start == sel.end {
+                    None
+                } else {
+                    let full = ed.value().to_string();
+                    let lo = sel.start.min(sel.end).min(full.len());
+                    let hi = sel.start.max(sel.end).min(full.len());
+                    let mut start = lo;
+                    while start > 0 && !full.is_char_boundary(start) {
+                        start -= 1;
+                    }
+                    let mut end = hi;
+                    while end < full.len() && !full.is_char_boundary(end) {
+                        end += 1;
+                    }
+                    let raw = &full[start..end];
+                    if raw.is_empty() {
+                        None
+                    } else {
+                        let max_bytes = 1200usize;
+                        let max_lines = 25usize;
+                        let mut truncated = false;
+                        let mut byte_end = raw.len();
+                        if byte_end > max_bytes {
+                            byte_end = max_bytes;
+                            while byte_end > 0 && !raw.is_char_boundary(byte_end) {
+                                byte_end -= 1;
+                            }
+                            truncated = true;
+                        }
+                        let sliced = &raw[..byte_end];
+                        let mut lines = sliced.lines();
+                        let mut kept = Vec::new();
+                        for _ in 0..max_lines {
+                            if let Some(l) = lines.next() {
+                                kept.push(l);
+                            } else {
+                                break;
+                            }
+                        }
+                        if lines.next().is_some() {
+                            truncated = true;
+                        }
+                        let mut out = kept.join("\n");
+                        if truncated {
+                            out.push_str("\n... [truncated]");
+                        }
+                        Some(out)
+                    }
+                }
+            };
+            if let Ok(mut g) = self.studio.read(cx).active_editor_context.try_lock() {
+                g.file_path = Some(self.path.clone());
+                g.cursor_line = Some(cursor_pos.line + 1);
+                g.cursor_col = Some(cursor_pos.character + 1);
+                g.selection_snippet = selection_snippet;
+            }
+        }
 
         let mut diag_by_line: std::collections::HashMap<u32, (lsp_types::DiagnosticSeverity, String)> =
             std::collections::HashMap::new();

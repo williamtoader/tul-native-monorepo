@@ -1,38 +1,186 @@
+use std::path::PathBuf;
+
 use gpui_kit::assets::IconName;
+use gpui_kit::base::TestTextExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::{
-    canvas, div, px, rgb, AppContext as _, Bounds, Context, FontWeight, InteractiveElement,
-    IntoElement, KeyDownEvent, ParentElement, Pixels, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window,
+    canvas, div, px, rgb, AppContext as _, Bounds, ClickEvent, Context, CursorStyle, Div, Entity,
+    FontWeight, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent,
+    ParentElement, Pixels, Render, SharedString, Stateful, StatefulInteractiveElement,
+    Subscription, Styled, TestSupportExt as _, Window, WindowControlArea,
 };
 use tul_gpui::{WorkspaceModel, WorkspaceView};
-use tul_ui::{badge_pill, status_bar, v_divider, GAP_S};
+use tul_ui::{badge_pill, modal_backdrop, modal_shell, status_bar, v_divider, GAP_M, GAP_S, PAD_L};
 
 use crate::studio::lsp::{LspKind, LspServerStatus};
 use crate::studio::panels::CommandPaletteView;
 use crate::studio::run_configs::RunConfigKind;
 use crate::studio::state::StudioState;
 use crate::studio::tooltip::{tooltip_destructive, tooltip_with_shortcut};
+use crate::studio::window_manager::{
+    clamp_tab_index_after_remove, create_project_session, format_project_window_title,
+    open_project_window, sync_theme_for_studio, ProjectSession, INTEGRATED_TITLEBAR_HEIGHT,
+};
 
-pub struct StudioRootView {
-    studio: gpui_kit::Entity<StudioState>,
-    workspace_view: gpui_kit::Entity<WorkspaceView>,
-    palette: gpui_kit::Entity<CommandPaletteView>,
-    run_config_menu_open: bool,
-    run_config_btn_bounds: std::rc::Rc<std::cell::RefCell<Option<Bounds<Pixels>>>>,
+const MACOS_TITLEBAR_LEFT_INSET_WINDOWED: f32 = 78.0;
+const MACOS_TITLEBAR_LEFT_INSET_FULLSCREEN: f32 = 12.0;
+const DEFAULT_TOPBAR_PAD_X: f32 = 10.0;
+const DEFAULT_PROJECT_TABS_PAD_X: f32 = 6.0;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct TopChromeLayout {
+    pub project_tabs_visible: bool,
+    pub project_tabs_owns_titlebar: bool,
+    pub topbar_owns_titlebar: bool,
+    pub project_tabs_height: f32,
+    pub project_tabs_left_pad: f32,
+    pub topbar_left_pad: f32,
 }
 
-impl StudioRootView {
-    pub fn new(
-        workspace: gpui_kit::Entity<WorkspaceModel>,
-        studio: gpui_kit::Entity<StudioState>,
+pub(crate) fn compute_top_chrome_layout(
+    project_count: usize,
+    is_macos: bool,
+    is_fullscreen: bool,
+) -> TopChromeLayout {
+    let leading_inset = if is_macos {
+        if is_fullscreen {
+            MACOS_TITLEBAR_LEFT_INSET_FULLSCREEN
+        } else {
+            MACOS_TITLEBAR_LEFT_INSET_WINDOWED
+        }
+    } else {
+        DEFAULT_TOPBAR_PAD_X
+    };
+
+    if project_count > 1 {
+        TopChromeLayout {
+            project_tabs_visible: true,
+            project_tabs_owns_titlebar: true,
+            topbar_owns_titlebar: false,
+            project_tabs_height: INTEGRATED_TITLEBAR_HEIGHT,
+            project_tabs_left_pad: if is_macos {
+                leading_inset
+            } else {
+                DEFAULT_PROJECT_TABS_PAD_X
+            },
+            topbar_left_pad: DEFAULT_TOPBAR_PAD_X,
+        }
+    } else {
+        TopChromeLayout {
+            project_tabs_visible: false,
+            project_tabs_owns_titlebar: false,
+            topbar_owns_titlebar: true,
+            project_tabs_height: INTEGRATED_TITLEBAR_HEIGHT,
+            project_tabs_left_pad: DEFAULT_PROJECT_TABS_PAD_X,
+            topbar_left_pad: leading_inset,
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn render_non_macos_window_controls(theme: &tul_gpui::Theme, window: &Window) -> gpui_kit::AnyElement {
+    #[cfg(target_os = "linux")]
+    if !matches!(window.window_decorations(), gpui_kit::Decorations::Client { .. }) {
+        return div().into_any_element();
+    }
+
+    let is_windows = cfg!(target_os = "windows");
+    let is_linux = cfg!(target_os = "linux");
+    let is_max = window.is_maximized();
+    let max_icon = if is_max {
+        IconName::WindowRestore
+    } else {
+        IconName::WindowMaximize
+    };
+    let hover_bg = theme.bg_hover;
+    let danger_bg = theme.danger;
+    let fg = theme.text_secondary;
+
+    let make_btn = |id: &'static str, icon: IconName, area: WindowControlArea, is_close: bool| {
+        let mut btn = div()
+            .flex_none()
+            .w(px(INTEGRATED_TITLEBAR_HEIGHT))
+            .h_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(fg)
+            .hover(move |s| {
+                s.bg(if is_close { danger_bg } else { hover_bg })
+                    .text_color(if is_close { rgb(0xffffff).into() } else { fg })
+            })
+            .id(id);
+        if is_windows {
+            btn = btn.window_control_area(area);
+        }
+        if is_linux {
+            btn = btn
+                .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                })
+                .on_click(move |_, window, cx| {
+                    cx.stop_propagation();
+                    match area {
+                        WindowControlArea::Min => window.minimize_window(),
+                        WindowControlArea::Max => window.zoom_window(),
+                        WindowControlArea::Close => window.remove_window(),
+                        _ => {}
+                    }
+                });
+        }
+        btn.test_support()
+            .child(gpui_kit::component::Icon::new(icon).xsmall())
+    };
+
+    div()
+        .id("ide-window-controls")
+        .test_support()
+        .flex_none()
+        .h_full()
+        .flex()
+        .flex_row()
+        .items_center()
+        .child(make_btn(
+            "ide-win-min",
+            IconName::WindowMinimize,
+            WindowControlArea::Min,
+            false,
+        ))
+        .child(make_btn(
+            "ide-win-max",
+            max_icon,
+            WindowControlArea::Max,
+            false,
+        ))
+        .child(make_btn(
+            "ide-win-close",
+            IconName::WindowClose,
+            WindowControlArea::Close,
+            true,
+        ))
+        .into_any_element()
+}
+
+struct ProjectTab {
+    id: u64,
+    studio: Entity<StudioState>,
+    workspace: Entity<WorkspaceModel>,
+    workspace_view: Entity<WorkspaceView>,
+    palette: Entity<CommandPaletteView>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl ProjectTab {
+    fn from_session(
+        session: ProjectSession,
         window: &mut Window,
-        cx: &mut Context<Self>,
+        cx: &mut Context<StudioRootView>,
     ) -> Self {
         let (chrome_domain, debug_domain, devtools_domain, editor_domain) = {
-            let st = studio.read(cx);
+            let st = session.studio.read(cx);
             (
                 st.chrome_domain.clone(),
                 st.debug_domain.clone(),
@@ -40,19 +188,451 @@ impl StudioRootView {
                 st.editor_domain.clone(),
             )
         };
-        cx.observe(&chrome_domain, |_, _, cx| cx.notify()).detach();
-        cx.observe(&debug_domain, |_, _, cx| cx.notify()).detach();
-        cx.observe(&devtools_domain, |_, _, cx| cx.notify()).detach();
-        cx.observe(&editor_domain, |_, _, cx| cx.notify()).detach();
-        let workspace_view = cx.new(|cx| WorkspaceView::new(workspace, cx));
-        let palette = cx.new(|cx| CommandPaletteView::new(studio.clone(), window, cx));
+        let subs = vec![
+            cx.observe(&chrome_domain, |_, _, cx| cx.notify()),
+            cx.observe(&debug_domain, |_, _, cx| cx.notify()),
+            cx.observe(&devtools_domain, |_, _, cx| cx.notify()),
+            cx.observe(&editor_domain, |_, _, cx| cx.notify()),
+        ];
+
+        // Clear any window-bound mounted views / bounds cache when mounting inside a host window
+        // so GPUI constructs fresh views without losing LayoutEngine or StudioState.
+        session.workspace.update(cx, |ws, _| {
+            ws.mounted_views.clear();
+            ws.bounds_cache.borrow_mut().clear();
+        });
+
+        let workspace_view = cx.new(|cx| WorkspaceView::new(session.workspace.clone(), cx));
+        let palette = cx.new(|cx| CommandPaletteView::new(session.studio.clone(), window, cx));
+
         Self {
-            studio,
+            id: session.id,
+            studio: session.studio,
+            workspace: session.workspace,
             workspace_view,
             palette,
+            _subscriptions: subs,
+        }
+    }
+
+    fn into_session(self) -> ProjectSession {
+        ProjectSession {
+            id: self.id,
+            studio: self.studio,
+            workspace: self.workspace,
+        }
+    }
+}
+
+pub struct StudioRootView {
+    projects: Vec<ProjectTab>,
+    active_project_idx: usize,
+    transferred_on_merge: bool,
+    last_window_title: String,
+    run_config_menu_open: bool,
+    run_config_btn_bounds: std::rc::Rc<std::cell::RefCell<Option<Bounds<Pixels>>>>,
+    titlebar_should_move: bool,
+    titlebar_press_on_empty: bool,
+}
+
+impl StudioRootView {
+    pub fn new(
+        workspace: Entity<WorkspaceModel>,
+        studio: Entity<StudioState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let session = ProjectSession {
+            id: 0,
+            studio,
+            workspace,
+        };
+        Self::new_from_session(session, window, cx)
+    }
+
+    pub fn new_from_session(
+        session: ProjectSession,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let initial_title = format_project_window_title(&session.studio.read(cx).project_root);
+        // `TitlebarOptions.title` is `None` so the native titlebar merges cleanly; publish the
+        // initial OS title explicitly for Window menu, Mission Control, Dock, and accessibility.
+        window.set_window_title(&initial_title);
+        let tab = ProjectTab::from_session(session, window, cx);
+        Self {
+            projects: vec![tab],
+            active_project_idx: 0,
+            transferred_on_merge: false,
+            last_window_title: initial_title,
             run_config_menu_open: false,
             run_config_btn_bounds: std::rc::Rc::new(std::cell::RefCell::new(None)),
+            titlebar_should_move: false,
+            titlebar_press_on_empty: false,
         }
+    }
+
+    fn active_project(&self) -> &ProjectTab {
+        let idx = self
+            .active_project_idx
+            .min(self.projects.len().saturating_sub(1));
+        &self.projects[idx]
+    }
+
+    pub fn active_studio(&self) -> Entity<StudioState> {
+        self.active_project().studio.clone()
+    }
+
+    pub fn active_workspace(&self) -> Entity<WorkspaceModel> {
+        self.active_project().workspace.clone()
+    }
+
+    pub fn all_studios(&self) -> Vec<Entity<StudioState>> {
+        self.projects.iter().map(|p| p.studio.clone()).collect()
+    }
+
+    pub fn project_roots(&self, cx: &gpui_kit::App) -> Vec<PathBuf> {
+        self.projects
+            .iter()
+            .map(|p| p.studio.read(cx).project_root.clone())
+            .collect()
+    }
+
+    pub fn project_count(&self) -> usize {
+        self.projects.len()
+    }
+
+    pub fn active_project_index(&self) -> usize {
+        self.active_project_idx
+    }
+
+    pub fn close_snapshot(&self) -> (bool, Vec<Entity<StudioState>>) {
+        (self.transferred_on_merge, self.all_studios())
+    }
+
+    pub fn add_project_session(
+        &mut self,
+        session: ProjectSession,
+        activate: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let tab = ProjectTab::from_session(session, window, cx);
+        self.projects.push(tab);
+        if activate {
+            self.active_project_idx = self.projects.len() - 1;
+            self.run_config_menu_open = false;
+            let st = self.active_studio();
+            sync_theme_for_studio(&st, cx);
+            st.update(cx, |s, cx| s.schedule_menu_refresh(cx));
+        }
+        cx.notify();
+    }
+
+    pub fn select_project_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if idx >= self.projects.len() || idx == self.active_project_idx {
+            return;
+        }
+        self.active_project_idx = idx;
+        self.run_config_menu_open = false;
+        let st = self.active_studio();
+        sync_theme_for_studio(&st, cx);
+        st.update(cx, |s, cx| s.schedule_menu_refresh(cx));
+        cx.notify();
+    }
+
+    pub fn cycle_project_tab(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let len = self.projects.len();
+        if len <= 1 {
+            return;
+        }
+        let next = (self.active_project_idx as isize + delta).rem_euclid(len as isize) as usize;
+        self.select_project_tab(next, cx);
+    }
+
+    pub fn close_project_tab(
+        &mut self,
+        idx: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if idx >= self.projects.len() {
+            return;
+        }
+        let removed = self.projects.remove(idx);
+        removed.studio.update(cx, |s, cx| {
+            s.save_project_workspace_state(Some(cx));
+            s.shutdown_background_services();
+        });
+        if self.projects.is_empty() {
+            self.transferred_on_merge = true;
+            let handle = window.window_handle();
+            cx.spawn(async move |_, cx| {
+                let _ = cx.update(|cx| {
+                    let _ = handle.update(cx, |_, window, _| window.remove_window());
+                });
+            })
+            .detach();
+            return;
+        }
+        self.active_project_idx =
+            clamp_tab_index_after_remove(self.active_project_idx, idx, self.projects.len());
+        self.run_config_menu_open = false;
+        let st = self.active_studio();
+        sync_theme_for_studio(&st, cx);
+        st.update(cx, |s, cx| s.schedule_menu_refresh(cx));
+        cx.notify();
+    }
+
+    pub fn detach_project_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if self.projects.len() <= 1 || idx >= self.projects.len() {
+            return;
+        }
+        let removed = self.projects.remove(idx);
+        self.active_project_idx =
+            clamp_tab_index_after_remove(self.active_project_idx, idx, self.projects.len());
+        self.run_config_menu_open = false;
+        let session = removed.into_session();
+        session.workspace.update(cx, |ws, _| {
+            ws.mounted_views.clear();
+            ws.bounds_cache.borrow_mut().clear();
+        });
+        open_project_window(session, cx);
+        cx.notify();
+    }
+
+    pub fn take_all_sessions_for_merge(&mut self) -> Vec<ProjectSession> {
+        self.transferred_on_merge = true;
+        self.active_project_idx = 0;
+        self.projects
+            .drain(..)
+            .map(ProjectTab::into_session)
+            .collect()
+    }
+
+    fn attach_integrated_titlebar_behavior(
+        &self,
+        el: Stateful<Div>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let el = if cfg!(not(target_family = "wasm")) {
+            el.window_control_area(WindowControlArea::Drag)
+        } else {
+            el
+        };
+        el.on_mouse_down_out(cx.listener(|this, _, _, _| {
+            this.titlebar_should_move = false;
+            this.titlebar_press_on_empty = false;
+        }))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _, window, _| {
+                let empty = !window.default_prevented();
+                this.titlebar_should_move = empty;
+                this.titlebar_press_on_empty = empty;
+            }),
+        )
+        .on_mouse_up(
+            MouseButton::Left,
+            cx.listener(|this, _, _, _| {
+                this.titlebar_should_move = false;
+            }),
+        )
+        .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
+            if event.pressed_button != Some(MouseButton::Left) {
+                this.titlebar_should_move = false;
+                return;
+            }
+            if this.titlebar_should_move {
+                this.titlebar_should_move = false;
+                this.titlebar_press_on_empty = false;
+                gpui_kit::base::TextSelection::end(window, cx);
+                cx.stop_active_drag(window);
+                window.start_window_move();
+            }
+        }))
+        .on_click(cx.listener(|this, event: &ClickEvent, window, _| {
+            if event.click_count() == 2 && this.titlebar_press_on_empty {
+                this.titlebar_press_on_empty = false;
+                #[cfg(target_os = "macos")]
+                window.titlebar_double_click();
+                #[cfg(not(target_os = "macos"))]
+                window.zoom_window();
+            }
+        }))
+    }
+
+    fn render_project_tabs(
+        &self,
+        theme: &tul_gpui::Theme,
+        layout: TopChromeLayout,
+        #[cfg_attr(target_os = "macos", allow(unused_variables))] window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let mut bar = div()
+            .id("ide-project-tabs")
+            .flex_none()
+            .w_full()
+            .h(px(layout.project_tabs_height))
+            .pl(px(layout.project_tabs_left_pad))
+            .pr(px(DEFAULT_PROJECT_TABS_PAD_X))
+            .bg(theme.bg_header)
+            .border_b_1()
+            .border_color(theme.border)
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(4.0))
+            .overflow_hidden();
+
+        let mut strip = div()
+            .id("ide-project-tabs-strip")
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(4.0))
+            .overflow_x_scroll();
+
+        for (idx, tab) in self.projects.iter().enumerate() {
+            let is_active = idx == self.active_project_idx;
+            let (name, full_path) = {
+                let s = tab.studio.read(cx);
+                let n = s
+                    .project_root
+                    .file_name()
+                    .and_then(|v| v.to_str())
+                    .unwrap_or("workspace")
+                    .to_string();
+                (n, s.project_root.display().to_string())
+            };
+            let tab_bg = if is_active {
+                theme.bg_tab_active
+            } else {
+                theme.bg_tab
+            };
+            let tab_fg = if is_active {
+                theme.text_primary
+            } else {
+                theme.text_secondary
+            };
+            let tip_text = full_path.clone();
+
+            let pill = div()
+                .relative()
+                .flex_none()
+                .h(px(24.0))
+                .pl(px(8.0))
+                .pr(px(3.0))
+                .rounded(px(4.0))
+                .bg(tab_bg)
+                .border_1()
+                .border_color(if is_active {
+                    theme.border_active_stack
+                } else {
+                    theme.border
+                })
+                .text_size(px(11.5))
+                .font_weight(if is_active {
+                    FontWeight::SEMIBOLD
+                } else {
+                    FontWeight::MEDIUM
+                })
+                .text_color(tab_fg)
+                .cursor(CursorStyle::PointingHand)
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(4.0))
+                .id(SharedString::from(format!("project-tab-{idx}")))
+                .tooltip(move |w, cx| Tooltip::new(tip_text.clone()).build(w, cx))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, window, cx| {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                        this.select_project_tab(idx, cx);
+                    }),
+                )
+                .on_click(|_, _, cx| {
+                    cx.stop_propagation();
+                })
+                .test_support()
+                .child(
+                    div()
+                        .flex_none()
+                        .test_text(name.clone())
+                        .whitespace_nowrap()
+                        .child(name),
+                )
+                .child(
+                    Button::new(SharedString::from(format!("project-tab-detach-{idx}")))
+                        .xsmall()
+                        .ghost()
+                        .min_w(px(22.0))
+                        .icon(IconName::ExternalLink)
+                        .label("")
+                        .tooltip("Move Project to New Window")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.detach_project_tab(idx, cx);
+                        })),
+                )
+                .child(
+                    Button::new(SharedString::from(format!("project-tab-close-{idx}")))
+                        .xsmall()
+                        .ghost()
+                        .min_w(px(22.0))
+                        .icon(IconName::Close)
+                        .label("")
+                        .tooltip("Close Project Tab")
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.close_project_tab(idx, window, cx);
+                        })),
+                );
+
+            let pill = if is_active {
+                pill.child(
+                    div()
+                        .absolute()
+                        .top(px(0.0))
+                        .left(px(4.0))
+                        .right(px(4.0))
+                        .h(px(2.0))
+                        .rounded_full()
+                        .bg(theme.accent),
+                )
+            } else {
+                pill
+            };
+            strip = strip.child(pill);
+        }
+
+        let st_add = self.active_studio();
+        bar = bar.child(strip).child(
+            Button::new("project-tab-add")
+                .xsmall()
+                .ghost()
+                .min_w(px(22.0))
+                .icon(IconName::Plus)
+                .label("")
+                .tooltip("Open Project Folder…")
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    StudioState::open_project_folder_dialog(st_add.clone(), cx);
+                }),
+        );
+        #[cfg(not(target_os = "macos"))]
+        if layout.project_tabs_owns_titlebar {
+            bar = bar.child(render_non_macos_window_controls(theme, window));
+        }
+        if layout.project_tabs_owns_titlebar {
+            bar = self.attach_integrated_titlebar_behavior(bar, cx);
+        }
+        bar.test_support()
     }
 }
 
@@ -69,11 +649,19 @@ fn lsp_short_label(name: &str, status: &LspServerStatus) -> String {
 
 impl Render for StudioRootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.projects.is_empty() {
+            return div().size_full();
+        }
+        let active_studio = self.active_studio();
+        let active_workspace_view = self.active_project().workspace_view.clone();
+        let active_palette = self.active_project().palette.clone();
+
         let (
             palette_open,
             theme,
             theme_label,
             project_name,
+            project_root_path,
             status_text,
             active_file,
             active_editor_status,
@@ -89,9 +677,10 @@ impl Render for StudioRootView {
             is_sandbox_host,
             debug_plugin_id,
             active_context_menu,
+            pending_open_project,
             settings_snapshot,
         ) = {
-            let s = self.studio.read(cx);
+            let s = active_studio.read(cx);
             let pname = s
                 .project_root
                 .file_name()
@@ -141,6 +730,7 @@ impl Render for StudioRootView {
                 s.effective_theme(),
                 theme_label,
                 pname,
+                s.project_root.clone(),
                 s.status_text.clone(),
                 active_file,
                 active_editor_status,
@@ -156,9 +746,16 @@ impl Render for StudioRootView {
                 s.is_sandbox_host,
                 s.debug_plugin_id.clone(),
                 s.active_context_menu.clone(),
+                s.pending_open_project.clone(),
                 s.settings.clone(),
             )
         };
+
+        let expected_title = format_project_window_title(&project_root_path);
+        if self.last_window_title != expected_title {
+            window.set_window_title(&expected_title);
+            self.last_window_title = expected_title;
+        }
 
         let can_stop = is_connected || is_debugging;
         let active_cfg_label = run_configs
@@ -167,11 +764,11 @@ impl Render for StudioRootView {
             .unwrap_or_else(|| "Select Run Config".to_string());
         let active_cfg_id = run_configs.active_config().map(|c| c.id.clone());
 
-        let st_palette = self.studio.clone();
-        let st_run = self.studio.clone();
-        let st_debug = self.studio.clone();
-        let st_stop = self.studio.clone();
-        let st_settings_top = self.studio.clone();
+        let st_palette = active_studio.clone();
+        let st_run = active_studio.clone();
+        let st_debug = active_studio.clone();
+        let st_stop = active_studio.clone();
+        let st_settings_top = active_studio.clone();
 
         let btn_bounds_ref = self.run_config_btn_bounds.clone();
         let mut right_controls = div()
@@ -202,6 +799,7 @@ impl Render for StudioRootView {
                             .label(active_cfg_label.clone())
                             .tooltip("Select Active Run Configuration")
                             .on_click(cx.listener(|this, _, _, cx| {
+                                cx.stop_propagation();
                                 this.run_config_menu_open = !this.run_config_menu_open;
                                 cx.notify();
                             })),
@@ -215,6 +813,7 @@ impl Render for StudioRootView {
                     .label("Run")
                     .tooltip(format!("Run {active_cfg_label}"))
                     .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
                         st_run.update(cx, |s, cx| {
                             let _ = s.run_active_configuration(cx);
                         });
@@ -232,6 +831,7 @@ impl Render for StudioRootView {
                         &settings_snapshot,
                     ))
                     .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
                         st_debug.update(cx, |s, cx| s.debug_active_context(cx));
                     }),
             );
@@ -251,6 +851,7 @@ impl Render for StudioRootView {
                         &settings_snapshot,
                     ))
                     .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
                         st_stop.update(cx, |s, cx| s.stop(cx));
                     }),
             );
@@ -268,16 +869,28 @@ impl Render for StudioRootView {
                     &settings_snapshot,
                 ))
                 .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
                     st_settings_top.update(cx, |s, cx| s.open_settings(cx));
                 }),
         );
 
+        let top_layout = compute_top_chrome_layout(
+            self.projects.len(),
+            cfg!(target_os = "macos"),
+            window.is_fullscreen(),
+        );
+
+        #[cfg(not(target_os = "macos"))]
+        if top_layout.topbar_owns_titlebar {
+            right_controls = right_controls.child(render_non_macos_window_controls(&theme, window));
+        }
+
         let topbar = div()
-            .id("ide-topbar")
             .flex_none()
             .w_full()
-            .h(px(34.0))
-            .px(px(10.0))
+            .h(px(INTEGRATED_TITLEBAR_HEIGHT))
+            .pl(px(top_layout.topbar_left_pad))
+            .pr(px(DEFAULT_TOPBAR_PAD_X))
             .bg(theme.bg_panel)
             .border_b_1()
             .border_color(theme.border)
@@ -286,6 +899,7 @@ impl Render for StudioRootView {
             .items_center()
             .justify_between()
             .gap(px(GAP_S))
+            .overflow_hidden()
             .child(
                 div()
                     .flex_none()
@@ -306,7 +920,7 @@ impl Render for StudioRootView {
                 div()
                     .flex_1()
                     .max_w(px(420.0))
-                    .min_w(px(180.0))
+                    .min_w(px(120.0))
                     .child(
                         Button::new("ide-topbar-palette")
                             .xsmall()
@@ -320,18 +934,24 @@ impl Render for StudioRootView {
                                 &settings_snapshot,
                             ))
                             .on_click(move |_, _, cx| {
+                                cx.stop_propagation();
                                 st_palette.update(cx, |s, cx| s.open_command_palette(cx));
                             }),
                     ),
             )
             .child(right_controls);
+        let mut topbar = topbar.id("ide-topbar");
+        if top_layout.topbar_owns_titlebar {
+            topbar = self.attach_integrated_titlebar_behavior(topbar, cx);
+        }
+        let topbar = topbar.test_support();
 
         let middle = div()
             .flex_1()
             .w_full()
             .min_w_0()
             .min_h_0()
-            .child(self.workspace_view.clone());
+            .child(active_workspace_view);
 
         let show_go_lsp = !matches!(go_status, LspServerStatus::Stopped)
             || active_file
@@ -538,16 +1158,28 @@ impl Render for StudioRootView {
             .flex_col()
             .bg(theme.bg_base)
             .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                let has_ctx_menu = this.studio.read(cx).active_context_menu.is_some();
+                let active_st = this.active_studio();
+                let (has_ctx_menu, has_open_prompt) = {
+                    let s = active_st.read(cx);
+                    (
+                        s.active_context_menu.is_some(),
+                        s.pending_open_project.is_some(),
+                    )
+                };
+                if has_open_prompt && ev.keystroke.key == "escape" {
+                    active_st.update(cx, |s, cx| s.cancel_open_project(cx));
+                    cx.stop_propagation();
+                    return;
+                }
                 if has_ctx_menu {
                     match ev.keystroke.key.as_str() {
                         "escape" => {
-                            this.studio.update(cx, |s, cx| s.close_context_menu(cx));
+                            active_st.update(cx, |s, cx| s.close_context_menu(cx));
                             cx.stop_propagation();
                             return;
                         }
                         "down" => {
-                            this.studio.update(cx, |s, cx| {
+                            active_st.update(cx, |s, cx| {
                                 if let Some(ref mut cm) = s.active_context_menu {
                                     cm.move_focus(1);
                                     s.notify_chrome(cx);
@@ -557,7 +1189,7 @@ impl Render for StudioRootView {
                             return;
                         }
                         "up" => {
-                            this.studio.update(cx, |s, cx| {
+                            active_st.update(cx, |s, cx| {
                                 if let Some(ref mut cm) = s.active_context_menu {
                                     cm.move_focus(-1);
                                     s.notify_chrome(cx);
@@ -567,7 +1199,7 @@ impl Render for StudioRootView {
                             return;
                         }
                         "enter" => {
-                            let act = this.studio.update(cx, |s, cx| {
+                            let act = active_st.update(cx, |s, cx| {
                                 let act = s
                                     .active_context_menu
                                     .as_ref()
@@ -589,10 +1221,12 @@ impl Render for StudioRootView {
                     cx.stop_propagation();
                     cx.notify();
                 }
-            }))
-            .child(topbar)
-            .child(middle)
-            .child(global_status);
+            }));
+
+        if top_layout.project_tabs_visible {
+            root = root.child(self.render_project_tabs(&theme, top_layout, window, cx));
+        }
+        root = root.child(topbar).child(middle).child(global_status);
 
         if self.run_config_menu_open {
             let vp = window.viewport_size();
@@ -605,7 +1239,12 @@ impl Render for StudioRootView {
                     let top = f32::from(b.bottom()) + 4.0;
                     (left, top)
                 } else {
-                    ((vp_w - popover_w - 130.0).max(8.0), 36.0)
+                    let fallback_top = if top_layout.project_tabs_visible {
+                        INTEGRATED_TITLEBAR_HEIGHT * 2.0 + 4.0
+                    } else {
+                        INTEGRATED_TITLEBAR_HEIGHT + 4.0
+                    };
+                    ((vp_w - popover_w - 130.0).max(8.0), fallback_top)
                 };
 
             let mut menu = div()
@@ -614,7 +1253,7 @@ impl Render for StudioRootView {
                 .on_scroll(|_, _, cx| {
                     cx.stop_propagation();
                 })
-                .on_mouse_down(gpui_kit::MouseButton::Left, |_, _, cx| {
+                .on_mouse_down(MouseButton::Left, |_, _, cx| {
                     cx.stop_propagation();
                 })
                 .absolute()
@@ -649,7 +1288,7 @@ impl Render for StudioRootView {
                     RunConfigKind::Compound { .. } => "Compound",
                 };
                 let cfg_id = cfg.id.clone();
-                let st_pick = self.studio.clone();
+                let st_pick = active_studio.clone();
                 let label = if is_active {
                     format!("✓ {} [{kind_badge}]", cfg.name)
                 } else {
@@ -674,7 +1313,7 @@ impl Render for StudioRootView {
                 })));
             }
 
-            let st_edit = self.studio.clone();
+            let st_edit = active_studio.clone();
             menu = menu
                 .child(div().w_full().h(px(1.0)).my(px(2.0)).bg(theme.border))
                 .child(
@@ -703,7 +1342,7 @@ impl Render for StudioRootView {
                             cx.stop_propagation();
                         })
                         .on_mouse_down(
-                            gpui_kit::MouseButton::Left,
+                            MouseButton::Left,
                             cx.listener(|this, _, _, cx| {
                                 this.run_config_menu_open = false;
                                 cx.notify();
@@ -713,14 +1352,138 @@ impl Render for StudioRootView {
                 .child(menu);
         }
 
+        if let Some(target_dir) = pending_open_project {
+            let folder_name = target_dir
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("project")
+                .to_string();
+            let folder_full = target_dir.display().to_string();
+            let st_cancel_bg = active_studio.clone();
+            let st_cancel_btn = active_studio.clone();
+            let st_same = active_studio.clone();
+            let dir_same = target_dir.clone();
+            let st_new_win = active_studio.clone();
+            let dir_new_win = target_dir.clone();
+            let st_new_tab = active_studio.clone();
+            let dir_new_tab = target_dir;
+
+            let card = modal_shell(460.0, &theme)
+                .id("open-project-modal")
+                .test_support()
+                .p(px(PAD_L))
+                .flex()
+                .flex_col()
+                .gap(px(GAP_M))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.0))
+                        .child(
+                            div()
+                                .text_size(px(14.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme.text_primary)
+                                .child("Open Project"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(theme.text_secondary)
+                                .child(format!(
+                                    "How would you like to open \"{folder_name}\"?"
+                                )),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.0))
+                                .text_color(theme.text_muted)
+                                .child(folder_full),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(theme.text_muted)
+                        .child(
+                            "Opening in This Window closes the current project's tabs and resets layout.",
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_end()
+                        .gap(px(GAP_S))
+                        .child(
+                            Button::new("open-project-cancel")
+                                .xsmall()
+                                .ghost()
+                                .label("Cancel")
+                                .tooltip("Keep current project open")
+                                .on_click(move |_, _, cx| {
+                                    st_cancel_btn.update(cx, |s, cx| s.cancel_open_project(cx));
+                                }),
+                        )
+                        .child(
+                            Button::new("open-project-new-tab")
+                                .xsmall()
+                                .outline()
+                                .label("New Tab")
+                                .tooltip("Open project as a top tab in this window")
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    st_new_tab.update(cx, |s, cx| s.cancel_open_project(cx));
+                                    let session =
+                                        create_project_session(Some(dir_new_tab.clone()), cx);
+                                    this.add_project_session(session, true, window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("open-project-new-window")
+                                .xsmall()
+                                .outline()
+                                .label("New Window")
+                                .tooltip("Open project in a new TulStudio window")
+                                .on_click(move |_, _, cx| {
+                                    st_new_win.update(cx, |s, cx| s.cancel_open_project(cx));
+                                    let session =
+                                        create_project_session(Some(dir_new_win.clone()), cx);
+                                    open_project_window(session, cx);
+                                }),
+                        )
+                        .child(
+                            Button::new("open-project-same-window")
+                                .xsmall()
+                                .primary()
+                                .label("This Window")
+                                .tooltip("Replace current project tabs and layout with this project")
+                                .on_click(move |_, _, cx| {
+                                    st_same.update(cx, |s, cx| {
+                                        s.set_project_root(dir_same.clone(), cx);
+                                    });
+                                }),
+                        ),
+                );
+
+            root = root.child(
+                modal_backdrop("open-project-modal-backdrop")
+                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                        st_cancel_bg.update(cx, |s, cx| s.cancel_open_project(cx));
+                    })
+                    .child(card),
+            );
+        }
+
         if palette_open {
-            root = root.child(self.palette.clone());
+            root = root.child(active_palette);
         }
         if let Some(ctx_menu) = active_context_menu {
             let vp = window.viewport_size();
             let vp_w = f32::from(vp.width).max(200.0);
             let vp_h = f32::from(vp.height).max(200.0);
-            let st_close = self.studio.clone();
+            let st_close = active_studio;
             let on_close = std::rc::Rc::new(move |_w: &mut Window, cx: &mut gpui_kit::App| {
                 st_close.update(cx, |s, cx| s.close_context_menu(cx));
             });
@@ -732,5 +1495,58 @@ impl Render for StudioRootView {
             ));
         }
         root
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn top_chrome_layout_single_project_macos_windowed_and_fullscreen() {
+        let windowed = compute_top_chrome_layout(1, true, false);
+        assert!(!windowed.project_tabs_visible);
+        assert!(!windowed.project_tabs_owns_titlebar);
+        assert!(windowed.topbar_owns_titlebar);
+        assert_eq!(windowed.project_tabs_height, 34.0);
+        assert_eq!(windowed.topbar_left_pad, 78.0);
+
+        let fullscreen = compute_top_chrome_layout(1, true, true);
+        assert!(!fullscreen.project_tabs_visible);
+        assert!(fullscreen.topbar_owns_titlebar);
+        assert_eq!(fullscreen.topbar_left_pad, 12.0);
+    }
+
+    #[test]
+    fn top_chrome_layout_multi_project_promotes_project_tabs_to_titlebar() {
+        let windowed = compute_top_chrome_layout(2, true, false);
+        assert!(windowed.project_tabs_visible);
+        assert!(windowed.project_tabs_owns_titlebar);
+        assert!(!windowed.topbar_owns_titlebar);
+        assert_eq!(windowed.project_tabs_height, 34.0);
+        assert_eq!(windowed.project_tabs_left_pad, 78.0);
+        assert_eq!(windowed.topbar_left_pad, 10.0);
+
+        let fullscreen = compute_top_chrome_layout(3, true, true);
+        assert!(fullscreen.project_tabs_visible);
+        assert!(fullscreen.project_tabs_owns_titlebar);
+        assert!(!fullscreen.topbar_owns_titlebar);
+        assert_eq!(fullscreen.project_tabs_left_pad, 12.0);
+        assert_eq!(fullscreen.topbar_left_pad, 10.0);
+    }
+
+    #[test]
+    fn top_chrome_layout_non_macos_uses_standard_padding() {
+        let single = compute_top_chrome_layout(1, false, false);
+        assert!(!single.project_tabs_visible);
+        assert!(single.topbar_owns_titlebar);
+        assert_eq!(single.topbar_left_pad, 10.0);
+
+        let multi = compute_top_chrome_layout(2, false, false);
+        assert!(multi.project_tabs_visible);
+        assert!(multi.project_tabs_owns_titlebar);
+        assert!(!multi.topbar_owns_titlebar);
+        assert_eq!(multi.project_tabs_left_pad, 6.0);
+        assert_eq!(multi.topbar_left_pad, 10.0);
     }
 }

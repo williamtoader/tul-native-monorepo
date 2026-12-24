@@ -145,6 +145,8 @@ pub struct HostState {
     pub editor_layers: BTreeMap<(String, String), Vec<tul_plugin_abi::EditorDecoration>>,
     pub pending_open_files: Vec<tul_plugin_abi::OpenFileRequest>,
     pub pending_theme_preview: Option<Option<ThemeContribution>>,
+    pub pending_snapshot_request: Option<bool>,
+    pub pending_agent_handoff: Option<tul_plugin_abi::AgentHandoffRequest>,
     pub pending_ui_events: std::collections::VecDeque<UiEvent>,
     pub native_ui_tree: Option<(u64, UiNode)>,
     pub native_ui_revision: u64,
@@ -171,6 +173,8 @@ impl HostState {
             editor_layers: BTreeMap::new(),
             pending_open_files: Vec::new(),
             pending_theme_preview: None,
+            pending_snapshot_request: None,
+            pending_agent_handoff: None,
             pending_ui_events: std::collections::VecDeque::new(),
             native_ui_tree: None,
             native_ui_revision: 0,
@@ -431,6 +435,13 @@ fn register_tul_host_imports(linker: &mut Linker<HostState>) -> Result<(), Strin
                 if !caller.data().tool_allowed("agy") {
                     ctx.mcp_servers.clear();
                 }
+                if ctx
+                    .active_file
+                    .as_deref()
+                    .is_some_and(tul_plugin_abi::is_secret_path)
+                {
+                    ctx.selection_snippet = None;
+                }
                 let json = serde_json::to_vec(&ctx).unwrap_or_default();
                 write_guest_bytes(&mut caller, out_ptr, out_cap, &json)
             },
@@ -600,6 +611,46 @@ fn register_tul_host_imports(linker: &mut Linker<HostState>) -> Result<(), Strin
                     return tul_plugin_abi::host_error::INVALID_ARGUMENT;
                 };
                 caller.data_mut().pending_theme_preview = Some(Some(contrib));
+                tul_plugin_abi::host_error::OK
+            },
+        )
+        .map_err(|e| e.to_string())?;
+
+    linker
+        .func_wrap(
+            "tul_host",
+            "host_capture_snapshot",
+            |mut caller: Caller<'_, HostState>, include_screenshot: i32| -> i32 {
+                if !caller.data().manifest.permissions.devtools_read {
+                    return tul_plugin_abi::host_error::PERMISSION_DENIED;
+                }
+                let want_shot = include_screenshot != 0;
+                let prev = caller.data().pending_snapshot_request.unwrap_or(false);
+                caller.data_mut().pending_snapshot_request = Some(prev || want_shot);
+                tul_plugin_abi::host_error::OK
+            },
+        )
+        .map_err(|e| e.to_string())?;
+
+    linker
+        .func_wrap(
+            "tul_host",
+            "host_agent_handoff",
+            |mut caller: Caller<'_, HostState>, ptr: i32, len: i32| -> i32 {
+                if !caller.data().manifest.permissions.clipboard {
+                    return tul_plugin_abi::host_error::PERMISSION_DENIED;
+                }
+                let Ok(bytes) = read_guest_bytes(&caller, ptr, len) else {
+                    return tul_plugin_abi::host_error::INVALID_MEMORY;
+                };
+                let Ok(req) = serde_json::from_slice::<tul_plugin_abi::AgentHandoffRequest>(&bytes)
+                else {
+                    return tul_plugin_abi::host_error::INVALID_ARGUMENT;
+                };
+                if req.prompt.trim().is_empty() {
+                    return tul_plugin_abi::host_error::INVALID_ARGUMENT;
+                }
+                caller.data_mut().pending_agent_handoff = Some(req);
                 tul_plugin_abi::host_error::OK
             },
         )
@@ -796,6 +847,14 @@ impl WasmPluginInstance {
 
     pub fn take_clipboard(&mut self) -> Option<String> {
         self.store.data_mut().clipboard.take()
+    }
+
+    pub fn take_snapshot_request(&mut self) -> Option<bool> {
+        self.store.data_mut().pending_snapshot_request.take()
+    }
+
+    pub fn take_agent_handoff(&mut self) -> Option<tul_plugin_abi::AgentHandoffRequest> {
+        self.store.data_mut().pending_agent_handoff.take()
     }
 
     pub fn set_active_context(&mut self, ctx: ActiveContext) {
@@ -2093,5 +2152,145 @@ panels = true
         assert!(mgr.all_lsp_servers().iter().any(|(pid, l)| pid == "rust-lang-rs" && l.language_id == "rust"));
         assert!(mgr.all_dap_adapters().iter().any(|(pid, d)| pid == "rust-lang-rs" && d.language_id == "rust"));
         assert!(!mgr.all_panels().iter().any(|(pid, _)| pid == "rust-lang-rs"));
+    }
+
+    #[test]
+    fn host_snapshot_handoff_and_secret_redaction_work() {
+        let mut engine_cfg = Config::default();
+        engine_cfg.consume_fuel(true);
+        let engine = Engine::new(&engine_cfg);
+
+        let no_perm_manifest = PluginManifest::from_toml(
+            r#"
+id = "no-perm"
+name = "No Perm"
+version = "0.1.0"
+[permissions]
+workspace_read = true
+"#,
+        )
+        .unwrap();
+        let wat = r#"
+            (module
+                (import "tul_host" "host_capture_snapshot" (func $snap (param i32) (result i32)))
+                (import "tul_host" "host_agent_handoff" (func $handoff (param i32 i32) (result i32)))
+                (import "tul_host" "host_get_active_context" (func $ctx (param i32 i32) (result i32)))
+                (memory (export "memory") 1)
+                (data (i32.const 0) "{\"prompt\":\"hi\",\"open_agent_panel\":true}")
+                (data (i32.const 64) "{\"prompt\":\"   \",\"open_agent_panel\":true}")
+                (func (export "call_snap") (param i32) (result i32)
+                    local.get 0
+                    call $snap)
+                (func (export "call_handoff") (param i32 i32) (result i32)
+                    local.get 0
+                    local.get 1
+                    call $handoff)
+                (func (export "call_ctx") (result i32)
+                    i32.const 256
+                    i32.const 1024
+                    call $ctx)
+            )
+        "#;
+        let wasm = wat::parse_str(wat).unwrap();
+        let module = Module::new(&engine, &wasm).unwrap();
+        let mut linker = Linker::new(&engine);
+        register_tul_host_imports(&mut linker).unwrap();
+
+        // Permission denied without devtools_read / clipboard
+        let mut store = Store::new(&engine, HostState::new(no_perm_manifest));
+        store.set_fuel(1_000_000).unwrap();
+        let inst = linker.instantiate(&mut store, &module).unwrap().start(&mut store).unwrap();
+        let call_snap = inst.get_typed_func::<i32, i32>(&mut store, "call_snap").unwrap();
+        let call_handoff = inst.get_typed_func::<(i32, i32), i32>(&mut store, "call_handoff").unwrap();
+        let call_ctx = inst.get_typed_func::<(), i32>(&mut store, "call_ctx").unwrap();
+        assert_eq!(call_snap.call(&mut store, 1).unwrap(), tul_plugin_abi::host_error::PERMISSION_DENIED);
+        let payload_ok = r#"{"prompt":"hi","open_agent_panel":true}"#;
+        let payload_empty = r#"{"prompt":"   ","open_agent_panel":true}"#;
+        assert_eq!(call_handoff.call(&mut store, (0, payload_ok.len() as i32)).unwrap(), tul_plugin_abi::host_error::PERMISSION_DENIED);
+
+        // Secret path redaction in host_get_active_context
+        store.data_mut().active_context = ActiveContext {
+            workspace_root: "/tmp/ws".into(),
+            active_file: Some("/tmp/ws/.env".into()),
+            selection_snippet: Some("API_KEY=secret123".into()),
+            ..Default::default()
+        };
+        let n = call_ctx.call(&mut store, ()).unwrap();
+        assert!(n > 0);
+        let mem = inst.get_memory(&mut store, "memory").unwrap();
+        let mut buf = vec![0u8; n as usize];
+        mem.read(&store, 256, &mut buf).unwrap();
+        let ctx_json: ActiveContext = serde_json::from_slice(&buf).unwrap();
+        assert!(ctx_json.selection_snippet.is_none(), "expected secret snippet redacted");
+
+        // Granted devtools_read + clipboard
+        let full_manifest = PluginManifest::from_toml(
+            r#"
+id = "with-perm"
+name = "With Perm"
+version = "0.1.0"
+[permissions]
+devtools_read = true
+clipboard = true
+workspace_read = true
+"#,
+        )
+        .unwrap();
+        let mut store2 = Store::new(&engine, HostState::new(full_manifest));
+        store2.set_fuel(1_000_000).unwrap();
+        let inst2 = linker.instantiate(&mut store2, &module).unwrap().start(&mut store2).unwrap();
+        let call_snap2 = inst2.get_typed_func::<i32, i32>(&mut store2, "call_snap").unwrap();
+        let call_handoff2 = inst2.get_typed_func::<(i32, i32), i32>(&mut store2, "call_handoff").unwrap();
+
+        assert_eq!(call_snap2.call(&mut store2, 0).unwrap(), 0);
+        assert_eq!(store2.data().pending_snapshot_request, Some(false));
+        assert_eq!(call_snap2.call(&mut store2, 1).unwrap(), 0);
+        assert_eq!(store2.data().pending_snapshot_request, Some(true));
+        // Logical OR preserves true even if a subsequent layout-only request arrives
+        assert_eq!(call_snap2.call(&mut store2, 0).unwrap(), 0);
+        assert_eq!(store2.data().pending_snapshot_request, Some(true));
+
+        assert_eq!(call_handoff2.call(&mut store2, (64, payload_empty.len() as i32)).unwrap(), tul_plugin_abi::host_error::INVALID_ARGUMENT);
+        assert_eq!(call_handoff2.call(&mut store2, (0, payload_ok.len() as i32)).unwrap(), 0);
+        assert_eq!(
+            store2.data().pending_agent_handoff,
+            Some(tul_plugin_abi::AgentHandoffRequest {
+                prompt: "hi".into(),
+                open_agent_panel: true,
+            })
+        );
+    }
+
+    #[test]
+    fn loads_real_feedback_steer_wasm_plugin_and_handles_capture_events() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/feedback-steer-rs");
+        if !dir.join("plugin.wasm").is_file() {
+            return;
+        }
+        let mut inst = WasmPluginInstance::load_from_dir(&dir).expect("load feedback-steer-rs");
+        assert_eq!(inst.manifest().id, "feedback-steer-rs");
+        inst.set_active_context(ActiveContext {
+            workspace_root: "/tmp/ws".into(),
+            active_file: Some("/tmp/ws/src/app.rs".into()),
+            cursor_line: Some(12),
+            cursor_col: Some(4),
+            active_panel: Some("Code View (file_editor)".into()),
+            active_theme: Some("Orbit (orbit)".into()),
+            latest_layout_snapshot: Some(".tul-plan/snapshots/layout-7.json".into()),
+            latest_screenshot: Some(".tul-plan/snapshots/screenshot-7.png".into()),
+            ..Default::default()
+        });
+        assert!(inst.dispatch_command("feedback.capture").unwrap());
+        let tree = inst.render_panel("feedback-steer").expect("render feedback-steer");
+        let json = serde_json::to_string(&tree).unwrap();
+        assert!(json.contains("src/app.rs:12:4"), "expected file:line:col in UI: {json}");
+        assert!(json.contains("Orbit (orbit)"), "expected active theme in UI: {json}");
+        assert!(json.contains("layout-7.json"), "expected layout snapshot path in UI: {json}");
+        assert!(json.contains("Send to Active Agent"), "expected handoff button in UI: {json}");
+
+        assert!(inst.dispatch_event(&UiEvent::Click { id: "capture-layout".into() }).unwrap());
+        assert_eq!(inst.take_snapshot_request(), Some(false));
+        assert!(inst.dispatch_event(&UiEvent::Click { id: "capture-screenshot".into() }).unwrap());
+        assert_eq!(inst.take_snapshot_request(), Some(true));
     }
 }

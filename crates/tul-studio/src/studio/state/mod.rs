@@ -433,6 +433,9 @@ pub struct StudioState {
     pub active_plugin_theme: Option<tul_plugin_abi::ThemeContribution>,
     pub preview_plugin_theme: Option<tul_plugin_abi::ThemeContribution>,
     pub active_editor_status: Arc<std::sync::Mutex<Option<String>>>,
+    pub active_editor_context: Arc<std::sync::Mutex<ActiveEditorContextSnapshot>>,
+    pub latest_feedback_layout_snapshot: Option<String>,
+    pub latest_feedback_screenshot: Option<String>,
     pub active_context_menu: Option<tul_ui::ContextMenuState>,
     pub search_folder_filter: Option<String>,
     pub search_folder_seq: u64,
@@ -444,11 +447,18 @@ pub struct StudioState {
     pub local_history_seq: u64,
     pub reload_file_path: Option<PathBuf>,
     pub reload_file_seq: u64,
+    pub pending_open_project: Option<PathBuf>,
 }
 
 impl StudioState {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let project_root = project_ops::detect_default_project_root();
+        Self::new_for_project(None, cx)
+    }
+
+    pub fn new_for_project(initial_root: Option<PathBuf>, cx: &mut Context<Self>) -> Self {
+        let project_root = initial_root
+            .map(|p| project_ops::canonicalize_or_clone(&p))
+            .unwrap_or_else(project_ops::detect_default_project_root);
         let _ = crate::studio::project_state::ProjectWorkspaceState::ensure_project_dir(&project_root);
         let ws_state = crate::studio::project_state::ProjectWorkspaceState::load(&project_root);
         let lsp_manager = LspManager::new(project_root.clone());
@@ -716,6 +726,9 @@ impl StudioState {
             active_plugin_theme: None,
             preview_plugin_theme: None,
             active_editor_status: Arc::new(std::sync::Mutex::new(None)),
+            active_editor_context: Arc::new(std::sync::Mutex::new(ActiveEditorContextSnapshot::default())),
+            latest_feedback_layout_snapshot: None,
+            latest_feedback_screenshot: None,
             active_context_menu: None,
             search_folder_filter: None,
             search_folder_seq: 0,
@@ -726,6 +739,7 @@ impl StudioState {
             local_history_seq: 0,
             reload_file_path: None,
             reload_file_seq: 0,
+            pending_open_project: None,
         };
         if let (Some(pid), Ok(proxy_file)) = (
             state.debug_plugin_id.clone(),
@@ -1718,10 +1732,24 @@ impl StudioState {
     pub fn reset_workspace_layout(&mut self, cx: &mut Context<Self>) {
         if let Some(ws) = self.workspace_entity() {
             let layout = crate::studio::studio_default_layout();
-            let _ = ws.update(cx, |w, cx| w.load_layout(layout, cx));
+            let plugin_panels = self.snapshot_plugin_panel_descriptors();
+            let _ = ws.update(cx, |w, cx| {
+                let _ = w.load_layout(layout, cx);
+                crate::studio::window_manager::attach_plugin_panels_snapshot(w, plugin_panels, cx);
+            });
             self.status_text = "Workspace layout reset to default".to_string();
         }
         self.notify_all(cx);
+    }
+
+    pub(crate) fn snapshot_plugin_panel_descriptors(&self) -> Vec<(String, String, String)> {
+        self.plugin_manager
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .all_panels()
+            .into_iter()
+            .map(|(pid, p)| (pid.to_string(), p.id.clone(), p.title.clone()))
+            .collect()
     }
 
     pub fn close_active_tab(&mut self, cx: &mut Context<Self>) {
@@ -1943,6 +1971,216 @@ impl StudioState {
         self.update_settings(|s| s.editor_font_size = 13.0, cx);
     }
 
+    pub fn active_panel_label(&self, cx: &App) -> Option<String> {
+        let ws_entity = self.workspace_entity()?;
+        let ws = ws_entity.read(cx);
+        let sid = ws.engine.active_stack()?;
+        let stack = ws.engine.get_stack_by_id(sid)?;
+        let sdata = stack.as_stack()?;
+        let cid = stack.children.get(sdata.active_child_index)?;
+        let comp = ws.engine.get_component_by_id(cid)?.as_component()?;
+        Some(format!("{} ({})", comp.title, comp.component_name))
+    }
+
+    pub fn active_theme_label(&self) -> String {
+        if let Some(ref pt) = self.active_plugin_theme {
+            format!("{} ({})", pt.name, pt.id)
+        } else {
+            format!(
+                "{} ({})",
+                self.settings.theme_id().display_name(),
+                self.settings.theme
+            )
+        }
+    }
+
+    pub fn snapshot_active_context(
+        &self,
+        cx: &App,
+        mcp_servers: Vec<tul_plugin_abi::McpServerSpec>,
+    ) -> tul_plugin_abi::ActiveContext {
+        let active_file_str = self
+            .active_file_path
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned());
+        let (cursor_line, cursor_col, raw_snippet) = self
+            .active_editor_context
+            .try_lock()
+            .ok()
+            .filter(|snap| snap.file_path == self.active_file_path)
+            .map(|snap| (snap.cursor_line, snap.cursor_col, snap.selection_snippet.clone()))
+            .unwrap_or((None, None, None));
+        let selection_snippet = if active_file_str
+            .as_deref()
+            .is_some_and(tul_plugin_abi::is_secret_path)
+        {
+            None
+        } else {
+            raw_snippet
+        };
+        tul_plugin_abi::ActiveContext {
+            workspace_root: self.project_root.to_string_lossy().into_owned(),
+            active_file: active_file_str,
+            mcp_servers,
+            cursor_line,
+            cursor_col,
+            selection_snippet,
+            active_panel: self.active_panel_label(cx),
+            active_theme: Some(self.active_theme_label()),
+            latest_layout_snapshot: self.latest_feedback_layout_snapshot.clone(),
+            latest_screenshot: self.latest_feedback_screenshot.clone(),
+        }
+    }
+
+    pub fn capture_feedback_snapshot(
+        &mut self,
+        include_screenshot: bool,
+        pre_ctx: Option<tul_plugin_abi::ActiveContext>,
+        cx: &mut Context<Self>,
+    ) {
+        let ctx = pre_ctx.unwrap_or_else(|| self.snapshot_active_context(cx, Vec::new()));
+        let layout_config = self
+            .workspace_entity()
+            .map(|ws| ws.read(cx).engine.to_config());
+        let ui_snapshot = crate::agent::capture_current_frame_snapshot(cx).ok();
+        let project_root = self.project_root.clone();
+        let ts_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis());
+        let sanitized_ctx = serde_json::json!({
+            "workspace_root": ctx.workspace_root,
+            "active_file": ctx.active_file,
+            "cursor_line": ctx.cursor_line,
+            "cursor_col": ctx.cursor_col,
+            "active_panel": ctx.active_panel,
+            "active_theme": ctx.active_theme,
+        });
+        let payload = serde_json::json!({
+            "schema_version": 1,
+            "captured_at_ms": ts_ms as u64,
+            "context": sanitized_ctx,
+            "workspace_layout": layout_config,
+            "ui_snapshot": ui_snapshot,
+        });
+
+        cx.spawn(async move |weak, cx| {
+            let png_bytes = if include_screenshot {
+                crate::agent::capture_active_window_png(cx)
+                    .await
+                    .ok()
+                    .map(|(_, _, bytes)| bytes)
+            } else {
+                None
+            };
+            let res = cx
+                .background_executor()
+                .spawn(async move {
+                    write_feedback_snapshot_files(
+                        &project_root,
+                        ts_ms,
+                        &payload,
+                        png_bytes.as_deref(),
+                    )
+                })
+                .await;
+            let _ = weak.update(cx, |s, cx| {
+                match res {
+                    Ok((rel_layout, rel_shot)) => {
+                        s.latest_feedback_layout_snapshot = Some(rel_layout.clone());
+                        if let Some(ref shot) = rel_shot {
+                            s.latest_feedback_screenshot = Some(shot.clone());
+                        }
+                        s.plugin_ui_revision += 1;
+                        let msg = if rel_shot.is_some() {
+                            format!("Saved layout snapshot + screenshot ({rel_layout})")
+                        } else {
+                            format!("Saved layout snapshot ({rel_layout})")
+                        };
+                        s.status_text = msg.clone();
+                        if let Some(ws) = s.workspace_entity() {
+                            ws.update(cx, |w, cx| w.show_toast(msg, tul_core::ToastKind::Success, cx));
+                        }
+                    }
+                    Err(err) => {
+                        s.status_text = format!("Snapshot capture failed: {err}");
+                        if let Some(ws) = s.workspace_entity() {
+                            ws.update(cx, |w, cx| {
+                                w.show_toast(s.status_text.clone(), tul_core::ToastKind::Error, cx)
+                            });
+                        }
+                    }
+                }
+                s.notify_chrome(cx);
+            });
+        })
+        .detach();
+    }
+
+    pub fn handle_plugin_agent_handoff(
+        &mut self,
+        req: tul_plugin_abi::AgentHandoffRequest,
+        cx: &mut Context<Self>,
+    ) {
+        let prompt = req.prompt.trim().to_string();
+        if prompt.is_empty() {
+            return;
+        }
+        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(prompt.clone()));
+        let acp_enabled = self
+            .plugin_manager
+            .try_lock()
+            .ok()
+            .is_some_and(|pm| pm.is_plugin_enabled("acp-chat-go"));
+        if acp_enabled && req.open_agent_panel {
+            self.open_or_activate_panel("plugin:acp-chat-go:acp-chat", "AI Chat (ACP)", cx);
+            let pm = self.plugin_manager.clone();
+            let active_ctx = self.snapshot_active_context(cx, Vec::new());
+            cx.spawn(async move |weak, cx| {
+                let sent = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let inst_arc = {
+                            let guard = pm.lock().ok()?;
+                            guard.plugin_handle("acp-chat-go")
+                        }?;
+                        let mut inst = inst_arc.lock().unwrap_or_else(|e| e.into_inner());
+                        inst.set_active_context(active_ctx);
+                        inst.dispatch_event(&tul_plugin_abi::UiEvent::InputSubmit {
+                            id: "chat-input".to_string(),
+                            value: prompt,
+                        })
+                        .ok()
+                    })
+                    .await;
+                let _ = weak.update(cx, |s, cx| {
+                    s.plugin_ui_revision += 1;
+                    let msg = if sent == Some(true) {
+                        "Handed off to Active Agent (ACP Chat) & copied to clipboard"
+                    } else {
+                        "Steering handoff saved & prompt copied to clipboard"
+                    };
+                    s.status_text = msg.to_string();
+                    if let Some(ws) = s.workspace_entity() {
+                        ws.update(cx, |w, cx| {
+                            w.show_toast(msg.to_string(), tul_core::ToastKind::Success, cx)
+                        });
+                    }
+                    s.notify_chrome(cx);
+                });
+            })
+            .detach();
+        } else {
+            let msg = "Steering handoff saved & prompt copied to clipboard";
+            self.status_text = msg.to_string();
+            if let Some(ws) = self.workspace_entity() {
+                ws.update(cx, |w, cx| {
+                    w.show_toast(msg.to_string(), tul_core::ToastKind::Success, cx)
+                });
+            }
+            self.notify_chrome(cx);
+        }
+    }
+
     pub fn dispatch_plugin_command(
         &mut self,
         plugin_id: String,
@@ -1950,14 +2188,32 @@ impl StudioState {
         cx: &mut Context<Self>,
     ) {
         let pm = self.plugin_manager.clone();
-        let active_ctx = tul_plugin_abi::ActiveContext {
-            workspace_root: self.project_root.to_string_lossy().into_owned(),
-            active_file: self
-                .active_file_path
-                .as_ref()
-                .map(|p| p.to_string_lossy().into_owned()),
-            mcp_servers: Vec::new(),
+        let active_ctx = self.snapshot_active_context(cx, Vec::new());
+        if plugin_id == "feedback-steer-rs"
+            && (command == "feedback.capture" || command == "feedback.capture_screenshot")
+        {
+            self.capture_feedback_snapshot(
+                command == "feedback.capture_screenshot",
+                Some(active_ctx.clone()),
+                cx,
+            );
+        }
+        let panel_to_open: Option<(String, String)> = if command.ends_with(".open")
+            || command.ends_with(".open_chat")
+            || command.starts_with("feedback.capture")
+        {
+            self.plugin_manager.try_lock().ok().and_then(|mgr| {
+                mgr.all_panels()
+                    .into_iter()
+                    .find(|(pid, _)| pid == &plugin_id)
+                    .map(|(pid, p)| (format!("plugin:{pid}:{}", p.id), p.title.clone()))
+            })
+        } else {
+            None
         };
+        if let Some((comp_key, title)) = panel_to_open {
+            self.open_or_activate_panel(&comp_key, &title, cx);
+        }
         cx.spawn(async move |weak, cx| {
             let inst_arc = cx
                 .background_executor()
@@ -1969,7 +2225,7 @@ impl StudioState {
             let Some(inst_arc) = inst_arc else {
                 return;
             };
-            let toasts = cx
+            let (clipboard, toasts, open_files, snapshot_req, agent_handoff) = cx
                 .background_executor()
                 .spawn({
                     let inst_arc = inst_arc.clone();
@@ -1978,17 +2234,60 @@ impl StudioState {
                         let mut inst = inst_arc.lock().unwrap_or_else(|e| e.into_inner());
                         inst.set_active_context(active_ctx);
                         let _ = inst.dispatch_command(&command);
-                        inst.drain_toasts()
+                        (
+                            inst.take_clipboard(),
+                            inst.drain_toasts(),
+                            inst.drain_open_files(),
+                            inst.take_snapshot_request(),
+                            inst.take_agent_handoff(),
+                        )
                     }
                 })
                 .await;
             let _ = weak.update(cx, |s, cx| {
-                if let Some((_, msg)) = toasts.into_iter().last() {
-                    s.status_text = msg;
+                if let Some(text) = clipboard {
+                    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
+                }
+                if let Some((kind, msg)) = toasts.into_iter().last() {
+                    s.status_text = msg.clone();
+                    let toast_kind = match kind.trim().to_ascii_lowercase().as_str() {
+                        "error" => tul_core::ToastKind::Error,
+                        "warning" | "warn" => tul_core::ToastKind::Warning,
+                        "success" => tul_core::ToastKind::Success,
+                        _ => tul_core::ToastKind::Info,
+                    };
+                    if let Some(ws) = s.workspace_entity() {
+                        ws.update(cx, |w, cx| w.show_toast(msg, toast_kind, cx));
+                    }
+                }
+                for req in open_files {
+                    let target_path = if let Some(content) = req.content {
+                        let dir = std::env::temp_dir().join("tul-studio-diff");
+                        let _ = std::fs::create_dir_all(&dir);
+                        let safe_name = req.path.replace(['/', '\\', ':'], "_");
+                        let p = dir.join(safe_name);
+                        let _ = std::fs::write(&p, content);
+                        p
+                    } else {
+                        let p = std::path::PathBuf::from(&req.path);
+                        if p.is_absolute() {
+                            p
+                        } else {
+                            s.project_root.join(p)
+                        }
+                    };
+                    s.open_file_in_workspace(target_path, req.line.map(|l| (l, 1)), cx);
+                }
+                if let Some(include_shot) = snapshot_req {
+                    s.capture_feedback_snapshot(include_shot, Some(active_ctx.clone()), cx);
+                }
+                if let Some(handoff) = agent_handoff {
+                    s.handle_plugin_agent_handoff(handoff, cx);
                 }
                 if let Ok(pm_g) = s.plugin_manager.try_lock() {
                     s.plugin_editor_decorations = pm_g.all_editor_decorations();
                 }
+                s.plugin_ui_revision += 1;
                 s.notify_editor(cx);
                 s.notify_chrome(cx);
             });
@@ -2013,6 +2312,7 @@ impl StudioState {
                         if let Ok(pm_g) = s.plugin_manager.try_lock() {
                             s.plugin_editor_decorations = pm_g.all_editor_decorations();
                         }
+                        s.plugin_ui_revision += 1;
                         s.notify_editor(cx);
                         s.notify_chrome(cx);
                     });
@@ -2519,5 +2819,80 @@ impl StudioState {
         if need_refresh && session.is_connected() {
             self.refresh_snapshot_and_screenshot(cx);
         }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ActiveEditorContextSnapshot {
+    pub file_path: Option<PathBuf>,
+    pub cursor_line: Option<u32>,
+    pub cursor_col: Option<u32>,
+    pub selection_snippet: Option<String>,
+}
+
+pub(crate) fn write_feedback_snapshot_files(
+    project_root: &std::path::Path,
+    ts_ms: u128,
+    payload: &serde_json::Value,
+    png_bytes: Option<&[u8]>,
+) -> Result<(String, Option<String>), String> {
+    let dir = project_root.join(".tul-plan").join("snapshots");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("create snapshots dir: {e}"))?;
+
+    let layout_name = format!("layout-{ts_ms}.json");
+    let layout_path = dir.join(&layout_name);
+    let layout_tmp = dir.join(format!("{layout_name}.tmp"));
+    let json = serde_json::to_vec_pretty(payload).map_err(|e| format!("encode snapshot: {e}"))?;
+    std::fs::write(&layout_tmp, json).map_err(|e| format!("write layout snapshot: {e}"))?;
+    std::fs::rename(&layout_tmp, &layout_path)
+        .map_err(|e| format!("commit layout snapshot: {e}"))?;
+    let rel_layout = format!(".tul-plan/snapshots/{layout_name}");
+
+    let rel_shot = if let Some(png) = png_bytes {
+        let shot_name = format!("screenshot-{ts_ms}.png");
+        let shot_path = dir.join(&shot_name);
+        let shot_tmp = dir.join(format!("{shot_name}.tmp"));
+        std::fs::write(&shot_tmp, png).map_err(|e| format!("write screenshot: {e}"))?;
+        std::fs::rename(&shot_tmp, &shot_path).map_err(|e| format!("commit screenshot: {e}"))?;
+        Some(format!(".tul-plan/snapshots/{shot_name}"))
+    } else {
+        None
+    };
+
+    Ok((rel_layout, rel_shot))
+}
+
+#[cfg(test)]
+mod feedback_snapshot_tests {
+    use super::*;
+
+    #[test]
+    fn write_feedback_snapshot_files_writes_json_and_optional_png() {
+        let tmp = std::env::temp_dir().join(format!(
+            "tul-feedback-snap-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let payload = serde_json::json!({
+            "schema_version": 1,
+            "context": { "active_theme": "Orbit (orbit)" }
+        });
+        let (rel_layout, rel_shot) =
+            write_feedback_snapshot_files(&tmp, 123456, &payload, Some(b"PNGDATA"))
+                .expect("write snapshot files");
+        assert_eq!(rel_layout, ".tul-plan/snapshots/layout-123456.json");
+        assert_eq!(
+            rel_shot.as_deref(),
+            Some(".tul-plan/snapshots/screenshot-123456.png")
+        );
+        let raw_json = std::fs::read_to_string(tmp.join(&rel_layout)).unwrap();
+        let back: serde_json::Value = serde_json::from_str(&raw_json).unwrap();
+        assert_eq!(back["schema_version"], 1);
+        assert_eq!(back["context"]["active_theme"], "Orbit (orbit)");
+        assert_eq!(
+            std::fs::read(tmp.join(rel_shot.unwrap())).unwrap(),
+            b"PNGDATA"
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
