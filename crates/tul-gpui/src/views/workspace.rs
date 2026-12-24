@@ -717,7 +717,15 @@ fn render_context_menu_overlay(
     workspace: &Entity<WorkspaceModel>,
     cx: &App,
 ) -> AnyElement {
-    let (is_closeable, can_popout, has_right_tabs, is_maximized, contributor) = {
+    let (
+        is_closeable,
+        can_popout,
+        can_split_right,
+        can_split_down,
+        has_right_tabs,
+        is_maximized,
+        contributor,
+    ) = {
         let ws = workspace.read(cx);
         let closeable = ws
             .engine
@@ -725,10 +733,11 @@ fn render_context_menu_overlay(
             .and_then(|n| n.as_component())
             .is_some_and(|c| c.is_closeable);
         let stack_opt = ws.engine.get_stack_by_id(stack_id);
+        let stack_data_opt = stack_opt.and_then(|n| n.as_stack());
         let popout = ws.engine.settings.enable_popout
-            && stack_opt
-                .and_then(|n| n.as_stack())
-                .is_some_and(|s| s.display_popout_button && !s.is_popout_child);
+            && stack_data_opt.is_some_and(|s| s.display_popout_button && !s.is_popout_child);
+        let split_right = stack_data_opt.is_some_and(|s| s.is_edge_split_allowed(DropEdge::Right));
+        let split_down = stack_data_opt.is_some_and(|s| s.is_edge_split_allowed(DropEdge::Bottom));
         let has_right = stack_opt.is_some_and(|n| {
             n.children
                 .iter()
@@ -741,7 +750,15 @@ fn render_context_menu_overlay(
             .as_ref()
             .map(|cb| cb(stack_id, comp_id, ws))
             .unwrap_or_default();
-        (closeable, popout, has_right, maximized, contributor)
+        (
+            closeable,
+            popout,
+            split_right,
+            split_down,
+            has_right,
+            maximized,
+            contributor,
+        )
     };
 
     let mut entries: Vec<TabContextMenuItem> = Vec::new();
@@ -813,7 +830,7 @@ fn render_context_menu_overlay(
         entries.push(TabContextMenuItem::Action {
             id: "ctx-split-right".into(),
             label: "Split Right".into(),
-            disabled: false,
+            disabled: !can_split_right,
             danger: false,
             on_select: std::rc::Rc::new(move |cx| {
                 ws.update(cx, |ws, cx| ws.split_tab(&sid, &cid, DropEdge::Right, cx));
@@ -827,7 +844,7 @@ fn render_context_menu_overlay(
         entries.push(TabContextMenuItem::Action {
             id: "ctx-split-down".into(),
             label: "Split Down".into(),
-            disabled: false,
+            disabled: !can_split_down,
             danger: false,
             on_select: std::rc::Rc::new(move |cx| {
                 ws.update(cx, |ws, cx| ws.split_tab(&sid, &cid, DropEdge::Bottom, cx));

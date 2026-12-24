@@ -1,12 +1,9 @@
-use std::cell::RefCell;
-use std::collections::HashMap;
-
 use gpui_kit::base::TestTextExt as _;
 use gpui_kit::{
-    canvas, div, point, px, quad, size, svg, AnyElement, AnyView, App, AppContext,
+    canvas, div, point, px, quad, size, AnyElement, AnyView, App, AppContext,
     BorderStyle, Bounds, ContentMask, Context, Corners, CursorStyle, Edges, Entity, FontWeight,
     Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Render, SharedString,
-    StatefulInteractiveElement, Styled, SvgTextFont, TestSupportExt as _, Window,
+    StatefulInteractiveElement, Styled, TestSupportExt as _, Window,
 };
 use tul_core::{NodeId, TabPosition};
 
@@ -17,6 +14,7 @@ use crate::views::container::{
     apply_resolved_sizing, effective_header_is_vertical, resolve_node_sizing,
 };
 use crate::views::splitter::bounds_to_rect;
+use crate::views::tab_text::get_or_build_tab_label_image;
 
 pub fn render_stack(
     stack_id: &NodeId,
@@ -235,7 +233,7 @@ pub fn render_stack(
                 .flex_col()
                 .overflow_y_scroll()
                 .py(px(6.0))
-                .gap(px(4.0));
+                .gap(px(tab_strip_gap(theme)));
             if theme.tab_pill_rounded {
                 tabs_el = tabs_el.px(px(4.0)).items_center();
             } else if effective_tab_pos == TabPosition::Left {
@@ -248,7 +246,7 @@ pub fn render_stack(
                 .flex_row()
                 .overflow_x_scroll()
                 .px(px(8.0))
-                .gap(px(theme.tab_gap));
+                .gap(px(tab_strip_gap(theme)));
             if theme.tab_pill_rounded {
                 tabs_el = tabs_el.items_center();
             } else if effective_tab_pos == TabPosition::Bottom {
@@ -282,6 +280,7 @@ pub fn render_stack(
                 theme,
                 workspace,
                 bounds_cache.clone(),
+                window.scale_factor(),
                 cx,
             );
             tabs_el = tabs_el.child(tab_el);
@@ -760,7 +759,8 @@ fn render_tab(
     theme: &Theme,
     workspace: &Entity<WorkspaceModel>,
     bounds_cache: std::rc::Rc<std::cell::RefCell<crate::model::BoundsCache>>,
-    cx: &App,
+    scale_factor: f32,
+    cx: &mut App,
 ) -> AnyElement {
     let is_vertical = tab_pos.is_vertical();
     let tab_id: SharedString = format!("tab-{}-{}", stack_id, comp_id).into();
@@ -770,12 +770,15 @@ fn render_tab(
     } else {
         theme.bg_tab
     };
+    let is_hovered = !is_active && workspace.read(cx).hovered_tab.as_ref() == Some(comp_id);
     let fg = if is_active {
         if theme.id == crate::theme::ThemeId::Cyber {
             theme.accent
         } else {
             theme.text_primary
         }
+    } else if is_hovered {
+        theme.text_primary
     } else {
         theme.text_secondary
     };
@@ -813,22 +816,24 @@ fn render_tab(
         .cursor(CursorStyle::PointingHand)
         .hover(move |s| s.bg(hover_bg).text_color(hover_fg));
 
+    let (axis_leading, axis_trailing, axis_gap) = tab_axis_padding_and_gap(is_closeable);
     if is_vertical {
         // Vertical stack pill matching TulWEB's vertical tab header strip
         tab = tab
             .w_full()
             .min_h(px(40.0))
-            .py(px(10.0))
+            .pt(px(axis_leading))
+            .pb(px(axis_trailing))
             .px(px(2.0))
             .flex_col()
-            .gap(px(6.0));
+            .gap(px(axis_gap));
     } else {
         tab = tab
             .h(px((theme.tab_height - 10.0).max(26.0)))
-            .pl(px(10.0))
-            .pr(if is_closeable { px(5.0) } else { px(10.0) })
+            .pl(px(axis_leading))
+            .pr(px(axis_trailing))
             .flex_row()
-            .gap(px(4.0));
+            .gap(px(axis_gap));
     }
     
     if theme.tab_pill_rounded {
@@ -903,35 +908,65 @@ fn render_tab(
         tab = tab.child(bar);
     }
 
-    // Label
-    if is_vertical {
-        let (label_h, svg_bytes) = get_or_build_vertical_tab_svg(
-            &title,
-            theme.font_family.as_ref(),
-            if is_active { "600" } else { "500" },
-            tab_pos,
-            cx,
-        );
-        tab = tab.child(
-            svg()
-                .data(&svg_bytes)
-                .w(px(VERTICAL_TAB_TEXT_WIDTH))
-                .h(px(label_h))
-                .flex_none()
-                .text_color(fg)
-                .group_hover(tab_id, move |s| s.text_color(hover_fg)),
-        );
-    } else {
-        tab = tab.child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .test_text(title.clone())
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .child(title.clone()),
-        );
+    if !is_active {
+        let ws_hover = workspace.clone();
+        let cid_hover = comp_id.clone();
+        tab = tab.on_hover(move |hovered, _w, cx| {
+            ws_hover.update(cx, |ws, cx| {
+                if *hovered {
+                    ws.set_hovered_tab(Some(cid_hover.clone()), cx);
+                } else if ws.hovered_tab.as_ref() == Some(&cid_hover) {
+                    ws.set_hovered_tab(None, cx);
+                }
+            });
+        });
     }
+
+    // Label — single unified 1:1 Retina physical-pixel text pipeline (CoreText on macOS,
+    // ExactSize 1:1 SVG fallback elsewhere) for both horizontal and vertical tabs.
+    let label = get_or_build_tab_label_image(
+        &title,
+        theme.font_family.as_ref(),
+        if is_active { 600 } else { 400 },
+        is_vertical,
+        tab_pos,
+        scale_factor,
+        fg,
+        cx,
+    );
+    let label_img = label.image;
+    let label_pw = label.pixel_width as f32;
+    let label_ph = label.pixel_height as f32;
+    tab = tab.child(
+        div()
+            .flex_none()
+            .w(px(label.width))
+            .h(px(label.height))
+            .test_text(title.clone())
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        let scale = window.scale_factor().max(1.0);
+                        let ox = (f32::from(bounds.origin.x) * scale).round() / scale;
+                        let oy = (f32::from(bounds.origin.y) * scale).round() / scale;
+                        let snapped = Bounds::new(
+                            point(px(ox), px(oy)),
+                            size(px(label_pw / scale), px(label_ph / scale)),
+                        );
+                        let _ = window.paint_image(
+                            snapped,
+                            snapped,
+                            Corners::default(),
+                            label_img.clone(),
+                            0,
+                            false,
+                        );
+                    },
+                )
+                .size_full(),
+            ),
+    );
 
     // Close button `×`
     if is_closeable {
@@ -1106,190 +1141,27 @@ fn render_control_btn(
         .child(label)
 }
 
-const VERTICAL_TAB_TEXT_WIDTH: f32 = 18.0;
-const VERTICAL_TAB_FONT_SIZE: f32 = 12.5;
-const VERTICAL_TAB_MAX_TEXT_LEN: f32 = 160.0;
-const VERTICAL_TAB_CACHE_LIMIT: usize = 256;
-
-type VerticalLabelKey = (String, String, &'static str, i16);
-type VerticalLabelCache = HashMap<VerticalLabelKey, (f32, Vec<u8>)>;
-
-thread_local! {
-    static VERTICAL_LABEL_CACHE: RefCell<VerticalLabelCache> =
-        RefCell::new(HashMap::new());
+fn tab_strip_gap(theme: &Theme) -> f32 {
+    theme.tab_gap
 }
 
-fn vertical_tab_rotation_deg(tab_pos: TabPosition) -> i16 {
-    if tab_pos == TabPosition::Right {
-        90
-    } else {
-        -90
-    }
-}
-
-fn get_or_build_vertical_tab_svg(
-    title: &str,
-    font_family: &str,
-    weight: &'static str,
-    tab_pos: TabPosition,
-    cx: &App,
-) -> (f32, Vec<u8>) {
-    let rotate_deg = vertical_tab_rotation_deg(tab_pos);
-    let key = (title.to_string(), font_family.to_string(), weight, rotate_deg);
-    if let Some(cached) = VERTICAL_LABEL_CACHE.with(|cache| cache.borrow().get(&key).cloned()) {
-        return cached;
-    }
-
-    let built = build_vertical_tab_svg(title, font_family, weight, rotate_deg, cx);
-    VERTICAL_LABEL_CACHE.with(|cache| {
-        let mut map = cache.borrow_mut();
-        if map.len() >= VERTICAL_TAB_CACHE_LIMIT {
-            map.clear();
-        }
-        map.insert(key, built.clone());
-    });
-    built
-}
-
-fn svg_font_family_stack(theme_family: &str) -> String {
-    if matches!(theme_family, ".SystemUIFont" | ".AppleSystemUIFont") {
-        return "'System Font', '.SF NS', 'Helvetica Neue', 'Helvetica', 'Segoe UI', 'Ubuntu', 'Noto Sans', 'DejaVu Sans', 'Arial', sans-serif".to_string();
-    }
-    let safe_family = theme_family.replace('\'', "");
-    format!(
-        "'{safe_family}', 'Helvetica', 'Segoe UI', 'Ubuntu', 'Adwaita Sans', 'Cantarell', 'Noto Sans', 'DejaVu Sans', 'Arial', sans-serif"
-    )
-}
-
-fn build_vertical_tab_svg(
-    title: &str,
-    font_family: &str,
-    weight: &'static str,
-    rotate_deg: i16,
-    cx: &App,
-) -> (f32, Vec<u8>) {
-    let renderer = cx.svg_renderer();
-    let font_stack = svg_font_family_stack(font_family);
-    let svg_font = SvgTextFont {
-        family: &font_stack,
-        size: VERTICAL_TAB_FONT_SIZE,
-        weight,
-        style: "normal",
-    };
-
-    let measure = |text: &str| -> f32 {
-        renderer
-            .measure_text_width(text, &svg_font)
-            .unwrap_or_else(|_| (text.chars().count() as f32) * 7.2)
-    };
-
-    let mut display = title.to_string();
-    let mut measured = measure(&display);
-    if measured > VERTICAL_TAB_MAX_TEXT_LEN {
-        let mut chars: Vec<char> = title.chars().collect();
-        while chars.len() > 1 {
-            chars.pop();
-            let candidate: String = chars.iter().collect::<String>() + "…";
-            let w = measure(&candidate);
-            display = candidate;
-            measured = w;
-            if w <= VERTICAL_TAB_MAX_TEXT_LEN {
-                break;
-            }
-        }
-    }
-
-    let svg_height = (measured + 8.0).max(20.0).ceil();
-    let bytes = format_vertical_tab_svg(&display, &font_stack, weight, svg_height, rotate_deg)
-        .into_bytes();
-    (svg_height, bytes)
-}
-
-fn format_vertical_tab_svg(
-    text: &str,
-    font_family: &str,
-    weight: &str,
-    svg_height: f32,
-    rotate_deg: i16,
-) -> String {
-    let w = VERTICAL_TAB_TEXT_WIDTH;
-    let cx = w * 0.5;
-    let cy = svg_height * 0.5;
-    let escaped_family = xml_escape(font_family);
-    let escaped_text = xml_escape(text);
-    format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{svg_height}" viewBox="0 0 {w} {svg_height}"><text x="{cx}" y="{cy}" fill="#ffffff" font-family="{escaped_family}" font-weight="{weight}" font-size="{font_size}" text-anchor="middle" dominant-baseline="central" transform="rotate({rotate_deg} {cx} {cy})">{escaped_text}</text></svg>"##,
-        font_size = VERTICAL_TAB_FONT_SIZE,
-    )
-}
-
-fn xml_escape(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&apos;"),
-            _ => out.push(ch),
-        }
-    }
-    out
+fn tab_axis_padding_and_gap(is_closeable: bool) -> (f32, f32, f32) {
+    let leading = 10.0;
+    let trailing = if is_closeable { 5.0 } else { 10.0 };
+    let gap = 4.0;
+    (leading, trailing, gap)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use super::*;
 
     #[test]
-    fn xml_escape_escapes_special_characters() {
-        assert_eq!(
-            xml_escape(r#"A & B <C> "D" 'E'"#),
-            "A &amp; B &lt;C&gt; &quot;D&quot; &apos;E&apos;"
-        );
-    }
-
-    #[test]
-    fn svg_font_family_stack_matches_gpui_fallbacks() {
-        let inter_stack = svg_font_family_stack("Inter");
-        assert!(inter_stack.starts_with("'Inter', 'Helvetica', 'Segoe UI'"));
-        assert!(inter_stack.ends_with(", sans-serif"));
-
-        let sys_stack = svg_font_family_stack(".SystemUIFont");
-        assert!(sys_stack.starts_with("'System Font', '.SF NS', 'Helvetica Neue'"));
-    }
-
-    #[test]
-    fn format_vertical_tab_svg_embeds_rotated_text_and_parses() {
-        let stack = svg_font_family_stack("Inter");
-        let svg_left = format_vertical_tab_svg(
-            "Tools & Panels",
-            &stack,
-            "600",
-            104.0,
-            vertical_tab_rotation_deg(TabPosition::Left),
-        );
-        assert!(svg_left.contains(r#"width="18" height="104" viewBox="0 0 18 104""#));
-        assert!(svg_left.contains(r#"transform="rotate(-90 9 52)""#));
-        assert!(svg_left.contains(r#"dominant-baseline="central""#));
-        assert!(svg_left.contains(r#"text-anchor="middle""#));
-        assert!(svg_left.contains("Tools &amp; Panels"));
-
-        let svg_right = format_vertical_tab_svg(
-            "Inspector",
-            &stack,
-            "600",
-            80.0,
-            vertical_tab_rotation_deg(TabPosition::Right),
-        );
-        assert!(svg_right.contains(r#"transform="rotate(90 9 40)""#));
-
-        let renderer = gpui_kit::SvgRenderer::new(Arc::new(()));
-        assert!(renderer.parse_svg(svg_left.as_bytes()).is_ok());
-        assert!(renderer.parse_svg(svg_right.as_bytes()).is_ok());
+    fn tab_gap_and_axis_padding_match_across_orientations() {
+        let orbit = Theme::from_id(crate::theme::ThemeId::Orbit);
+        assert_eq!(tab_strip_gap(&orbit), orbit.tab_gap);
+        assert_eq!(tab_axis_padding_and_gap(true), (10.0, 5.0, 4.0));
+        assert_eq!(tab_axis_padding_and_gap(false), (10.0, 10.0, 4.0));
     }
 
     #[test]

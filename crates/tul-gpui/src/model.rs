@@ -144,6 +144,7 @@ pub struct WorkspaceModel {
     pub active_drag_payload: Option<TulDragPayload>,
     pub active_drag_cursor: Option<ActiveDragCursor>,
     pub active_drop_preview: Option<ActiveDropPreview>,
+    pub hovered_tab: Option<NodeId>,
     pub popout_windows: HashMap<String, AnyWindowHandle>,
     pub popout_window_stacks: HashMap<WindowId, NodeId>,
     pub tab_context_menu_contributor: Option<TabContextMenuContributor>,
@@ -170,6 +171,7 @@ impl WorkspaceModel {
             active_drag_payload: None,
             active_drag_cursor: None,
             active_drop_preview: None,
+            hovered_tab: None,
             popout_windows: HashMap::new(),
             popout_window_stacks: HashMap::new(),
             tab_context_menu_contributor: None,
@@ -246,7 +248,8 @@ impl WorkspaceModel {
             || self.active_splitter.take().is_some()
             || self.active_drag_payload.take().is_some()
             || self.active_drag_cursor.take().is_some()
-            || self.active_drop_preview.take().is_some();
+            || self.active_drop_preview.take().is_some()
+            || self.hovered_tab.take().is_some();
         if had_any {
             cx.notify();
             cx.refresh_windows();
@@ -342,6 +345,7 @@ impl WorkspaceModel {
         self.active_drag_payload = None;
         self.active_drag_cursor = None;
         self.active_drop_preview = None;
+        self.hovered_tab = None;
         self.bounds_cache.borrow_mut().clear();
         self.tab_scroll_handles.borrow_mut().clear();
         self.popout_window_stacks.clear();
@@ -387,6 +391,13 @@ impl WorkspaceModel {
             ws.mounted_views.insert(component_id.clone(), view.clone());
         });
         Some(view)
+    }
+
+    pub fn set_hovered_tab(&mut self, comp_id: Option<NodeId>, cx: &mut Context<Self>) {
+        if self.hovered_tab != comp_id {
+            self.hovered_tab = comp_id;
+            cx.notify();
+        }
     }
 
     pub fn set_active_stack(&mut self, stack_id: Option<NodeId>, cx: &mut Context<Self>) {
@@ -522,6 +533,15 @@ impl WorkspaceModel {
         cx: &mut Context<Self>,
     ) {
         self.context_menu = None;
+        let split_allowed = self
+            .engine
+            .get_stack_by_id(stack_id)
+            .and_then(|n| n.as_stack())
+            .is_some_and(|s| s.is_edge_split_allowed(edge));
+        if !split_allowed {
+            self.notify_all(cx);
+            return;
+        }
         let child_count = self
             .engine
             .node(stack_id)
@@ -902,12 +922,11 @@ impl WorkspaceModel {
                 continue;
             };
 
-            if let TulDragPayload::ExistingTab {
-                source_stack_id, ..
-            } = payload
-                && source_stack_id == &stack_id
-                && stack_node.children.len() <= 1
-            {
+            let is_same_stack = matches!(
+                payload,
+                TulDragPayload::ExistingTab { source_stack_id, .. } if source_stack_id == &stack_id
+            );
+            if is_same_stack && stack_node.children.len() <= 1 {
                 return None;
             }
 
@@ -915,6 +934,9 @@ impl WorkspaceModel {
             if let Some(&header_rect) = cache.header_bounds.get(&stack_id)
                 && header_rect.contains(pt)
             {
+                if !stack_data.allows_tab_drop(is_same_stack) {
+                    return None;
+                }
                 let tabs_container_rect = cache
                     .tabs_container_bounds
                     .get(&stack_id)
@@ -984,7 +1006,29 @@ impl WorkspaceModel {
                 });
             }
 
-            let edge = compute_stack_body_drop_edge(pt, stack_rect);
+            let raw_edge = compute_stack_body_drop_edge(pt, stack_rect);
+            let edge = match raw_edge {
+                DropEdge::Center => {
+                    if !stack_data.allows_tab_drop(is_same_stack) || is_same_stack {
+                        return None;
+                    }
+                    DropEdge::Center
+                }
+                split_edge => {
+                    if !stack_data.is_edge_split_allowed(split_edge) {
+                        if stack_data.disable_split
+                            && stack_data.allows_tab_drop(is_same_stack)
+                            && !is_same_stack
+                        {
+                            DropEdge::Center
+                        } else {
+                            return None;
+                        }
+                    } else {
+                        split_edge
+                    }
+                }
+            };
             let indicator_rect = compute_drop_indicator_rect(stack_rect, edge);
             return Some(ActiveDropPreview {
                 target: DropTarget::Stack { stack_id, edge },
@@ -1451,5 +1495,75 @@ mod tests {
         let custom = Theme::from_id(ThemeId::Executive).override_tokens(|t| t.tab_height = 50.0);
         ws.custom_theme = Some(custom);
         assert_eq!(ws.theme().tab_height, 50.0);
+    }
+
+    #[test]
+    fn drop_preview_enforces_split_and_tab_drop_policies() {
+        let mut ws = WorkspaceModel::new(LayoutSettings::default());
+        let config = LayoutConfig::from_root(ItemConfig::row(vec![
+            ItemConfig::stack(vec![ItemConfig::component("left", "Left")])
+                .with_disable_split(true),
+            ItemConfig::stack(vec![ItemConfig::component("locked", "Locked")])
+                .with_disable_tab_drop(true)
+                .with_disabled_split_directions([tul_core::SplitDirection::Left]),
+            ItemConfig::stack(vec![ItemConfig::component("src", "Src")]),
+        ]));
+        ws.engine.load_layout(config).unwrap();
+        let stacks = ws.engine.get_all_stacks();
+        let s_no_split = stacks[0].clone();
+        let s_locked = stacks[1].clone();
+        let s_src = stacks[2].clone();
+        let src_comp = ws.engine.node(&s_src).unwrap().children[0].clone();
+
+        {
+            let mut cache = ws.bounds_cache.borrow_mut();
+            cache.node_bounds.insert(
+                s_no_split.clone(),
+                Rect { x: 0.0, y: 0.0, width: 200.0, height: 400.0 },
+            );
+            cache.node_bounds.insert(
+                s_locked.clone(),
+                Rect { x: 200.0, y: 0.0, width: 200.0, height: 400.0 },
+            );
+            cache.header_bounds.insert(
+                s_locked.clone(),
+                Rect { x: 200.0, y: 0.0, width: 200.0, height: 32.0 },
+            );
+        }
+
+        let payload = TulDragPayload::ExistingTab {
+            component_id: src_comp,
+            source_stack_id: s_src,
+            title: SharedString::from("Src"),
+        };
+
+        // Left edge of disable_split stack falls back to Center dock when tab drops are allowed
+        let preview_no_split = ws
+            .compute_drop_preview_for_window(point(px(10.0), px(200.0)), &payload, None, None)
+            .expect("expected Center fallback on disable_split stack");
+        assert!(matches!(
+            preview_no_split.target,
+            DropTarget::Stack { ref stack_id, edge: DropEdge::Center } if stack_id == &s_no_split
+        ));
+
+        // Locked stack rejects header TabInsert, Center body drop, and disabled Left split
+        assert!(ws
+            .compute_drop_preview_for_window(point(px(250.0), px(16.0)), &payload, None, None)
+            .is_none());
+        assert!(ws
+            .compute_drop_preview_for_window(point(px(300.0), px(200.0)), &payload, None, None)
+            .is_none());
+        assert!(ws
+            .compute_drop_preview_for_window(point(px(210.0), px(200.0)), &payload, None, None)
+            .is_none());
+
+        // Locked stack still allows unlisted Right split
+        let preview_right = ws
+            .compute_drop_preview_for_window(point(px(390.0), px(200.0)), &payload, None, None)
+            .expect("expected Right split preview");
+        assert!(matches!(
+            preview_right.target,
+            DropTarget::Stack { ref stack_id, edge: DropEdge::Right } if stack_id == &s_locked
+        ));
     }
 }

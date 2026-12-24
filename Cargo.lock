@@ -9355,7 +9355,11 @@ dependencies = [
 name = "tul-gpui"
 version = "0.1.0"
 dependencies = [
+ "core-foundation 0.10.1",
+ "core-graphics",
+ "core-text",
  "gpui-kit",
+ "image",
  "serde",
  "serde_json",
  "tul-core",
