@@ -21,4 +21,4 @@
 ## Workstream D — Multi-Project Windows & Merging
 
 - [x] **T-190**: Prompt Same Window vs New Window on project open, add multi-window project registry, and reset old layout/tabs cleanly on project switch
-- [x] **T-191**: Add IntelliJ-style "Merge All Project Windows" into a single window with a top project tab bar
+- [x] **T-191**: Add top-bar multi-project "Merge All Project Windows" into a single window with a top project tab bar

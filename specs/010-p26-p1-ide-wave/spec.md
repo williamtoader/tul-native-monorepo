@@ -73,7 +73,7 @@ As a `TulStudio` user managing docks, run configurations, and WASM plugins, I wa
 
 ### User Story 3 - References Tree Panel & Local File Undo History (Priority: P1)
 
-As a developer navigating and modifying code, I want LSP Find References (`Shift+F12`) displayed in a dedicated collapsible file→occurrence tree panel in the center-bottom dock, and JetBrains-style Local File History persisting timestamped file snapshots with diff preview and safe one-click restore.
+As a developer navigating and modifying code, I want LSP Find References (`Shift+F12`) displayed in a dedicated collapsible file→occurrence tree panel in the center-bottom dock, and built-in Local File History persisting timestamped file snapshots with diff preview and safe one-click restore.
 
 **Tickets**: `T-168`, `T-159`
 
@@ -150,7 +150,7 @@ As a Rust developer and ACP Chat user, I want Rust LSP/DAP/Cargo tooling cleanly
 - **Local History disk safety & secrets (`T-159`)**: Never store `.env`, private keys, credentials (`is_secret_path`), binary files, or files `> 2 MiB`; concurrent rapid saves must serialize `index.json` updates via atomic write-rename.
 - **Theme Designer invalid hex / low contrast (`T-157`)**: Malformed hex edits must be rejected inline without corrupting the live preview theme or panicking; WCAG contrast ratio `< 4.5:1` displays a warning indicator.
 - **ACP Chat `allow_all_commands` with deny-only options (`T-169`)**: If a tool call only exposes reject/cancel options, never auto-reject or silently hang—surface the manual permission prompt.
-- **Plugin markdown links with percent-encoding or missing files (`T-170`)**: `%20` in `file:///Users/me/My%20Docs/notes.md#L12` must decode before checking `path.is_file()`; nonexistent local files show a clear status notice instead of launching Antigravity IDE or Finder.
+- **Plugin markdown links with percent-encoding or missing files (`T-170`)**: `%20` in `file:///Users/me/My%20Docs/notes.md#L12` must decode before checking `path.is_file()`; nonexistent local files show a clear status notice instead of launching an external editor or Finder.
 - **Non-existent `rust-analyzer` with `rustup` (`T-164`)**: Discovery must still check `rustup which rust-analyzer` / `~/.cargo/bin/rust-analyzer` / `/opt/homebrew/bin/rust-analyzer` when `rust-lang-rs` is enabled.
 
 ---

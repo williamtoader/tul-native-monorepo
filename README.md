@@ -37,7 +37,7 @@ cargo run -p tul-paint
 cargo run -p tul-studio --bin tul-studio
 ```
 
-See [crates/tul-studio/README.md](crates/tul-studio/README.md) for full documentation on TulStudio's IDE architecture (with Mermaid diagrams), LSP/DAP/PTY/WASM plugin subsystems, and built-in GPUI DevTools / Playwright-style E2E automation.
+See [crates/tul-studio/README.md](crates/tul-studio/README.md) for full documentation on TulStudio's IDE architecture (with Mermaid diagrams), LSP/DAP/PTY/WASM plugin subsystems, and built-in GPUI DevTools / declarative E2E automation.
 
 ## TulWEB Parity Highlights
 
@@ -48,4 +48,8 @@ See [crates/tul-studio/README.md](crates/tul-studio/README.md) for full document
 - **Stack Controls & Popout Windows**: Minimize/maximize mutual exclusion, `preventEmptyClosure`, `closeable: false`, and native multi-window popouts with re-integration on close.
 - **6 Themes**: Orbit Workstation, Executive Workstation, Industrial Graphite, Phosphor Terminal, Pro Light, and 90's Workstation.
 - **Keyboard Shortcuts**: `Cmd/Ctrl+S` (save request), `Cmd/Ctrl+W` (close active tab), `Alt+Arrow` (spatial focus navigation).
+
+## License
+
+First-party crates, plugins, documentation, and scripts in `tul-rust` are licensed under the **MIT License** — see [LICENSE](LICENSE). Patched upstream components (`patches/gpui_platform_macos`) remain under their original Apache-2.0 license — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

@@ -52,7 +52,7 @@ TulStudio has strong underlying engine capabilities (docking, WASM sandboxing, T
 ### 2.2 Missing Semantic Tokens → 238 Hardcoded Colors & Broken Light Mode
 - `Theme` has no `success`, `warning`, `error`, `info`, `bg_hover`, `bg_elevated`, or `text_muted` tokens.
 - Views compensate with **238 hardcoded `rgb()`/`rgba()`/`hsla()` calls** (`file_editor.rs`: 62, `debugger.rs`: 34, `terminal.rs`: 27, `settings.rs`: 12, `project_files.rs`: 9, `command_palette.rs`: 8, `script_editor.rs`: 7, `launcher.rs`: 7, `root.rs`: 4).
-- **Legibility failure on Light/Retro:** [workspace.rs#L834-L835](../crates/tul-gpui/src/views/workspace.rs#L834-L835) hardcodes Dracula neon `rgb(0x50fa7b)` and `rgb(0xf1fa8c)` on toasts; [file_editor.rs#L3665-L3667](../crates/tul-studio/src/studio/panels/file_editor.rs#L3665-L3667) and [script_editor.rs#L1143](../crates/tul-studio/src/studio/panels/script_editor.rs#L1143) hardcode light-on-dark pastels (`0xfca5a5`, `0xfcd34d`) that wash out on light themes.
+- **Legibility failure on Light/Retro:** [workspace.rs#L834-L835](../crates/tul-gpui/src/views/workspace.rs#L834-L835) hardcodes neon green/yellow `rgb(0x50fa7b)` and `rgb(0xf1fa8c)` on toasts; [file_editor.rs#L3665-L3667](../crates/tul-studio/src/studio/panels/file_editor.rs#L3665-L3667) and [script_editor.rs#L1143](../crates/tul-studio/src/studio/panels/script_editor.rs#L1143) hardcode light-on-dark pastels (`0xfca5a5`, `0xfcd34d`) that wash out on light themes.
 
 ### 2.3 Dead Design System (`tul-style` & `tul-ui`)
 - **`tul-style` crate & `tul-ui::style`**: **0 production uses** in `tul-studio` or `tul-paint` (only used in `tul-demo/src/components/ui_gallery.rs`).

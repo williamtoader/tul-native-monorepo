@@ -10,7 +10,7 @@
 
 ## Multi-Perspective Design Summary
 
-- **Business Analyst**: Reclaims ~28px of vertical screen real estate on every TulStudio main window, giving editors, terminals, and preview canvases more room without removing any command or project-switching control. Modernizes desktop ergonomics to match Zed, VS Code, and IntelliJ IDEA while keeping OS window metadata intact for Mission Control, the macOS Window menu, Dock previews, and Accessibility tooling.
+- **Business Analyst**: Reclaims ~28px of vertical screen real estate on every TulStudio main window, giving editors, terminals, and preview canvases more room without removing any command or project-switching control. Modernizes desktop ergonomics to match modern native IDEs while keeping OS window metadata intact for Mission Control, the macOS Window menu, Dock previews, and Accessibility tooling.
 - **UX Designer**: Unifies the native window chrome and `ide-topbar` (`34px`) into a single cohesive header band at `y = 0`. Traffic lights sit vertically centered on the left (`x = 12px`, `y = 11px`), and the leading inset (`78px`) collapses cleanly to `12px` in fullscreen so controls never float beside an empty gap. In multi-project merged windows (`projects.len() > 1`), `ide-project-tabs` (`34px`) promotes to `y = 0` to host traffic lights while `ide-topbar` sits directly below with standard `10px` padding. Interactive controls never trigger accidental window drags or double-click zooms, and clicking buttons has zero AppKit drag-recognition delay.
 - **Senior Engineer**: Uses a lightweight, theme-token integrated titlebar wrapper inside `crates/tul-studio/src/studio/root.rs` driven by `TitlebarOptions { title: None, appears_transparent: true, traffic_light_position: Some(point(px(12.0), px(11.0))) }` and `app_owns_titlebar_drag: true` in `crates/tul-studio/src/studio/window_manager.rs`. Avoids fighting `gpui_component::TitleBar`'s theme gradient and macOS fullscreen-padding quirk (it adds an inset instead of collapsing `80px -> 12px`), while preserving `TitleBar` window controls on Windows/Linux and keeping all `tul-ctl` element IDs stable. Popout windows remain out of scope with standard native titlebars.
 
@@ -35,7 +35,7 @@ A user launching or working in a single-project TulStudio window sees a single `
 
 ### User Story 2 - Seamless Multi-Project Tab Bar Integration (Priority: P1)
 
-When two or more projects are merged into one window (`projects.len() > 1`), the IntelliJ-style project tab bar (`ide-project-tabs`) promotes to `y = 0` to share the row with the macOS traffic lights while `ide-topbar` sits cleanly beneath it without redundant traffic-light padding.
+When two or more projects are merged into one window (`projects.len() > 1`), the top-bar multi-project tab strip (`ide-project-tabs`) promotes to `y = 0` to share the row with the macOS traffic lights while `ide-topbar` sits cleanly beneath it without redundant traffic-light padding.
 
 **Why this priority**: Multi-project merged windows already exist (`P-37` / Spec 015); without explicit top-row promotion, traffic lights would collide with project tabs or leave a misaligned gap inside `ide-topbar`.
 

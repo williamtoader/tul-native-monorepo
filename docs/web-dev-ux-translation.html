@@ -97,7 +97,7 @@
 
         <div class="phase-card phase-p1">
           <div class="phase-card-header">
-            <h3>2.1 Storybook — Isolated Component Workbench &amp; State Knobs</h3>
+            <h3>2.1 Component Workbench — Isolated Views &amp; State Knobs</h3>
             <span class="pill pill-info">Maps to <code>tul-ui</code> + <code>tul-demo</code></span>
           </div>
           <p>
@@ -112,7 +112,7 @@
 
         <div class="phase-card phase-p2">
           <div class="phase-card-header">
-            <h3>2.2 Playwright Trace Viewer — Time-Travel Failure Bundles</h3>
+            <h3>2.2 E2E Trace Viewer — Time-Travel Failure Bundles</h3>
             <span class="pill pill-info">Maps to <code>tul-ctl run-suite</code> &amp; <code>matrix</code></span>
           </div>
           <p>
@@ -205,14 +205,14 @@
             </thead>
             <tbody>
               <tr>
-                <td>Storybook</td>
+                <td>Component Workbench</td>
                 <td>Isolated component gallery &amp; theme/state toggles</td>
                 <td><code>tul-ui</code> Gallery tab inside <code>tul-demo</code></td>
                 <td><code>tul-ui</code> + <code>tul-demo</code></td>
                 <td>P1 (Sprint 2)</td>
               </tr>
               <tr>
-                <td>Playwright Trace Viewer</td>
+                <td>E2E Trace Viewer</td>
                 <td>Self-contained failure bundle + before/after PNG</td>
                 <td><code>tul-ctl run-suite --bundle-on-fail</code> &amp; <code>matrix</code> HTML</td>
                 <td><code>tul-ctl</code></td>
@@ -255,12 +255,12 @@
         <h2>4. Concrete Native Blueprints</h2>
         <div class="code-wrap">
           <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
-          <pre>// 1. Storybook-in-tul-demo: live component workbench inside existing dockable shell
+          <pre>// 1. workbench-in-tul-demo: live component workbench inside existing dockable shell
 //    Launch: cargo run -p tul-demo
 //    Tab "UI Gallery": previews every tul-ui primitive (toolbars, segmented controls,
 //    empty states, keycaps, inspector rows, tree rows, swatches) under live ThemeId switches.
 
-// 2. Playwright-style Failure Bundle (tul-ctl run-suite --bundle-on-fail artifacts/fail/)
+// 2. Declarative E2E Failure Bundle (tul-ctl run-suite --bundle-on-fail artifacts/fail/)
 //    artifacts/fail/
 //      ├── report.html       (self-contained viewer: timeline, clip-chain, console)
 //      ├── annotated.png     (bounding boxes for failing/clipped elements)

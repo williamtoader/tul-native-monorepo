@@ -518,7 +518,7 @@
       <section id="overview">
         <h2>1. Macro Overview &amp; Crate Dependencies</h2>
         <p>
-          <code>tul-studio</code> is a GPUI desktop IDE and visual Playwright-style DevTools workbench.
+          <code>tul-studio</code> is a GPUI desktop IDE and visual Declarative E2E DevTools workbench.
           It composes seven workspace crates around a single central reactive entity (<code>Entity&lt;StudioState&gt;</code>)
           and a docking workspace (<code>tul_gpui::WorkspaceModel</code> backed by <code>tul_core</code>).
         </p>
@@ -802,7 +802,7 @@ flowchart TB
               <tr><td><code>debug_breakpoints_rev</code></td><td><code>toggle/set/remove/mute_breakpoint</code>, <code>BreakpointVerified</code></td><td><code>FileEditorPanel</code></td><td>Calls <code>editor_state.notify()</code> so <code>DebugLineDecorations</code> repaints gutter dots</td></tr>
               <tr><td><code>next_nav_seq</code> (in <code>pending_navigation</code>)</td><td><code>open_file_in_workspace</code>, LSP go-to-def, DAP frame select</td><td><code>FileEditorPanel</code></td><td>Unfolds target line, moves cursor to <code>(line, col)</code>, focuses editor</td></tr>
               <tr><td><code>save_request_seq</code></td><td><code>request_save_active_file</code> (Cmd+S)</td><td><code>FileEditorPanel</code> (when <code>active_file_path == self.path</code>)</td><td>Atomic write via <code>.tul-tmp.&lt;pid&gt;</code> + <code>fs::rename</code> + <code>lsp.did_save()</code></td></tr>
-              <tr><td><code>script_revision</code></td><td><code>append_step</code>, <code>remove_step</code>, <code>apply_script_json</code>, presets</td><td><code>ScriptEditorPanel</code>, <code>CodegenPanel</code></td><td>Re-serializes JSON editor and regenerates Rust Playwright test code</td></tr>
+              <tr><td><code>script_revision</code></td><td><code>append_step</code>, <code>remove_step</code>, <code>apply_script_json</code>, presets</td><td><code>ScriptEditorPanel</code>, <code>CodegenPanel</code></td><td>Re-serializes JSON editor and regenerates Rust E2E test code</td></tr>
               <tr><td><code>ts_revision</code></td><td><code>set_ts_source</code>, <code>sync_steps_to_ts</code>, <code>select_suite_script</code></td><td><code>ScriptEditorPanel</code></td><td>Updates TS/JS editor text, language grammar, and calls <code>lsp.did_change()</code></td></tr>
               <tr><td><code>project_tree_revision</code></td><td><code>set_project_root</code></td><td><code>ProjectFilesPanel</code></td><td>Invalidates <code>last_sig</code> and spawns background directory walk</td></tr>
               <tr><td><code>program_revision</code></td><td><code>set_target_binary_path</code>, <code>reset_target_to_self</code></td><td><code>LauncherPanel</code></td><td>Syncs <code>program_input</code> text with updated binary path</td></tr>
@@ -819,7 +819,7 @@ flowchart TB
         <h2>4. State Mutation Flows &amp; Operations (<code>studio/state/*.rs</code>)</h2>
         <p>
           All state mutations live in six modules under <code>crates/tul-studio/src/studio/state/</code>.
-          Long-running I/O (Cargo builds, DAP RPCs, DevTools IPC, Playwright script runs, live perf sampling)
+          Long-running I/O (Cargo builds, DAP RPCs, DevTools IPC, E2E script runs, live perf sampling)
           runs on GPUI's <code>cx.background_executor().spawn(...)</code> and streams progress back via
           <code>async_channel::unbounded</code> or finishes via <code>weak.update(cx, |this, cx| { ...; cx.notify(); })</code>.
         </p>

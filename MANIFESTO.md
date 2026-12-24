@@ -12,7 +12,7 @@ These eight tenets govern every crate, pixel, protocol, and line of code we ship
 Every 100ms of Electron startup lag, frame hitch, or layout stutter taxes human flow. We build on **Rust + GPU-accelerated GPUI**, targeting 120fps responsiveness, sub-second CLI tooling, and zero UI-thread blocking I/O. Performance is not an optimization phase at the end; it is a baseline UX contract enforced statically (`tul-lint`) and measured continuously (`tul-studio` Perf Profiler).
 
 ## II. Every Window Is Inspectable by Birthright
-Web developers never ship blind — they have DOM trees, box-model overlays, contrast checkers, and Playwright traces. Native desktop apps deserve the same birthright. Every `tul` application embeds **`libdevtuls`**: live layout/render trees, automated hit-target and WCAG contrast audits, deterministic JS/TS automation, and DAP/LSP introspection. If a window renders pixels, a human or agent can inspect, audit, and verify it.
+Web developers never ship blind — they have DOM trees, box-model overlays, contrast checkers, and E2E traces. Native desktop apps deserve the same birthright. Every `tul` application embeds **`libdevtuls`**: live layout/render trees, automated hit-target and WCAG contrast audits, deterministic JS/TS automation, and DAP/LSP introspection. If a window renders pixels, a human or agent can inspect, audit, and verify it.
 
 ## III. One System Toolkit, Every Density
 A single design language should unify the **Desktop Shell**, **Settings**, **File Manager**, **Media Editors**, and **IDEs** without forcing them into one cramped or bloated mold. `tul-ui` separates into three clean layers:
@@ -21,7 +21,7 @@ A single design language should unify the **Desktop Shell**, **Settings**, **Fil
 - **Layer 2 (Domain Kits):** Optional specialized kits (`tul-ui-shell`, `tul-ui-media`, `tul-ui-dev`) built atop Layer 1.
 
 ## IV. Spatial Memory & Unwritten Pro-App Ergonomics
-Great desktop software feels effortless because it honors the unwritten contracts of IntelliJ, Figma, Blender, and VS Code:
+Great desktop software feels effortless because it honors the unwritten contracts of modern native workstation apps:
 - **Zero layout shift:** Fixed icon slots and tabular numerals prevent controls from jumping during live updates.
 - **Escape-hatch discipline:** Every drag cancels on `Escape`; every modal or popover dismisses on `Escape` and backdrop click.
 - **Reversibility over interruption:** Prefer instant Undo and non-blocking toasts over modal "Are you sure?" roadblocks.

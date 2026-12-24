@@ -59,9 +59,9 @@ Users typing multi-line tasks, notes, feedback details, or ACP chat prompts insi
 
 ---
 
-### User Story 4 - Multi-Project Window Prompt, Clean Project Switch & IntelliJ-Style Window Merging (Priority: P1)
+### User Story 4 - Multi-Project Window Prompt, Clean Project Switch & Top-Bar Window Merging (Priority: P1)
 
-Users opening another project folder should be asked whether to open it in the current window or a new window; switching projects in the same window must cleanly reset old tabs/layout/terminals/debug state; and users with multiple project windows should be able to merge all project windows into a single window with IntelliJ-style project tabs on top.
+Users opening another project folder should be asked whether to open it in the current window or a new window; switching projects in the same window must cleanly reset old tabs/layout/terminals/debug state; and users with multiple project windows should be able to merge all project windows into a single window with top-bar multi-project tabs.
 
 **Why this priority**: Enables true multi-project workflows without leaking stale tabs, PTYs, or layout state across projects.
 
@@ -102,7 +102,7 @@ Users opening another project folder should be asked whether to open it in the c
 - **FR-009**: `tul-studio` MUST manage project windows and sessions via `StudioAppRegistry` and route global menu actions, quit shutdown, and agent commands dynamically to the active/all project studios.
 - **FR-010**: Opening another project folder MUST prompt Same Window / New Window / New Tab / Cancel via an overlay-invariant modal (`modal_backdrop` + `modal_shell`).
 - **FR-011**: Switching projects in the same window (`set_project_root`) MUST save the outgoing project, stop debug/sandbox/terminal sessions, clear transient state, reset `WorkspaceModel` to `studio_default_layout()` with plugin panels re-attached, and restore only the new project's files.
-- **FR-012**: `StudioRootView` MUST support multiple `ProjectTab`s with an IntelliJ-style top bar (`ide-project-tabs`, shown when `projects.len() > 1`), detach/close/add controls, `MergeAllProjectWindows`, `NextProjectTab`, and `PrevProjectTab` commands.
+- **FR-012**: `StudioRootView` MUST support multiple `ProjectTab`s with a top-bar multi-project tab strip (`ide-project-tabs`, shown when `projects.len() > 1`), detach/close/add controls, `MergeAllProjectWindows`, `NextProjectTab`, and `PrevProjectTab` commands.
 
 ### Key Entities
 

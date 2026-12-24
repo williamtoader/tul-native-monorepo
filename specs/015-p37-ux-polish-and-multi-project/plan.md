@@ -8,7 +8,7 @@ Implement all 9 `P-37` tickets (`T-186` through `T-194`) in 4 cohesive workstrea
 1. **Stack Split & Tab-Drop Policies (`T-186`, `T-189`)** across `tul-core`, `tul-gpui`, `tul-studio`, and `tul-paint`.
 2. **Unified `1:1` Retina Tab Text, Vertical Tab Spacing/Padding & Retro Bevel Removal (`T-188`, `T-192`, `T-193`, `T-194`)** across `tul-gpui`, `tul-plugin-abi`, `tul-studio`, and `plugins/theme-designer-rs` (detailed root-cause analysis and invariants in [research.md](./research.md)).
 3. **Auto-Expanding Plugin Textareas (`T-187`)** via `UiNode::TextArea` in `tul-plugin-abi`, `PluginPanelView`, `tul-plan-rs`, `feedback-steer-rs`, and `acp-chat-go`.
-4. **Multi-Project Window Prompt, Clean Project Switch & IntelliJ-Style Merge (`T-190`, `T-191`)** via `StudioAppRegistry`, `ProjectSession`/`ProjectTab`, `StudioRootView`, `menus.rs`, and `commands.rs`.
+4. **Multi-Project Window Prompt, Clean Project Switch & Top-Bar Multi-Project Merge (`T-190`, `T-191`)** via `StudioAppRegistry`, `ProjectSession`/`ProjectTab`, `StudioRootView`, `menus.rs`, and `commands.rs`.
 
 ## Technical Context
 

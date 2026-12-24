@@ -40,7 +40,7 @@
         <li><a href="#architecture">1. Module Map</a></li>
         <li><a href="#agent">2. In-App Agent &amp; Attach Mode</a></li>
         <li><a href="#state-styles">3. State Slices, Commands &amp; Styles</a></li>
-        <li><a href="#playwright">4. Rust Playwright API</a></li>
+        <li><a href="#e2e">4. Rust E2E API</a></li>
         <li><a href="#audit-diff">5. Audits, Nesting &amp; Diffs</a></li>
         <li><a href="#perf">6. Performance Profiler</a></li>
       </ul>
@@ -52,7 +52,7 @@
         <p>
           <code>crates/libdevtuls</code> powers both <code>tul-studio</code> and <code>tul-ctl</code>:
           in-app GPUI inspection, NDJSON loopback IPC, a persistent V8 JS/TS engine (<code>denoshim</code>),
-          Playwright-style Rust &amp; TS locators, WCAG contrast &amp; layout audits, and pixel/structural diffs.
+          Declarative E2E Rust &amp; TS locators, WCAG contrast &amp; layout audits, and pixel/structural diffs.
         </p>
       </header>
 
@@ -109,8 +109,8 @@ let el = libdevtuls::agent::apply_style_override("my-toolbar", div().p(px(8.0)))
         </div>
       </section>
 
-      <section id="playwright">
-        <h2>4. Rust Playwright-Style E2E API</h2>
+      <section id="e2e">
+        <h2>4. Rust Declarative E2E E2E API</h2>
         <div class="code-wrap">
           <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
           <pre>use std::time::Duration;

@@ -153,8 +153,8 @@ cd plugins/acp-chat-go &amp;&amp; GOOS=wasip1 GOARCH=wasm go build -buildmode=c-
       <section id="acp-chat">
         <h2>3. ACP AI Chat Plugin (<code>plugins/acp-chat-go</code>)</h2>
         <p>
-          A full-featured Zed-style AI Agent Panel written in Go 1.25 (<code>wasip1/wasm</code>) communicating
-          over JSON-RPC with <code>agy acp --stdio</code> (Antigravity CLI ACP).
+          A full-featured native AI Agent Panel written in Go 1.25 (<code>wasip1/wasm</code>) communicating
+          over JSON-RPC with <code>agy acp --stdio</code> (ACP CLI).
         </p>
         <table>
           <thead>
@@ -174,7 +174,7 @@ cd plugins/acp-chat-go &amp;&amp; GOOS=wasip1 GOARCH=wasm go build -buildmode=c-
             </tr>
             <tr>
               <td><strong>Context &amp; MCP Discovery</strong></td>
-              <td>Active-file context chip (<code>@ &lt;file&gt;</code> toggle), Stop/Cancel generation, and automatic discovery of Antigravity CLI MCP servers from <code>~/.gemini/config/mcp_config.json</code> into <code>session/new</code>.</td>
+              <td>Active-file context chip (<code>@ &lt;file&gt;</code> toggle), Stop/Cancel generation, and automatic discovery of ACP CLI MCP servers from <code>~/.gemini/config/mcp_config.json</code> into <code>session/new</code>.</td>
             </tr>
             <tr>
               <td><strong>Settings &amp; Slash Commands</strong></td>
@@ -196,7 +196,7 @@ cd plugins/acp-chat-go &amp;&amp; GOOS=wasip1 GOARCH=wasm go build -buildmode=c-
           <tbody>
             <tr>
               <td><code>libdevtuls</code></td>
-              <td>In-app DevTools agent, NDJSON TCP protocol, <code>SandboxSession</code>, Playwright-style <code>Page</code>/<code>Locator</code>/<code>expect</code>, V8 JS/TS engine &amp; REPL, state slices, command registry, layout/contrast/text-overlap/nesting audits, PNG/layout diff, and perf profiler.</td>
+              <td>In-app DevTools agent, NDJSON TCP protocol, <code>SandboxSession</code>, Declarative E2E <code>Page</code>/<code>Locator</code>/<code>expect</code>, V8 JS/TS engine &amp; REPL, state slices, command registry, layout/contrast/text-overlap/nesting audits, PNG/layout diff, and perf profiler.</td>
             </tr>
             <tr>
               <td><code>tul-studio</code></td>

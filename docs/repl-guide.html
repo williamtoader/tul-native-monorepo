@@ -56,7 +56,7 @@
           Powered by <strong>libdevtuls</strong>, both the <code>tul-ctl</code> CLI and the
           <strong>TulStudio</strong> Console panel expose a persistent V8 JavaScript REPL with
           top-level <code>await</code>, DOM/widget queries, visual highlights, layout audits, and
-          Playwright-style interactions—just like browser DevTools.
+          Declarative E2E interactions—just like browser DevTools.
         </p>
       </header>
 
@@ -259,7 +259,7 @@ tul&gt; ({ hGap: b.x - (a.x + a.width), vGap: below.y - (a.y + a.height) })
 
       <section id="interact">
         <h2>5. Driving UI Events Live</h2>
-        <p>Use Playwright-style methods on any <code>$(...)</code> locator or <code>page</code> to mutate application state and immediately re-inspect the resulting layout:</p>
+        <p>Use Declarative E2E methods on any <code>$(...)</code> locator or <code>page</code> to mutate application state and immediately re-inspect the resulting layout:</p>
         <div class="code-wrap">
           <button class="copy-btn" onclick="copyBlock(this)">Copy</button>
           <pre>// Switch tool and verify contextual options appear

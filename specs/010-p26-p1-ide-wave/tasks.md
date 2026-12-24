@@ -66,7 +66,7 @@
   - Register `"references"` panel; add `open_panel_in_bottom_stack`; store `ReferencesState` grouped by file; implement collapsible tree UI with counts, previews, Expand/Collapse All, Refresh, Clear; remove `EditorLspOverlay::References`.
   - Verify: Unit tests for grouping & collapse state + `tul-lint --strict` + live smoke check.
 
-- [ ] **T-159** [US3] Implement JetBrains-style Local File History (`LocalHistoryStore` + `LocalHistoryPanel`)
+- [ ] **T-159** [US3] Implement built-in Local File History (`LocalHistoryStore` + `LocalHistoryPanel`)
   - Files: `crates/tul-studio/src/studio/local_history.rs` [NEW], `crates/tul-studio/src/studio/panels/local_history.rs` [NEW], `crates/tul-studio/src/studio/mod.rs`, `crates/tul-studio/src/studio/panels/mod.rs`, `crates/tul-studio/src/studio/panels/file_editor/code_view.rs`, `crates/tul-studio/src/studio/panels/project_files.rs`, `crates/tul-studio/src/studio/menus.rs`, `crates/tul-studio/src/studio/commands.rs`, `crates/tul-studio/src/main.rs`
   - Content-addressed SHA-256 blobs + atomic `index.json` under `.tul-studio/history/`; skip secrets/binary/`>2 MiB`; dedup; retention pruning (`100`/file, `50 MiB` total); background capture on save/revert/refactor/restore; split-view panel with unified highlighted diff + `Restore This Version` + `Copy Snapshot`.
   - Verify: Unit tests for dedup, secret/binary/size exclusion, pruning, restore round-trip; `tul-lint --strict`.

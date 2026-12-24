@@ -2,7 +2,7 @@
 
 **TulStudio** (`tul-studio`) is a GPU-accelerated, full-featured Integrated Development Environment (IDE) written in Rust on top of [GPUI](https://www.gpui.dev/) (`gpui-kit 1.0.0`), `tul-core`, `tul-gpui`, `tul-ui`, `tul-dap`, `tul-plugin-host`, and `libdevtuls`.
 
-It pairs a fast native editing, LSP, terminal, search, and debugging workbench with a capability-gated WASM plugin host and an integrated out-of-process GPUI DevTools / Playwright-style E2E automation engine.
+It pairs a fast native editing, LSP, terminal, search, and debugging workbench with a capability-gated WASM plugin host and an integrated out-of-process GPUI DevTools / declarative E2E automation engine.
 
 ---
 
@@ -131,7 +131,7 @@ sequenceDiagram
 | `inspector` | **Inspector** | Filterable live widget/layout tree snapshot, element highlight, and locator generator. |
 | `state_inspector` | **App State** | Live application state & debug diagnostics view. |
 | `script_editor` | **Test Script** | TypeScript (V8) and declarative JSON E2E test editor + suite runner. |
-| `codegen` | **Rust Codegen** | Live generated Rust `#[test]` Playwright-style code export. |
+| `codegen` | **Rust Codegen** | Live generated Rust `#[test]` declarative E2E code export. |
 | `trace` | **Test Trace** | Streaming E2E step results, timings, assertions, and failure screenshots. |
 | `perf` | **Performance** | Snapshot/render latency percentiles (`p50`/`p95`/`p99`), CPU/RSS telemetry, and UI complexity insights. |
 | `console` | **Console** | Sandbox process stdout/stderr/Studio log stream. |
@@ -160,7 +160,7 @@ Plugins live under `plugins/` and are hosted by [`tul-plugin-host`](../tul-plugi
 | `tul-plan-rs` | Rust WASM | Integrated `tul-plan` notebook viewer & task/problem tracker panel. |
 | `acp-chat-go` | Go (TinyGo) WASM | Agent Client Protocol (ACP) AI chat panel with model/effort controls and context attachment. |
 | `go-lang-rs` | Rust WASM | Headless Go language plugin (`gopls` LSP registration, file associations, and commands). |
-| `theme-pack-rs` | Rust WASM | 10 curated WCAG-AA checked developer color themes (`Tokyo Night Storm`, `Catppuccin Mocha`, `Gruvbox Dark Hard`, `Nord Aurora`, `Rosé Pine Moon`, `Synthwave '84`, `Monokai Pro`, `Solarized Dark`, `Solarized Light`, `Dracula`). |
+| `theme-pack-rs` | Rust WASM | 10 curated WCAG-AA checked developer color themes (`Tokyo Night Storm`, `Catppuccin Mocha`, `Gruvbox Dark Hard`, `Nord Aurora`, `Rosé Pine Moon`, `Synthwave '84`, `Spectrum Pro`, `Solarized Dark`, `Solarized Light`, `Obsidian Violet`). |
 
 Hot-reload any modified WASM plugin without restarting TulStudio:
 
@@ -210,7 +210,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-studi
 
 ---
 
-## Built-In GPUI DevTools & Playwright-Style E2E Automation
+## Built-In GPUI DevTools & Declarative E2E Automation
 
 TulStudio retains full support for testing and automating GPUI apps out-of-process via `libdevtuls`, `tul-ctl`, `tul-mcp`, and the embedded V8 TypeScript engine (`denoshim`):
 

@@ -13,13 +13,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - `feedback-steer-rs`: first-party development steering plugin with `Cmd+Shift+.` binding, `ActiveContext` capture (file/cursor/selection/panel/theme), layout snapshot & PNG screenshot capture via `libdevtuls`, and one-click agent handoff (`P-38`, Spec 014).
 - `tul-core` / `tul-gpui` / `tul-paint` / `tul-studio`: declarative stack layout policies (`SplitDirection`, `disableSplit`, `disabledSplitDirections`, `disableTabDrop`) enforced on `tul-studio` sidebars and `tul-paint` toolstrip (`P-37`, `T-186`, `T-189`, Spec 015).
 - `tul-plugin-abi` / `tul-studio` / plugins: `UiNode::TextArea` auto-expanding multi-line input with `(submit_on_enter, secondary, shift)` submit gating, adopted in `tul-plan-rs`, `feedback-steer-rs`, and `acp-chat-go`; persistent target plan selector in `tul-plan-rs` (`P-37`, `T-187`, Spec 015).
-- `tul-studio`: multi-project window management (`StudioAppRegistry`, `ProjectSession`), open-project prompt modal (`This Window` / `New Window` / `New Tab` / `Cancel`), clean project switching (`set_project_root`), and IntelliJ-style merged top project tab bar (`ide-project-tabs`) with `MergeAllProjectWindows`, `NextProjectTab`, and `PrevProjectTab` (`P-37`, `T-190`, `T-191`, Spec 015).
+- `tul-studio`: multi-project window management (`StudioAppRegistry`, `ProjectSession`), open-project prompt modal (`This Window` / `New Window` / `New Tab` / `Cancel`), clean project switching (`set_project_root`), and top-bar multi-project tab bar (`ide-project-tabs`) with `MergeAllProjectWindows`, `NextProjectTab`, and `PrevProjectTab` (`P-37`, `T-190`, `T-191`, Spec 015).
 - `tul-studio`: integrated transparent macOS `FullSizeContentView` titlebar merging native window chrome with `ide-topbar` / `ide-project-tabs`, dynamic fullscreen inset (`78px` -> `12px`), app-owned drag/double-click zoom, OS title synchronization, and non-macOS `WindowControlArea` controls (`P-39`, Spec 016).
 - Governance & SDD: `CHANGELOG.md` (Keep a Changelog 1.1.0), `boy-scout-rule` skill, PR-grade Conventional Commits 1.0.0 discipline, and SDD Constitution `v1.2.0` (`Articles I`–`VIII`).
+- Licensing & public-repo notices: `THIRD_PARTY_NOTICES.md` and explicit MIT license metadata across all first-party Rust plugins and `plugins/acp-chat-go` (preserving `patches/gpui_platform_macos` under Apache-2.0).
 
 ### Changed
 
 - `tul-gpui`: unified horizontal and vertical tab title rendering onto a `1:1` physical-pixel CoreText + CoreGraphics `RenderImage` pipeline on macOS (with exact `1:1` SVG fallback elsewhere), disabled LCD font-smoothing dilation to eliminate Retina bloom, applied `theme.tab_gap` to vertical strips, and matched vertical tab axis padding/close-button spacing to horizontal tabs (`P-37`, `T-188`, `T-192`, `T-193`, Spec 015).
+- **BREAKING**: renamed trademarked theme IDs in `plugins/theme-pack-rs` (`monokai-pro` → `spectrum-pro`, `dracula` → `obsidian-violet`) while preserving open-source palette names; scrubbed third-party brand labels across `libdevtuls`, `tul-studio`, `acp-chat-go`, docs, specs, and `tul-plan` notebook.
+- Licensing: updated root `LICENSE` copyright holder to `Wiliam-Ioan Toader` (MIT).
+- Repository hygiene: hardened `.gitignore`, converted hardcoded local `/Users/madnerd/tul-rust` paths in `run-configs.json`, docs, specs, and notebook to relative paths, and purged tracked build artifacts (`linux-fixes-to-be-merged/`, `plugins/*/target/`), Delve `__debug_bin*` binaries, scratch exports, and personal `.tulstudio/` runtime state from `main` history.
 
 ### Removed
 

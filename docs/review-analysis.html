@@ -89,12 +89,12 @@
         </p>
         <ul>
           <li><strong><code>tul-gpui</code>:</strong> Embeddable, deterministic dockable workspace framework for GPUI desktop apps (comparable to GoldenLayout / Dockview for Rust GPUI).</li>
-          <li><strong><code>tul-ctl</code>:</strong> Scriptable, CI-friendly headless and attach CLI for inspecting, auditing, automating, and debugging live GPUI apps (Playwright CLI + CDP CLI).</li>
+          <li><strong><code>tul-ctl</code>:</strong> Scriptable, CI-friendly headless and attach CLI for inspecting, auditing, automating, and debugging live GPUI apps (E2E CLI + CDP CLI).</li>
           <li><strong><code>tul-studio</code>:</strong> Visual DevTools workbench, E2E test runner, and <code>lldb-dap</code> debugger for GPUI applications.</li>
         </ul>
 
         <div class="callout warn">
-          <strong>Recommended Product Boundary:</strong> <code>tul-studio</code> is a dedicated <strong>GPUI DevTools, E2E Test Runner, and Native (<code>lldb-dap</code>) Debug Workbench</strong> — <em>not</em> a general-purpose code editor or IDE. Users author application code in Zed, VS Code, or Neovim, and use <code>tul-studio</code> to inspect, profile, test, and debug live GPUI apps.
+          <strong>Recommended Product Boundary:</strong> <code>tul-studio</code> is a dedicated <strong>GPUI DevTools, E2E Test Runner, and Native (<code>lldb-dap</code>) Debug Workbench</strong> — <em>not</em> a general-purpose code editor or IDE. Users author application code in an external editor or Neovim, and use <code>tul-studio</code> to inspect, profile, test, and debug live GPUI apps.
         </div>
 
         <div class="scenario-grid">
@@ -133,12 +133,12 @@
                 <td><span class="pill pill-missing">SLIM</span></td>
                 <td>Single unified <strong>Script &amp; Source Viewer/Editor</strong> (merge <code>ScriptEditorPanel</code> + <code>FileEditorPanel</code>), breakpoint gutter for <code>lldb-dap</code>, opt-in TS LSP (behind Trust Gate), async Quick-Open</td>
                 <td>Users need to tweak E2E scripts and set breakpoints in Rust source without constant context-switching, but do not need two duplicated editor implementations.</td>
-                <td>No multi-language refactoring or heavy indexing. <strong>Escape Hatch:</strong> Add <em>&ldquo;Open in External Editor (<code>$EDITOR</code> / Zed / VS Code)&rdquo;</em> on any file or stack frame.</td>
+                <td>No multi-language refactoring or heavy indexing. <strong>Escape Hatch:</strong> Add <em>&ldquo;Open in External Editor (<code>$EDITOR</code>)&rdquo;</em> on any file or stack frame.</td>
               </tr>
               <tr>
                 <td><span class="pill pill-useless">CUT / DEFER</span></td>
                 <td>Full repository file-manager IDE, multi-language LSP management beyond opt-in E2E TS, Git/SCM UI, terminal multiplexer, refactoring/code-actions engine</td>
-                <td>Eliminates ~30–40% of state/maintenance complexity, removes untrusted-repo RCE attack surface, and avoids competing head-on with Zed.</td>
+                <td>Eliminates ~30–40% of state/maintenance complexity, removes untrusted-repo RCE attack surface, and avoids competing head-on with general-purpose IDEs.</td>
                 <td>Users rely on their preferred IDE for day-to-day coding — aligned with target developer workflows.</td>
               </tr>
             </tbody>
@@ -618,7 +618,7 @@
                 <td><span class="pill pill-useless">Cut / Defer</span></td>
                 <td><code>tul-studio</code></td>
                 <td>General-purpose IDE features (multi-lang LSP, Git UI, refactoring engine)</td>
-                <td>Competes with Zed/VS Code; high security &amp; maintenance drag</td>
+                <td>Competes with full general-purpose IDEs; high security &amp; maintenance drag</td>
                 <td>XL</td>
                 <td><strong>Cut</strong></td>
               </tr>
