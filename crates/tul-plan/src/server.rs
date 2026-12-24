@@ -1,4 +1,4 @@
-use crate::store::NotebookStore;
+use crate::store::{NotebookStore, resolve_git_short_head};
 use serde::Deserialize;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -73,6 +73,26 @@ impl HttpResponse {
     }
 }
 
+enum ApiErr {
+    Client(u16, &'static str, String),
+    Storage(String),
+}
+
+impl From<String> for ApiErr {
+    fn from(msg: String) -> Self {
+        Self::Storage(msg)
+    }
+}
+
+impl ApiErr {
+    fn into_response(self) -> HttpResponse {
+        match self {
+            Self::Client(code, reason, msg) => HttpResponse::error(code, reason, &msg),
+            Self::Storage(msg) => HttpResponse::error(500, "Internal Server Error", &msg),
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct CreatePlanReq {
     title: String,
@@ -82,6 +102,8 @@ struct CreatePlanReq {
     status: String,
     #[serde(default)]
     crate_scope: String,
+    #[serde(default)]
+    spec_path: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -90,6 +112,8 @@ struct UpdatePlanReq {
     goal: Option<String>,
     status: Option<String>,
     crate_scope: Option<String>,
+    #[serde(default)]
+    spec_path: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -109,6 +133,10 @@ struct CreateTaskReq {
     #[serde(default)]
     files: Vec<String>,
     #[serde(default)]
+    depends_on: Vec<String>,
+    #[serde(default)]
+    commit: String,
+    #[serde(default)]
     verification: String,
 }
 
@@ -122,7 +150,28 @@ struct UpdateTaskReq {
     owner: Option<String>,
     crate_scope: Option<String>,
     files: Option<Vec<String>>,
+    #[serde(default)]
+    depends_on: Option<Vec<String>>,
+    #[serde(default)]
+    commit: Option<String>,
     verification: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct BatchDoneReq {
+    ids: Vec<String>,
+    #[serde(default)]
+    verification: Option<String>,
+    #[serde(default)]
+    note: Option<String>,
+    #[serde(default)]
+    files: Option<Vec<String>>,
+    #[serde(default)]
+    commit: Option<String>,
+    #[serde(default)]
+    complete_plan: bool,
+    #[serde(default)]
+    start_next: bool,
 }
 
 #[derive(Deserialize)]
@@ -239,6 +288,17 @@ pub fn parse_http_request<R: Read>(reader: R) -> Result<(String, String, Vec<u8>
     Ok((method, path, body))
 }
 
+fn resolve_req_commit(commit: Option<String>) -> Option<String> {
+    commit.map(|raw| {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("auto") {
+            resolve_git_short_head(None).unwrap_or_default()
+        } else {
+            trimmed.to_string()
+        }
+    })
+}
+
 pub fn handle_request(
     method: &str,
     path: &str,
@@ -272,18 +332,20 @@ pub fn handle_request(
             Err(e) => return HttpResponse::error(400, "Bad Request", &format!("Invalid JSON: {e}")),
         };
         let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut nb = match NotebookStore::load_or_default(notebook_path) {
-            Ok(n) => n,
-            Err(e) => return HttpResponse::error(500, "Internal Server Error", &e),
+        let res = NotebookStore::update_locked_with(notebook_path, |nb| {
+            nb.add_plan(
+                req.title,
+                req.goal,
+                req.status,
+                req.crate_scope,
+                req.spec_path,
+            )
+            .map_err(|e| ApiErr::Client(400, "Bad Request", e))
+        });
+        return match res {
+            Ok(plan) => HttpResponse::ok_json(&plan),
+            Err(err) => err.into_response(),
         };
-        let plan = match nb.add_plan(req.title, req.goal, req.status, req.crate_scope) {
-            Ok(p) => p,
-            Err(e) => return HttpResponse::error(400, "Bad Request", &e),
-        };
-        if let Err(e) = NotebookStore::save_atomic(notebook_path, &nb) {
-            return HttpResponse::error(500, "Internal Server Error", &e);
-        }
-        return HttpResponse::ok_json(&plan);
     }
 
     if method == "PATCH" && path.starts_with("/api/plans/") {
@@ -293,18 +355,47 @@ pub fn handle_request(
             Err(e) => return HttpResponse::error(400, "Bad Request", &format!("Invalid JSON: {e}")),
         };
         let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut nb = match NotebookStore::load_or_default(notebook_path) {
-            Ok(n) => n,
-            Err(e) => return HttpResponse::error(500, "Internal Server Error", &e),
+        let res = NotebookStore::update_locked_with(notebook_path, |nb| {
+            nb.update_plan(
+                id,
+                req.title,
+                req.goal,
+                req.status,
+                req.crate_scope,
+                req.spec_path.map(Some),
+            )
+            .map_err(|e| ApiErr::Client(404, "Not Found", e))
+        });
+        return match res {
+            Ok(plan) => HttpResponse::ok_json(&plan),
+            Err(err) => err.into_response(),
         };
-        let plan = match nb.update_plan(id, req.title, req.goal, req.status, req.crate_scope) {
-            Ok(p) => p,
-            Err(e) => return HttpResponse::error(404, "Not Found", &e),
+    }
+
+    if method == "POST" && path == "/api/tasks/batch-done" {
+        let req: BatchDoneReq = match serde_json::from_slice(body) {
+            Ok(r) => r,
+            Err(e) => return HttpResponse::error(400, "Bad Request", &format!("Invalid JSON: {e}")),
         };
-        if let Err(e) = NotebookStore::save_atomic(notebook_path, &nb) {
-            return HttpResponse::error(500, "Internal Server Error", &e);
-        }
-        return HttpResponse::ok_json(&plan);
+        // Resolve git commit BEFORE acquiring the notebook lock.
+        let commit = resolve_req_commit(req.commit);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let res = NotebookStore::update_locked_with(notebook_path, |nb| {
+            nb.complete_tasks_batch(
+                &req.ids,
+                req.verification,
+                req.note,
+                req.files,
+                commit,
+                req.complete_plan,
+                req.start_next,
+            )
+            .map_err(|e| ApiErr::Client(400, "Bad Request", e))
+        });
+        return match res {
+            Ok(result) => HttpResponse::ok_json(&result),
+            Err(err) => err.into_response(),
+        };
     }
 
     if method == "POST" && path == "/api/tasks" {
@@ -312,29 +403,28 @@ pub fn handle_request(
             Ok(r) => r,
             Err(e) => return HttpResponse::error(400, "Bad Request", &format!("Invalid JSON: {e}")),
         };
+        let commit = resolve_req_commit(Some(req.commit)).unwrap_or_default();
         let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut nb = match NotebookStore::load_or_default(notebook_path) {
-            Ok(n) => n,
-            Err(e) => return HttpResponse::error(500, "Internal Server Error", &e),
+        let res = NotebookStore::update_locked_with(notebook_path, |nb| {
+            nb.add_task(
+                req.plan_id,
+                req.title,
+                req.description,
+                req.status,
+                req.priority,
+                req.owner,
+                req.crate_scope,
+                req.files,
+                req.depends_on,
+                commit,
+                req.verification,
+            )
+            .map_err(|e| ApiErr::Client(400, "Bad Request", e))
+        });
+        return match res {
+            Ok(task) => HttpResponse::ok_json(&task),
+            Err(err) => err.into_response(),
         };
-        let task = match nb.add_task(
-            req.plan_id,
-            req.title,
-            req.description,
-            req.status,
-            req.priority,
-            req.owner,
-            req.crate_scope,
-            req.files,
-            req.verification,
-        ) {
-            Ok(t) => t,
-            Err(e) => return HttpResponse::error(400, "Bad Request", &e),
-        };
-        if let Err(e) = NotebookStore::save_atomic(notebook_path, &nb) {
-            return HttpResponse::error(500, "Internal Server Error", &e);
-        }
-        return HttpResponse::ok_json(&task);
     }
 
     if method == "PATCH" && path.starts_with("/api/tasks/") {
@@ -343,46 +433,44 @@ pub fn handle_request(
             Ok(r) => r,
             Err(e) => return HttpResponse::error(400, "Bad Request", &format!("Invalid JSON: {e}")),
         };
+        let commit = resolve_req_commit(req.commit);
         let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut nb = match NotebookStore::load_or_default(notebook_path) {
-            Ok(n) => n,
-            Err(e) => return HttpResponse::error(500, "Internal Server Error", &e),
+        let res = NotebookStore::update_locked_with(notebook_path, |nb| {
+            nb.update_task(
+                id,
+                req.plan_id,
+                req.title,
+                req.description,
+                req.status,
+                req.priority,
+                req.owner,
+                req.crate_scope,
+                req.files,
+                req.depends_on,
+                commit,
+                req.verification,
+            )
+            .map_err(|e| ApiErr::Client(400, "Bad Request", e))
+        });
+        return match res {
+            Ok(task) => HttpResponse::ok_json(&task),
+            Err(err) => err.into_response(),
         };
-        let task = match nb.update_task(
-            id,
-            req.plan_id,
-            req.title,
-            req.description,
-            req.status,
-            req.priority,
-            req.owner,
-            req.crate_scope,
-            req.files,
-            req.verification,
-        ) {
-            Ok(t) => t,
-            Err(e) => return HttpResponse::error(400, "Bad Request", &e),
-        };
-        if let Err(e) = NotebookStore::save_atomic(notebook_path, &nb) {
-            return HttpResponse::error(500, "Internal Server Error", &e);
-        }
-        return HttpResponse::ok_json(&task);
     }
 
     if method == "DELETE" && path.starts_with("/api/tasks/") {
         let id = &path["/api/tasks/".len()..];
         let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut nb = match NotebookStore::load_or_default(notebook_path) {
-            Ok(n) => n,
-            Err(e) => return HttpResponse::error(500, "Internal Server Error", &e),
+        let res = NotebookStore::update_locked_with(notebook_path, |nb| {
+            nb.delete_task(id)
+                .map_err(|e| ApiErr::Client(404, "Not Found", e))
+        });
+        return match res {
+            Ok(cleaned_deps) => {
+                HttpResponse::ok_json(&serde_json::json!({ "deleted": id, "cleaned_deps": cleaned_deps }))
+            }
+            Err(err) => err.into_response(),
         };
-        if let Err(e) = nb.delete_task(id) {
-            return HttpResponse::error(404, "Not Found", &e);
-        }
-        if let Err(e) = NotebookStore::save_atomic(notebook_path, &nb) {
-            return HttpResponse::error(500, "Internal Server Error", &e);
-        }
-        return HttpResponse::ok_json(&serde_json::json!({ "deleted": id }));
     }
 
     if method == "POST" && path == "/api/problems" {
@@ -391,27 +479,23 @@ pub fn handle_request(
             Err(e) => return HttpResponse::error(400, "Bad Request", &format!("Invalid JSON: {e}")),
         };
         let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut nb = match NotebookStore::load_or_default(notebook_path) {
-            Ok(n) => n,
-            Err(e) => return HttpResponse::error(500, "Internal Server Error", &e),
+        let res = NotebookStore::update_locked_with(notebook_path, |nb| {
+            nb.add_problem(
+                req.plan_id,
+                req.task_id,
+                req.title,
+                req.symptom,
+                req.root_cause,
+                req.workaround,
+                req.severity,
+                req.status,
+            )
+            .map_err(|e| ApiErr::Client(400, "Bad Request", e))
+        });
+        return match res {
+            Ok(prob) => HttpResponse::ok_json(&prob),
+            Err(err) => err.into_response(),
         };
-        let prob = match nb.add_problem(
-            req.plan_id,
-            req.task_id,
-            req.title,
-            req.symptom,
-            req.root_cause,
-            req.workaround,
-            req.severity,
-            req.status,
-        ) {
-            Ok(p) => p,
-            Err(e) => return HttpResponse::error(400, "Bad Request", &e),
-        };
-        if let Err(e) = NotebookStore::save_atomic(notebook_path, &nb) {
-            return HttpResponse::error(500, "Internal Server Error", &e);
-        }
-        return HttpResponse::ok_json(&prob);
     }
 
     if method == "PATCH" && path.starts_with("/api/problems/") {
@@ -421,27 +505,23 @@ pub fn handle_request(
             Err(e) => return HttpResponse::error(400, "Bad Request", &format!("Invalid JSON: {e}")),
         };
         let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut nb = match NotebookStore::load_or_default(notebook_path) {
-            Ok(n) => n,
-            Err(e) => return HttpResponse::error(500, "Internal Server Error", &e),
+        let res = NotebookStore::update_locked_with(notebook_path, |nb| {
+            nb.update_problem(
+                id,
+                req.title,
+                req.symptom,
+                req.root_cause,
+                req.workaround,
+                req.resolution,
+                req.severity,
+                req.status,
+            )
+            .map_err(|e| ApiErr::Client(400, "Bad Request", e))
+        });
+        return match res {
+            Ok(prob) => HttpResponse::ok_json(&prob),
+            Err(err) => err.into_response(),
         };
-        let prob = match nb.update_problem(
-            id,
-            req.title,
-            req.symptom,
-            req.root_cause,
-            req.workaround,
-            req.resolution,
-            req.severity,
-            req.status,
-        ) {
-            Ok(p) => p,
-            Err(e) => return HttpResponse::error(400, "Bad Request", &e),
-        };
-        if let Err(e) = NotebookStore::save_atomic(notebook_path, &nb) {
-            return HttpResponse::error(500, "Internal Server Error", &e);
-        }
-        return HttpResponse::ok_json(&prob);
     }
 
     if method == "POST" && path == "/api/notes" {
@@ -450,18 +530,34 @@ pub fn handle_request(
             Err(e) => return HttpResponse::error(400, "Bad Request", &format!("Invalid JSON: {e}")),
         };
         let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut nb = match NotebookStore::load_or_default(notebook_path) {
-            Ok(n) => n,
-            Err(e) => return HttpResponse::error(500, "Internal Server Error", &e),
+        let res = NotebookStore::update_locked_with(notebook_path, |nb| {
+            nb.add_note(req.plan_id, req.task_id, req.author, req.kind, req.body)
+                .map_err(|e| ApiErr::Client(400, "Bad Request", e))
+        });
+        return match res {
+            Ok(note) => HttpResponse::ok_json(&note),
+            Err(err) => err.into_response(),
         };
-        let note = match nb.add_note(req.plan_id, req.task_id, req.author, req.kind, req.body) {
-            Ok(n) => n,
-            Err(e) => return HttpResponse::error(400, "Bad Request", &e),
-        };
-        if let Err(e) = NotebookStore::save_atomic(notebook_path, &nb) {
-            return HttpResponse::error(500, "Internal Server Error", &e);
+    }
+
+    if method == "POST" && path.starts_with("/api/notes/") && path.ends_with("/ack") {
+        let inner = &path["/api/notes/".len()..path.len() - "/ack".len()];
+        if inner.is_empty() || inner.contains('/') {
+            return HttpResponse::error(400, "Bad Request", "Invalid note ID");
         }
-        return HttpResponse::ok_json(&note);
+        let id = inner.to_string();
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let res = NotebookStore::update_locked_with(notebook_path, |nb| {
+            nb.ack_notes(&[id])
+                .map_err(|e| ApiErr::Client(404, "Not Found", e))
+        });
+        return match res {
+            Ok(mut updated) => match updated.pop() {
+                Some(note) => HttpResponse::ok_json(&note),
+                None => HttpResponse::error(404, "Not Found", "Note not found"),
+            },
+            Err(err) => err.into_response(),
+        };
     }
 
     HttpResponse::error(404, "Not Found", &format!("No route for {method} {path}"))

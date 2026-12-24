@@ -204,7 +204,7 @@
     }
     .board {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 12px;
     }
     .col {
@@ -257,6 +257,11 @@
     .pill-p1, .pill-high { color: var(--amber); border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.12); }
     .pill-p2, .pill-medium { color: var(--accent); border-color: rgba(56, 189, 248, 0.4); background: var(--accent-soft); }
     .pill-p3, .pill-low { color: var(--text-muted); }
+    .pill-waiting_review { color: var(--purple); border-color: rgba(192, 132, 252, 0.4); background: rgba(192, 132, 252, 0.12); }
+    .pill-unacked { color: var(--amber); border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.14); }
+    .pill-acked { color: var(--text-muted); }
+    .pill-dep-unmet { color: var(--amber); border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.1); }
+    .pill-dep-done { color: var(--green); border-color: rgba(74, 222, 128, 0.35); background: rgba(74, 222, 128, 0.08); }
     .pill-done, .pill-resolved { color: var(--green); border-color: rgba(74, 222, 128, 0.4); background: rgba(74, 222, 128, 0.12); }
     .task-actions {
       display: flex;
@@ -329,7 +334,7 @@
     .field-label { font-size: 12px; color: var(--text-muted); margin-bottom: 2px; display: block; }
     .muted { color: var(--text-muted); font-size: 12.5px; }
     .mono { font-family: var(--mono); }
-    @media (max-width: 960px) {
+    @media (max-width: 1100px) {
       .board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
@@ -543,16 +548,19 @@
             </div>
             <strong>${esc(p.title)}</strong>
             <div class="muted">${esc(p.goal)}</div>
+            ${p.spec_path ? `<div class="muted mono">Spec: ${esc(p.spec_path)}</div>` : ""}
             <div class="muted mono">${esc(p.crate_scope || "workspace")} &bull; ${done}/${pTasks.length} tasks done (${pct}%)</div>
             <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
           </div>`;
       }).join("") || `<div class="muted">No plans match filter.</div>`;
 
       // Kanban Board
+      const taskStatusById = new Map(notebook.tasks.map(t => [t.id, t.status]));
       const cols = [
         { key: "todo", label: "Todo" },
         { key: "in_progress", label: "In Progress" },
         { key: "blocked", label: "Blocked" },
+        { key: "waiting_review", label: "Waiting Review" },
         { key: "done", label: "Done" }
       ];
       const board = document.getElementById("kanban-board");
@@ -561,7 +569,13 @@
         return `
           <div class="col">
             <div class="col-head"><span>${c.label}</span><span>${items.length}</span></div>
-            ${items.map(t => `
+            ${items.map(t => {
+              const deps = Array.isArray(t.depends_on) ? t.depends_on : [];
+              const depPills = deps.map(d => {
+                const doneDep = taskStatusById.get(d) === "done";
+                return `<span class="pill ${doneDep ? "pill-dep-done" : "pill-dep-unmet"}" title="${doneDep ? "Dependency done" : "Dependency open"}">dep:${esc(d)}</span>`;
+              }).join("");
+              return `
               <div class="task-card">
                 <div class="task-meta">
                   <span class="pill">${esc(t.id)}</span>
@@ -569,6 +583,8 @@
                   <span class="pill">${esc(t.owner)}</span>
                   ${t.plan_id ? `<span class="pill">${esc(t.plan_id)}</span>` : ""}
                   ${t.crate_scope ? `<span class="pill">${esc(t.crate_scope)}</span>` : ""}
+                  ${t.commit ? `<span class="pill">${esc(t.commit)}</span>` : ""}
+                  ${depPills}
                 </div>
                 <strong>${esc(t.title)}</strong>
                 ${t.description ? `<div class="muted">${esc(t.description)}</div>` : ""}
@@ -581,7 +597,8 @@
                     <button class="btn btn-danger" onclick="deleteTask('${esc(t.id)}')">Del</button>
                   </div>
                 </div>
-              </div>`).join("")}
+              </div>`;
+            }).join("")}
           </div>`;
       }).join("");
 
@@ -613,25 +630,38 @@
 
       // Notes
       const filteredNotes = notebook.notes.filter(n => !planFilter || n.plan_id === planFilter);
-      document.getElementById("notes-list").innerHTML = [...filteredNotes].reverse().map(n => `
-        <div class="item-card" ${n.author === "human" ? 'style="border-left: 3px solid var(--accent);"' : ""}>
-          <div class="task-meta" style="margin-bottom: 6px;">
-            <span class="pill">${esc(n.id)}</span>
-            <span class="pill">${esc(n.kind)}</span>
-            <span class="pill">${esc(n.author)}</span>
-            ${n.plan_id ? `<span class="pill">${esc(n.plan_id)}</span>` : ""}
-            ${n.task_id ? `<span class="pill">${esc(n.task_id)}</span>` : ""}
-            <span class="muted mono">${esc(n.created_at)}</span>
+      document.getElementById("notes-list").innerHTML = [...filteredNotes].reverse().map(n => {
+        const isHuman = n.author === "human";
+        const isAcked = !!n.acked;
+        return `
+        <div class="item-card" ${isHuman ? 'style="border-left: 3px solid var(--accent);"' : ""}>
+          <div class="composer-row" style="justify-content: space-between; margin-bottom: 6px;">
+            <div class="task-meta">
+              <span class="pill">${esc(n.id)}</span>
+              <span class="pill">${esc(n.kind)}</span>
+              <span class="pill">${esc(n.author)}</span>
+              ${isHuman ? (isAcked ? `<span class="pill pill-acked">acked</span>` : `<span class="pill pill-unacked">unacked</span>`) : ""}
+              ${n.plan_id ? `<span class="pill">${esc(n.plan_id)}</span>` : ""}
+              ${n.task_id ? `<span class="pill">${esc(n.task_id)}</span>` : ""}
+              <span class="muted mono">${esc(n.created_at)}</span>
+            </div>
+            ${isHuman && !isAcked ? `<button class="btn btn-primary" onclick="ackNote('${esc(n.id)}')">Ack</button>` : ""}
           </div>
           <div>${esc(n.body)}</div>
-        </div>`).join("") || `<div class="muted">No notebook entries yet.</div>`;
+        </div>`;
+      }).join("") || `<div class="muted">No notebook entries yet.</div>`;
     }
 
     document.getElementById("filter-plan").addEventListener("change", renderAll);
     document.getElementById("filter-scope").addEventListener("change", renderAll);
 
+    async function ackNote(id) {
+      await api(`/api/notes/${encodeURIComponent(id)}/ack`, "POST");
+      await refresh(true);
+    }
+
     async function patchTaskStatus(id, status) {
-      await api(`/api/tasks/${id}`, "PATCH", { status });
+      await api(`/api/tasks/${encodeURIComponent(id)}`, "PATCH", { status });
       await refresh(true);
     }
 
@@ -666,7 +696,7 @@
     }
 
     function openPlanModal(id = null) {
-      const p = id ? notebook.plans.find(x => x.id === id) : { title:"", goal:"", status:"active", crate_scope:"" };
+      const p = id ? notebook.plans.find(x => x.id === id) : { title:"", goal:"", status:"active", crate_scope:"", spec_path:"" };
       openModal(`
         <h3>${id ? "Edit Plan " + esc(id) : "New Unified Plan"}</h3>
         <label class="field-label">Title</label>
@@ -679,6 +709,8 @@
           </select>
           <input class="input" id="m-scope" placeholder="Crate scope (e.g. tul-ctl)" value="${esc(p.crate_scope)}" />
         </div>
+        <label class="field-label">Spec Path (optional, e.g. specs/013-tul-plan-dx-and-spec-sync)</label>
+        <input class="input" id="m-spec" placeholder="specs/..." value="${esc(p.spec_path || "")}" />
         <div class="composer-row" style="justify-content:flex-end">
           <button class="btn" onclick="closeModal()">Cancel</button>
           <button class="btn btn-primary" onclick="savePlan('${esc(id || "")}')">Save</button>
@@ -690,16 +722,18 @@
         title: document.getElementById("m-title").value,
         goal: document.getElementById("m-goal").value,
         status: document.getElementById("m-status").value,
-        crate_scope: document.getElementById("m-scope").value
+        crate_scope: document.getElementById("m-scope").value,
+        spec_path: document.getElementById("m-spec").value
       };
-      if (id) await api(`/api/plans/${id}`, "PATCH", payload);
+      if (id) await api(`/api/plans/${encodeURIComponent(id)}`, "PATCH", payload);
       else await api("/api/plans", "POST", payload);
       closeModal();
       await refresh(true);
     }
 
     function openTaskModal(id = null) {
-      const t = id ? notebook.tasks.find(x => x.id === id) : { plan_id:"", title:"", description:"", status:"todo", priority:"p1", owner:"both", crate_scope:"", verification:"" };
+      const t = id ? notebook.tasks.find(x => x.id === id) : { plan_id:"", title:"", description:"", status:"todo", priority:"p1", owner:"both", crate_scope:"", depends_on:[], commit:"", verification:"" };
+      const depsStr = Array.isArray(t.depends_on) ? t.depends_on.join(", ") : "";
       openModal(`
         <h3>${id ? "Edit Task " + esc(id) : "New Task"}</h3>
         <label class="field-label">Title</label>
@@ -715,13 +749,17 @@
             ${["p0","p1","p2","p3"].map(p => `<option value="${p}" ${p===t.priority?"selected":""}>${p.toUpperCase()}</option>`).join("")}
           </select>
           <select class="select" id="m-status">
-            ${["todo","in_progress","blocked","done"].map(s => `<option value="${s}" ${s===t.status?"selected":""}>${s}</option>`).join("")}
+            ${["todo","in_progress","blocked","waiting_review","done"].map(s => `<option value="${s}" ${s===t.status?"selected":""}>${s}</option>`).join("")}
           </select>
           <select class="select" id="m-owner">
             ${["agent","human","both"].map(o => `<option value="${o}" ${o===t.owner?"selected":""}>${o}</option>`).join("")}
           </select>
         </div>
         <input class="input" id="m-scope" placeholder="Crate scope" value="${esc(t.crate_scope)}" />
+        <div class="composer-row">
+          <input class="input" style="flex:1" id="m-deps" placeholder="Depends on (comma-separated, e.g. T-1, T-2)" value="${esc(depsStr)}" />
+          <input class="input" style="width:140px" id="m-commit" placeholder="Commit SHA" value="${esc(t.commit || "")}" />
+        </div>
         <input class="input" id="m-verify" placeholder="Verification criteria" value="${esc(t.verification)}" />
         <div class="composer-row" style="justify-content:flex-end">
           <button class="btn" onclick="closeModal()">Cancel</button>
@@ -730,6 +768,8 @@
     }
 
     async function saveTask(id) {
+      const depsRaw = document.getElementById("m-deps").value;
+      const depends_on = depsRaw.split(",").map(s => s.trim()).filter(Boolean);
       const payload = {
         plan_id: document.getElementById("m-plan").value || null,
         title: document.getElementById("m-title").value,
@@ -738,9 +778,11 @@
         status: document.getElementById("m-status").value,
         owner: document.getElementById("m-owner").value,
         crate_scope: document.getElementById("m-scope").value,
+        depends_on,
+        commit: document.getElementById("m-commit").value,
         verification: document.getElementById("m-verify").value
       };
-      if (id) await api(`/api/tasks/${id}`, "PATCH", payload);
+      if (id) await api(`/api/tasks/${encodeURIComponent(id)}`, "PATCH", payload);
       else await api("/api/tasks", "POST", payload);
       closeModal();
       await refresh(true);
