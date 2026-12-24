@@ -4,7 +4,7 @@
   "next_plan_id": 40,
   "next_task_id": 199,
   "next_problem_id": 10,
-  "next_note_id": 167,
+  "next_note_id": 168,
   "plans": [
     {
       "id": "P-1",
@@ -89,7 +89,7 @@
     {
       "id": "P-9",
       "title": "Horizon 1: Unified App SDK & Design System (tul-sdk + tul-ui v1.0)",
-      "goal": "Make building GPU-accelerated, inspectable, WCAG-compliant desktop apps as fast as Vite + Storybook",
+      "goal": "Make building GPU-accelerated, inspectable, WCAG-compliant desktop apps as fast as modern component workbenches",
       "status": "draft",
       "crate_scope": "tul-ui, tul-gpui, tul-core, tul-sdk",
       "spec_path": null,
@@ -138,8 +138,8 @@
     },
     {
       "id": "P-14",
-      "title": "Zed-Style ACP Agent Panel",
-      "goal": "Upgrade tul-plugin-abi/host/PluginPanelView (Card, Collapsible, copyable CodeBlock, workspace_read context, clipboard/toast) and build a full Zed-style Go 1.25 ACP Agent Panel",
+      "title": "Native ACP Agent Panel",
+      "goal": "Upgrade tul-plugin-abi/host/PluginPanelView (Card, Collapsible, copyable CodeBlock, workspace_read context, clipboard/toast) and build a full native Go 1.25 ACP Agent Panel",
       "status": "completed",
       "crate_scope": "tul-plugin-abi, tul-plugin-host, tul-studio, plugins/acp-chat-go",
       "spec_path": null,
@@ -1058,7 +1058,7 @@
     {
       "id": "T-40",
       "plan_id": "P-9",
-      "title": "M3: Build standalone tul-workbench Storybook mode with live theme/token hot-reload",
+      "title": "M3: Build standalone tul-workbench component workbench mode with live theme/token hot-reload",
       "description": "",
       "status": "todo",
       "priority": "p2",
@@ -1314,7 +1314,7 @@
     {
       "id": "T-56",
       "plan_id": "P-14",
-      "title": "Build modular Zed-style Go 1.25 ACP plugin (threads, streaming thoughts/plans/tools, permissions, markdown code copy, context chip, Stop/Cancel)",
+      "title": "Build modular native Go 1.25 ACP plugin (threads, streaming thoughts/plans/tools, permissions, markdown code copy, context chip, Stop/Cancel)",
       "description": "",
       "status": "done",
       "priority": "p1",
@@ -1483,7 +1483,7 @@
       "files": [],
       "depends_on": [],
       "commit": "",
-      "verification": "upsert_run_config.py validate --project /Users/madnerd/tul-rust (7 valid configs) + full round-trip smoke test in /tmp/tul-run-cfg-skill-test (shell, debug with before_launch, compound, list, validate, remove)",
+      "verification": "upsert_run_config.py validate --project . (7 valid configs) + full round-trip smoke test in /tmp/tul-run-cfg-skill-test (shell, debug with before_launch, compound, list, validate, remove)",
       "created_at": "2026-12-13T11:13:08Z",
       "updated_at": "2026-12-13T11:13:39Z"
     },
@@ -3138,7 +3138,7 @@
     {
       "id": "T-170",
       "plan_id": "P-26",
-      "title": "markdown preview from acp chat: links to files open in antigravity IDE instead of tul studio (ask user for context when planning)",
+      "title": "markdown preview from acp chat: links to files open in external editor instead of tul studio (ask user for context when planning)",
       "description": "",
       "status": "done",
       "priority": "p1",
@@ -3170,7 +3170,7 @@
     {
       "id": "T-172",
       "plan_id": "P-26",
-      "title": "Add Monokai, Solarized (Dark/Light), and Dracula to theme-pack-rs & refine built-in syntax palettes",
+      "title": "Add Spectrum Pro, Solarized (Dark/Light), and Obsidian Violet to theme-pack-rs & refine built-in syntax palettes",
       "description": "",
       "status": "done",
       "priority": "p1",
@@ -3505,7 +3505,7 @@
     {
       "id": "T-191",
       "plan_id": "P-37",
-      "title": "after implementing t-190 ad a merge all project windows into a single window with tabs on top to select project (Intellij style)",
+      "title": "after implementing t-190 ad a merge all project windows into a single window with tabs on top to select project (top-bar multi-project)",
       "description": "",
       "status": "done",
       "priority": "p1",
@@ -3988,7 +3988,7 @@
       "task_id": "T-57",
       "author": "agent",
       "kind": "progress",
-      "body": "Completed P-14: Zed-style Go 1.25 ACP Agent Panel with threads, KV persistence, streaming thoughts/plans/tools, inline permissions, copyable Markdown code blocks, active-file context chip, and Stop/Cancel.",
+      "body": "Completed P-14: native Go 1.25 ACP Agent Panel with threads, KV persistence, streaming thoughts/plans/tools, inline permissions, copyable Markdown code blocks, active-file context chip, and Stop/Cancel.",
       "acked": true,
       "created_at": "2026-12-11T16:50:34Z"
     },
@@ -3998,7 +3998,7 @@
       "task_id": null,
       "author": "agent",
       "kind": "progress",
-      "body": "Added native GPUI Markdown rendering (TextView::markdown), single-line status bar truncation, Reconnect button label, and Antigravity CLI MCP server discovery (~/.gemini/config/mcp_config.json -> session/new mcpServers).",
+      "body": "Added native GPUI Markdown rendering (TextView::markdown), single-line status bar truncation, Reconnect button label, and ACP CLI MCP server discovery (~/.gemini/config/mcp_config.json -> session/new mcpServers).",
       "acked": true,
       "created_at": "2026-12-11T17:03:05Z"
     },
@@ -5188,7 +5188,7 @@
       "task_id": "T-172",
       "author": "agent",
       "kind": "progress",
-      "body": "Added Monokai Pro, Solarized Dark, Solarized Light, and Dracula to theme-pack-rs (10 themes total), refined all 6 built-in SyntaxPalette/EditorChromeTheme palettes, propagated editor/console colors for plugin themes, and wired sync_kit_theme_from_tul_theme into all remaining StudioState theme paths.",
+      "body": "Added Spectrum Pro, Solarized Dark, Solarized Light, and Obsidian Violet to theme-pack-rs (10 themes total), refined all 6 built-in SyntaxPalette/EditorChromeTheme palettes, propagated editor/console colors for plugin themes, and wired sync_kit_theme_from_tul_theme into all remaining StudioState theme paths.",
       "acked": true,
       "created_at": "2026-12-23T10:45:23Z"
     },
@@ -5358,7 +5358,7 @@
       "task_id": null,
       "author": "agent",
       "kind": "progress",
-      "body": "Added StudioAppRegistry & ProjectSession window_manager, clean reset in set_project_root, open-project choice modal (This Window / New Window / New Tab / Cancel), dynamic active-studio menu/agent routing, IntelliJ-style top Project Tab Bar (ide-project-tabs) with detach/close/+, and MergeAllProjectWindows/NextProjectTab/PrevProjectTab commands.",
+      "body": "Added StudioAppRegistry & ProjectSession window_manager, clean reset in set_project_root, open-project choice modal (This Window / New Window / New Tab / Cancel), dynamic active-studio menu/agent routing, top-bar multi-project top Project Tab Bar (ide-project-tabs) with detach/close/+, and MergeAllProjectWindows/NextProjectTab/PrevProjectTab commands.",
       "acked": true,
       "created_at": "2026-12-24T02:23:39Z"
     },
@@ -5431,6 +5431,16 @@
       "body": "Created backup branches backup/pre-split-base-2026-12-24 and backup/pre-split-2026-12-24, persisted Conventional Commits 1.0.0 and Keep a Changelog 1.1.0 rules across AGENTS.md, Constitution v1.2.0, and SDD/Boy Scout skills, created CHANGELOG.md, and split uncommitted P-36..P-39 changes into PR-grade atomic commits.",
       "acked": true,
       "created_at": "2026-12-24T03:17:59Z"
+    },
+    {
+      "id": "N-167",
+      "plan_id": null,
+      "task_id": null,
+      "author": "agent",
+      "kind": "decision",
+      "body": "Prepared repository for public GitHub push: created backup/pre-public-prep-2026-12-24, purged linux-fixes-to-be-merged/, tracked plugins/*/target/, personal .tulstudio/ runtime state, Delve __debug_bin* binaries, and scratch exports from main history (max blob now 3.3 MB); hardened .gitignore; sanitized /Users/madnerd paths; updated LICENSE to MIT Copyright (c) 2026 Wiliam-Ioan Toader with THIRD_PARTY_NOTICES.md (preserving Apache-2.0 on patches/gpui_platform_macos); renamed monokai-pro -> spectrum-pro and dracula -> obsidian-violet; scrubbed third-party trademarks across code, plugins, docs, specs, and notebook.",
+      "acked": true,
+      "created_at": "2026-12-24T03:33:39Z"
     }
   ]
 }
