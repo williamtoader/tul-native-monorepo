@@ -498,9 +498,24 @@ impl LayoutEngine {
             }
             DropTarget::Stack { stack_id, edge } => {
                 let target_stack = self.get_stack_by_id(stack_id)?;
-                let is_popout = target_stack
-                    .as_stack()
-                    .is_some_and(|s| s.is_popout_child);
+                let target_stack_data = target_stack.as_stack()?;
+                let is_popout = target_stack_data.is_popout_child;
+                let is_same_stack = matches!(
+                    &payload,
+                    DragPayload::ExistingTab { source_stack_id, .. } if source_stack_id == stack_id
+                );
+                match edge {
+                    DropEdge::Top | DropEdge::Bottom | DropEdge::Left | DropEdge::Right => {
+                        if !target_stack_data.is_edge_split_allowed(*edge) {
+                            return None;
+                        }
+                    }
+                    DropEdge::Center | DropEdge::TabInsert { .. } => {
+                        if !target_stack_data.allows_tab_drop(is_same_stack) {
+                            return None;
+                        }
+                    }
+                }
                 if !is_popout
                     && let Some(max_id) = self.find_maximized_stack()
                     && (stack_id != &max_id || !matches!(edge, DropEdge::TabInsert { .. }))

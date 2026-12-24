@@ -1,4 +1,5 @@
-use crate::types::{DimensionConstraint, ItemType, NodeId, SizeSpec, TabPosition};
+use crate::geometry::DropEdge;
+use crate::types::{DimensionConstraint, ItemType, NodeId, SizeSpec, SplitDirection, TabPosition};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct StackData {
@@ -11,7 +12,24 @@ pub struct StackData {
     pub display_close_button: bool,
     pub display_popout_button: bool,
     pub prevent_empty_closure: bool,
+    pub disable_split: bool,
+    pub disabled_split_directions: Vec<SplitDirection>,
+    pub disable_tab_drop: bool,
     pub is_popout_child: bool,
+}
+
+impl StackData {
+    pub fn is_split_allowed(&self, dir: SplitDirection) -> bool {
+        !self.disable_split && !self.disabled_split_directions.contains(&dir)
+    }
+
+    pub fn is_edge_split_allowed(&self, edge: DropEdge) -> bool {
+        SplitDirection::from_drop_edge(edge).is_none_or(|d| self.is_split_allowed(d))
+    }
+
+    pub fn allows_tab_drop(&self, is_same_stack: bool) -> bool {
+        !self.disable_tab_drop || is_same_stack
+    }
 }
 
 impl Default for StackData {
@@ -26,6 +44,9 @@ impl Default for StackData {
             display_close_button: true,
             display_popout_button: true,
             prevent_empty_closure: false,
+            disable_split: false,
+            disabled_split_directions: Vec::new(),
+            disable_tab_drop: false,
             is_popout_child: false,
         }
     }

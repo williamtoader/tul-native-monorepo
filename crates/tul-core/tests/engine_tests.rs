@@ -6,7 +6,8 @@ use tul_core::geometry::{
 };
 use tul_core::node::NodeKind;
 use tul_core::types::{
-    DimensionConstraint, ItemConfig, LayoutConfig, LayoutSettings, NodeId, SizeSpec, TabPosition,
+    DimensionConstraint, ItemConfig, LayoutConfig, LayoutSettings, NodeId, SizeSpec,
+    SplitDirection, TabPosition,
 };
 
 fn ide_sample_config() -> LayoutConfig {
@@ -742,6 +743,208 @@ fn maximized_stack_only_allows_header_reorder_or_cross_window_drop() {
     );
     assert_eq!(moved_to_popout, Some(first_tab.clone()));
     assert!(engine.node(&terminal_stack).unwrap().children.contains(&first_tab));
+}
+
+#[test]
+fn stack_disable_split_blocks_all_splits_and_allows_tab_docking() {
+    let config = LayoutConfig::from_root(ItemConfig::row(vec![
+        ItemConfig::stack(vec![ItemConfig::component("sidebar", "Left")])
+            .with_disable_split(true),
+        ItemConfig::stack(vec![ItemConfig::component("editor", "Editor")]),
+    ]));
+    let mut engine = LayoutEngine::new(LayoutSettings::default());
+    engine.load_layout(config).unwrap();
+
+    let stacks = engine.get_all_stacks();
+    let left_id = stacks[0].clone();
+    let right_id = stacks[1].clone();
+    let editor_comp = engine.node(&right_id).unwrap().children[0].clone();
+
+    for edge in [DropEdge::Top, DropEdge::Bottom, DropEdge::Left, DropEdge::Right] {
+        let res = engine.execute_drop(
+            DragPayload::ExistingTab {
+                component_id: editor_comp.clone(),
+                source_stack_id: right_id.clone(),
+            },
+            DropTarget::Stack {
+                stack_id: left_id.clone(),
+                edge,
+            },
+        );
+        assert!(res.is_none(), "expected split edge {edge:?} to be blocked");
+    }
+
+    // Center drop into left stack is still allowed
+    let docked = engine.execute_drop(
+        DragPayload::ExistingTab {
+            component_id: editor_comp.clone(),
+            source_stack_id: right_id.clone(),
+        },
+        DropTarget::Stack {
+            stack_id: left_id.clone(),
+            edge: DropEdge::Center,
+        },
+    );
+    assert_eq!(docked, Some(editor_comp));
+    assert_eq!(engine.node(&left_id).unwrap().children.len(), 2);
+}
+
+#[test]
+fn stack_disabled_split_directions_only_blocks_listed_edges() {
+    let config = LayoutConfig::from_root(ItemConfig::row(vec![
+        ItemConfig::stack(vec![ItemConfig::component("a", "A")])
+            .with_disabled_split_directions([SplitDirection::Left, SplitDirection::Right]),
+        ItemConfig::stack(vec![ItemConfig::component("b", "B")]),
+    ]));
+    let mut engine = LayoutEngine::new(LayoutSettings::default());
+    engine.load_layout(config).unwrap();
+
+    let stacks = engine.get_all_stacks();
+    let target_id = stacks[0].clone();
+    let src_id = stacks[1].clone();
+    let comp_b = engine.node(&src_id).unwrap().children[0].clone();
+
+    assert!(engine
+        .execute_drop(
+            DragPayload::ExistingTab {
+                component_id: comp_b.clone(),
+                source_stack_id: src_id.clone(),
+            },
+            DropTarget::Stack {
+                stack_id: target_id.clone(),
+                edge: DropEdge::Left,
+            },
+        )
+        .is_none());
+    assert!(engine
+        .execute_drop(
+            DragPayload::ExistingTab {
+                component_id: comp_b.clone(),
+                source_stack_id: src_id.clone(),
+            },
+            DropTarget::Stack {
+                stack_id: target_id.clone(),
+                edge: DropEdge::Right,
+            },
+        )
+        .is_none());
+
+    // Unlisted Bottom split succeeds
+    let moved = engine.execute_drop(
+        DragPayload::ExistingTab {
+            component_id: comp_b.clone(),
+            source_stack_id: src_id,
+        },
+        DropTarget::Stack {
+            stack_id: target_id,
+            edge: DropEdge::Bottom,
+        },
+    );
+    assert_eq!(moved, Some(comp_b));
+}
+
+#[test]
+fn stack_disable_tab_drop_blocks_external_and_cross_stack_but_allows_reorder() {
+    let config = LayoutConfig::from_root(ItemConfig::row(vec![
+        ItemConfig::stack(vec![
+            ItemConfig::component("tool", "Tool A"),
+            ItemConfig::component("tool", "Tool B"),
+        ])
+        .with_disable_tab_drop(true),
+        ItemConfig::stack(vec![ItemConfig::component("editor", "Editor")]),
+    ]));
+    let mut engine = LayoutEngine::new(LayoutSettings::default());
+    engine.load_layout(config).unwrap();
+
+    let stacks = engine.get_all_stacks();
+    let locked_id = stacks[0].clone();
+    let editor_id = stacks[1].clone();
+    let tool_a = engine.node(&locked_id).unwrap().children[0].clone();
+    let tool_b = engine.node(&locked_id).unwrap().children[1].clone();
+    let editor_comp = engine.node(&editor_id).unwrap().children[0].clone();
+
+    // Cross-stack Center and TabInsert are rejected
+    assert!(engine
+        .execute_drop(
+            DragPayload::ExistingTab {
+                component_id: editor_comp.clone(),
+                source_stack_id: editor_id.clone(),
+            },
+            DropTarget::Stack {
+                stack_id: locked_id.clone(),
+                edge: DropEdge::Center,
+            },
+        )
+        .is_none());
+    assert!(engine
+        .execute_drop(
+            DragPayload::ExistingTab {
+                component_id: editor_comp,
+                source_stack_id: editor_id,
+            },
+            DropTarget::Stack {
+                stack_id: locked_id.clone(),
+                edge: DropEdge::TabInsert { index: 0 },
+            },
+        )
+        .is_none());
+
+    // External drop is rejected
+    assert!(engine
+        .execute_drop(
+            DragPayload::ExternalConfig(ItemConfig::component("ext", "Ext")),
+            DropTarget::Stack {
+                stack_id: locked_id.clone(),
+                edge: DropEdge::Center,
+            },
+        )
+        .is_none());
+
+    // Same-stack TabInsert reorder is allowed
+    let reordered = engine.execute_drop(
+        DragPayload::ExistingTab {
+            component_id: tool_a.clone(),
+            source_stack_id: locked_id.clone(),
+        },
+        DropTarget::Stack {
+            stack_id: locked_id.clone(),
+            edge: DropEdge::TabInsert { index: 2 },
+        },
+    );
+    assert_eq!(reordered, Some(tool_a.clone()));
+    assert_eq!(engine.node(&locked_id).unwrap().children, vec![tool_b, tool_a]);
+}
+
+#[test]
+fn stack_policy_fields_roundtrip_and_omit_defaults() {
+    let config = LayoutConfig::from_root(ItemConfig::row(vec![
+        ItemConfig::stack(vec![ItemConfig::component("a", "A")]),
+        ItemConfig::stack(vec![ItemConfig::component("b", "B")])
+            .with_disable_split(true)
+            .with_disabled_split_directions([SplitDirection::Left, SplitDirection::Left, SplitDirection::Bottom])
+            .with_disable_tab_drop(true),
+    ]));
+    let json = serde_json::to_string(&config).unwrap();
+    assert!(json.contains("\"disableSplit\":true"));
+    assert!(json.contains("\"disabledSplitDirections\":[\"left\",\"bottom\"]"));
+    assert!(json.contains("\"disableTabDrop\":true"));
+    // First stack defaults are omitted
+    let parsed_val: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let first_stack = &parsed_val["content"][0]["content"][0];
+    assert!(first_stack.get("disableSplit").is_none());
+    assert!(first_stack.get("disabledSplitDirections").is_none());
+    assert!(first_stack.get("disableTabDrop").is_none());
+
+    let mut engine = LayoutEngine::new(LayoutSettings::default());
+    engine.load_layout(config).unwrap();
+    let roundtripped = engine.to_config();
+    let second = &roundtripped.content[0].content[1];
+    assert!(second.disable_split);
+    assert_eq!(
+        second.disabled_split_directions,
+        vec![SplitDirection::Left, SplitDirection::Bottom]
+    );
+    assert!(second.disable_tab_drop);
 }
 
 

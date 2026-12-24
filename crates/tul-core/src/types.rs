@@ -61,6 +61,37 @@ impl TabPosition {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SplitDirection {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl SplitDirection {
+    pub fn from_drop_edge(edge: crate::geometry::DropEdge) -> Option<Self> {
+        match edge {
+            crate::geometry::DropEdge::Top => Some(Self::Top),
+            crate::geometry::DropEdge::Bottom => Some(Self::Bottom),
+            crate::geometry::DropEdge::Left => Some(Self::Left),
+            crate::geometry::DropEdge::Right => Some(Self::Right),
+            crate::geometry::DropEdge::Center | crate::geometry::DropEdge::TabInsert { .. } => None,
+        }
+    }
+}
+
+pub fn dedup_split_directions(dirs: impl IntoIterator<Item = SplitDirection>) -> Vec<SplitDirection> {
+    let mut out = Vec::new();
+    for d in dirs {
+        if !out.contains(&d) {
+            out.push(d);
+        }
+    }
+    out
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SizeSpec {
     Weight(f64),
@@ -328,6 +359,15 @@ pub struct ItemConfig {
 
     #[serde(default, skip_serializing_if = "is_false")]
     pub prevent_empty_closure: bool,
+
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disable_split: bool,
+
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disabled_split_directions: Vec<SplitDirection>,
+
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disable_tab_drop: bool,
 }
 
 impl ItemConfig {
@@ -364,6 +404,9 @@ impl ItemConfig {
             display_close_button: true,
             display_popout_button: true,
             prevent_empty_closure: false,
+            disable_split: false,
+            disabled_split_directions: Vec::new(),
+            disable_tab_drop: false,
         }
     }
 
@@ -388,6 +431,9 @@ impl ItemConfig {
             display_close_button: true,
             display_popout_button: true,
             prevent_empty_closure: false,
+            disable_split: false,
+            disabled_split_directions: Vec::new(),
+            disable_tab_drop: false,
         }
     }
 
@@ -428,6 +474,24 @@ impl ItemConfig {
 
     pub fn with_prevent_empty_closure(mut self, prevent: bool) -> Self {
         self.prevent_empty_closure = prevent;
+        self
+    }
+
+    pub fn with_disable_split(mut self, disable: bool) -> Self {
+        self.disable_split = disable;
+        self
+    }
+
+    pub fn with_disabled_split_directions(
+        mut self,
+        dirs: impl IntoIterator<Item = SplitDirection>,
+    ) -> Self {
+        self.disabled_split_directions = dedup_split_directions(dirs);
+        self
+    }
+
+    pub fn with_disable_tab_drop(mut self, disable: bool) -> Self {
+        self.disable_tab_drop = disable;
         self
     }
 

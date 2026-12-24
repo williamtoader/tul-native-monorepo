@@ -15,6 +15,6 @@ pub use geometry::{
 pub use node::{ComponentData, LayoutNode, NodeKind, StackData};
 pub use types::{
     DimensionConstraint, ItemConfig, ItemType, LayoutConfig, LayoutSettings, NodeId, SizeSpec,
-    TabPosition,
+    SplitDirection, TabPosition,
 };
 

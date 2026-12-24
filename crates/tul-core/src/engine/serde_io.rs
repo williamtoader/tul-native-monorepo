@@ -168,6 +168,11 @@ impl LayoutEngine {
                     display_close_button: cfg.display_close_button,
                     display_popout_button: cfg.display_popout_button,
                     prevent_empty_closure: cfg.prevent_empty_closure,
+                    disable_split: cfg.disable_split,
+                    disabled_split_directions: crate::types::dedup_split_directions(
+                        cfg.disabled_split_directions.iter().copied(),
+                    ),
+                    disable_tab_drop: cfg.disable_tab_drop,
                     is_popout_child: false,
                 })
             }
@@ -272,6 +277,9 @@ impl LayoutEngine {
                 stack_cfg.display_close_button = s.display_close_button;
                 stack_cfg.display_popout_button = s.display_popout_button;
                 stack_cfg.prevent_empty_closure = s.prevent_empty_closure;
+                stack_cfg.disable_split = s.disable_split;
+                stack_cfg.disabled_split_directions = s.disabled_split_directions.clone();
+                stack_cfg.disable_tab_drop = s.disable_tab_drop;
                 stack_cfg
             }
             NodeKind::Component(c) => {
