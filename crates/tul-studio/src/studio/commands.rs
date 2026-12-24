@@ -1750,11 +1750,10 @@ pub fn apply_studio_keybindings_and_menus_with_context(
     }
 
     cx.bind_keys(studio_bindings);
-    cx.set_menus(build_studio_menus_with_context(
-        settings,
-        plugin_menus,
-        plugin_panels,
-    ));
+    crate::studio::menus::apply_studio_menus(
+        build_studio_menus_with_context(settings, plugin_menus, plugin_panels),
+        cx,
+    );
 }
 
 pub fn apply_studio_keybindings_and_menus(settings: &StudioSettings, cx: &mut App) {

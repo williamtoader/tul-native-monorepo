@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ### Changed
 
+- `tul-studio`: on Linux only, replaced the wide center command-palette button in `ide-topbar` with the interactive `AppMenuBar` and moved a compact `Search` button (`ide-topbar-palette`) into the trailing controls (`P-40`, `T-199`).
 - `tul-gpui`: unified horizontal and vertical tab title rendering onto a `1:1` physical-pixel CoreText + CoreGraphics `RenderImage` pipeline on macOS (with exact `1:1` SVG fallback elsewhere), disabled LCD font-smoothing dilation to eliminate Retina bloom, applied `theme.tab_gap` to vertical strips, and matched vertical tab axis padding/close-button spacing to horizontal tabs (`P-37`, `T-188`, `T-192`, `T-193`, Spec 015).
 - **BREAKING**: renamed trademarked theme IDs in `plugins/theme-pack-rs` (`monokai-pro` → `spectrum-pro`, `dracula` → `obsidian-violet`) while preserving open-source palette names; scrubbed third-party brand labels across `libdevtuls`, `tul-studio`, `acp-chat-go`, docs, specs, and `tul-plan` notebook.
 - Licensing: updated root `LICENSE` copyright holder to `Wiliam-Ioan Toader` (MIT).

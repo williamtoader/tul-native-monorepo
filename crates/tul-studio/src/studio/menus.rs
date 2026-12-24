@@ -310,6 +310,17 @@ pub fn build_studio_menus_with_context(
     ]
 }
 
+pub fn apply_studio_menus(menus: Vec<Menu>, cx: &mut App) {
+    cx.set_menus(menus);
+    #[cfg(target_os = "linux")]
+    {
+        gpui_kit::base::GlobalState::init(cx);
+        let owned = cx.get_menus().unwrap_or_default();
+        gpui_kit::base::GlobalState::global_mut(cx).set_app_menus(owned);
+        crate::studio::window_manager::StudioAppRegistry::reload_menu_bars(cx);
+    }
+}
+
 pub fn register_studio_keybindings_and_menus(cx: &mut App) {
     let settings = StudioSettings::default();
     apply_studio_keybindings_and_menus(&settings, cx);

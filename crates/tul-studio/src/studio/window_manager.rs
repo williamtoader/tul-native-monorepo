@@ -240,6 +240,22 @@ impl StudioAppRegistry {
 
         merged_count
     }
+
+    #[cfg(target_os = "linux")]
+    pub fn reload_menu_bars(cx: &mut App) {
+        if !cx.has_global::<Self>() {
+            return;
+        }
+        let roots: Vec<Entity<StudioRootView>> = cx
+            .global::<Self>()
+            .windows
+            .iter()
+            .filter_map(|e| e.root_view.upgrade())
+            .collect();
+        for root in roots {
+            root.update(cx, |r, cx| r.reload_menu_bar(cx));
+        }
+    }
 }
 
 pub fn attach_plugin_panels_snapshot(

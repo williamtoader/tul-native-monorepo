@@ -29,6 +29,24 @@ const MACOS_TITLEBAR_LEFT_INSET_FULLSCREEN: f32 = 12.0;
 const DEFAULT_TOPBAR_PAD_X: f32 = 10.0;
 const DEFAULT_PROJECT_TABS_PAD_X: f32 = 6.0;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) enum TopbarSearchLayout {
+    /// Non-Linux (macOS / Windows): wide center command-palette button.
+    WideCenterButton,
+    /// Linux: in-topbar AppMenuBar in the center slot + compact Search button.
+    MenuBarWithCompactSearch,
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn compute_topbar_search_layout(is_linux: bool) -> TopbarSearchLayout {
+    if is_linux {
+        TopbarSearchLayout::MenuBarWithCompactSearch
+    } else {
+        TopbarSearchLayout::WideCenterButton
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct TopChromeLayout {
     pub project_tabs_visible: bool,
@@ -233,6 +251,8 @@ pub struct StudioRootView {
     run_config_btn_bounds: std::rc::Rc<std::cell::RefCell<Option<Bounds<Pixels>>>>,
     titlebar_should_move: bool,
     titlebar_press_on_empty: bool,
+    #[cfg(target_os = "linux")]
+    app_menu_bar: Entity<gpui_kit::component::menu::AppMenuBar>,
 }
 
 impl StudioRootView {
@@ -269,7 +289,15 @@ impl StudioRootView {
             run_config_btn_bounds: std::rc::Rc::new(std::cell::RefCell::new(None)),
             titlebar_should_move: false,
             titlebar_press_on_empty: false,
+            #[cfg(target_os = "linux")]
+            app_menu_bar: gpui_kit::component::menu::AppMenuBar::new(cx),
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn reload_menu_bar(&mut self, cx: &mut Context<Self>) {
+        self.app_menu_bar.update(cx, |bar, cx| bar.reload(cx));
+        cx.notify();
     }
 
     fn active_project(&self) -> &ProjectTab {
@@ -776,7 +804,30 @@ impl Render for StudioRootView {
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(4.0))
+            .gap(px(4.0));
+
+        #[cfg(target_os = "linux")]
+        {
+            right_controls = right_controls.child(
+                Button::new("ide-topbar-palette")
+                    .xsmall()
+                    .outline()
+                    .min_w(px(22.0))
+                    .icon(IconName::Search)
+                    .label("Search")
+                    .tooltip(tooltip_with_shortcut(
+                        "Open Command Palette",
+                        "studio.command_palette",
+                        &settings_snapshot,
+                    ))
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        st_palette.update(cx, |s, cx| s.open_command_palette(cx));
+                    }),
+            );
+        }
+
+        let mut right_controls = right_controls
             .child(
                 div()
                     .relative()
@@ -885,6 +936,39 @@ impl Render for StudioRootView {
             right_controls = right_controls.child(render_non_macos_window_controls(&theme, window));
         }
 
+        #[cfg(target_os = "linux")]
+        let center_slot = div()
+            .id("ide-topbar-menu-bar")
+            .test_support()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .px(px(4.0))
+            .child(self.app_menu_bar.clone());
+
+        #[cfg(not(target_os = "linux"))]
+        let center_slot = div()
+            .flex_1()
+            .max_w(px(420.0))
+            .min_w(px(120.0))
+            .child(
+                Button::new("ide-topbar-palette")
+                    .xsmall()
+                    .outline()
+                    .w_full()
+                    .icon(IconName::Search)
+                    .label("Search files & commands… (⌘⇧P)")
+                    .tooltip(tooltip_with_shortcut(
+                        "Open Command Palette",
+                        "studio.command_palette",
+                        &settings_snapshot,
+                    ))
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        st_palette.update(cx, |s, cx| s.open_command_palette(cx));
+                    }),
+            );
+
         let topbar = div()
             .flex_none()
             .w_full()
@@ -916,29 +1000,7 @@ impl Render for StudioRootView {
                     )
                     .child(badge_pill(project_name, &theme)),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .max_w(px(420.0))
-                    .min_w(px(120.0))
-                    .child(
-                        Button::new("ide-topbar-palette")
-                            .xsmall()
-                            .outline()
-                            .w_full()
-                            .icon(IconName::Search)
-                            .label("Search files & commands… (⌘⇧P)")
-                            .tooltip(tooltip_with_shortcut(
-                                "Open Command Palette",
-                                "studio.command_palette",
-                                &settings_snapshot,
-                            ))
-                            .on_click(move |_, _, cx| {
-                                cx.stop_propagation();
-                                st_palette.update(cx, |s, cx| s.open_command_palette(cx));
-                            }),
-                    ),
-            )
+            .child(center_slot)
             .child(right_controls);
         let mut topbar = topbar.id("ide-topbar");
         if top_layout.topbar_owns_titlebar {
@@ -1548,5 +1610,127 @@ mod tests {
         assert!(!multi.topbar_owns_titlebar);
         assert_eq!(multi.project_tabs_left_pad, 6.0);
         assert_eq!(multi.topbar_left_pad, 10.0);
+    }
+
+    #[test]
+    fn topbar_search_layout_uses_menu_bar_and_compact_search_only_on_linux() {
+        assert_eq!(
+            compute_topbar_search_layout(true),
+            TopbarSearchLayout::MenuBarWithCompactSearch
+        );
+        assert_eq!(
+            compute_topbar_search_layout(false),
+            TopbarSearchLayout::WideCenterButton
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[gpui_kit::test]
+    fn linux_topbar_renders_app_menu_bar_and_compact_search_and_reloads_menus(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        use gpui_kit::test::TestWindowExt as _;
+        use gpui_kit::{size, Menu, MenuItem};
+        use tul_core::{ItemConfig, LayoutConfig, LayoutSettings};
+        use tul_gpui::register_keybindings;
+
+        use crate::studio::commands::{
+            apply_studio_keybindings_and_menus, snapshot_base_keybindings, OpenCommandPalette,
+        };
+        use crate::studio::menus::{apply_studio_menus, build_studio_menus_with_context};
+        use crate::studio::window_manager::StudioAppRegistry;
+
+        struct DummyPanel;
+        impl Render for DummyPanel {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().size_full().child("dummy")
+            }
+        }
+
+        let (workspace, studio, settings) = cx.update(|cx| {
+            gpui_kit::init(cx);
+            StudioAppRegistry::init(cx);
+            register_keybindings(cx);
+            snapshot_base_keybindings(cx);
+
+            let studio = cx.new(StudioState::new);
+            let settings = studio.read(cx).settings.clone();
+            apply_studio_keybindings_and_menus(&settings, cx);
+
+            let workspace = cx.new(|_| {
+                WorkspaceModel::new(LayoutSettings {
+                    only_resize_active_tabs: true,
+                    enable_minimize: true,
+                    enable_popout: true,
+                    has_headers: true,
+                })
+            });
+            studio.update(cx, |s, _| {
+                s.workspace = Some(workspace.downgrade());
+            });
+            workspace.update(cx, |ws, cx| {
+                ws.set_theme(settings.theme_id(), cx);
+                ws.register_component("dummy", move |_ctx, _w, cx| {
+                    cx.new(|_| DummyPanel).into()
+                });
+                let _ = ws.load_layout(
+                    LayoutConfig::from_root(ItemConfig::stack(vec![
+                        ItemConfig::component("dummy", "Dummy"),
+                    ])),
+                    cx,
+                );
+            });
+
+            let menu_names: Vec<String> = gpui_kit::base::GlobalState::global(cx)
+                .app_menus()
+                .iter()
+                .map(|m| m.name.to_string())
+                .collect();
+            for expected in ["TulStudio", "File", "Edit", "View", "Help"] {
+                assert!(
+                    menu_names.iter().any(|n| n == expected),
+                    "expected `{expected}` in Linux AppMenuBar menus: {menu_names:?}"
+                );
+            }
+            (workspace, studio, settings)
+        });
+
+        let ws_for_win = workspace.clone();
+        let st_for_win = studio.clone();
+        let window = cx.open_window(size(px(1440.0), px(900.0)), move |window, cx| {
+            let view = cx.new(|cx| {
+                StudioRootView::new(ws_for_win.clone(), st_for_win.clone(), window, cx)
+            });
+            StudioAppRegistry::register_window(window.window_handle(), view.downgrade(), cx);
+            gpui_kit::base::Root::new(view, window, cx)
+        });
+        let handle: gpui_kit::AnyWindowHandle = window.into();
+
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            assert!(
+                window.try_find("ide-topbar-menu-bar").is_some(),
+                "Linux topbar must render ide-topbar-menu-bar"
+            );
+            assert!(
+                window.try_find("ide-topbar-palette").is_some(),
+                "Linux topbar must keep ide-topbar-palette"
+            );
+
+            let mut updated_menus: Vec<Menu> = build_studio_menus_with_context(&settings, &[], &[]);
+            updated_menus.push(
+                Menu::new("Extra").items([MenuItem::action("Palette", OpenCommandPalette)]),
+            );
+            apply_studio_menus(updated_menus, cx);
+            assert!(
+                gpui_kit::base::GlobalState::global(cx)
+                    .app_menus()
+                    .iter()
+                    .any(|m| m.name.as_ref() == "Extra"),
+                "apply_studio_menus must sync updated menus into GlobalState::app_menus"
+            );
+            window.render_frame(cx);
+        })
+        .expect("render Linux topbar with AppMenuBar and reload menus");
     }
 }

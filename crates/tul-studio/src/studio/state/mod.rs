@@ -1536,11 +1536,10 @@ impl StudioState {
     pub(crate) fn schedule_menu_refresh(&self, cx: &mut Context<Self>) {
         self.schedule_settings_sync(
             |settings, plugin_menus, plugin_panels, cx| {
-                cx.set_menus(build_studio_menus_with_context(
-                    settings,
-                    plugin_menus,
-                    plugin_panels,
-                ))
+                crate::studio::menus::apply_studio_menus(
+                    build_studio_menus_with_context(settings, plugin_menus, plugin_panels),
+                    cx,
+                );
             },
             cx,
         );
