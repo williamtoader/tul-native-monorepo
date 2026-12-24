@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - `tul-studio`: integrated transparent macOS `FullSizeContentView` titlebar merging native window chrome with `ide-topbar` / `ide-project-tabs`, dynamic fullscreen inset (`78px` -> `12px`), app-owned drag/double-click zoom, OS title synchronization, and non-macOS `WindowControlArea` controls (`P-39`, Spec 016).
 - Governance & SDD: `CHANGELOG.md` (Keep a Changelog 1.1.0), `boy-scout-rule` skill, PR-grade Conventional Commits 1.0.0 discipline, and SDD Constitution `v1.2.0` (`Articles I`–`VIII`).
 - Licensing & public-repo notices: `THIRD_PARTY_NOTICES.md` and explicit MIT license metadata across all first-party Rust plugins and `plugins/acp-chat-go` (preserving `patches/gpui_platform_macos` under Apache-2.0).
+- Documentation: overhauled root `README.md` and `crates/tul-studio/README.md` (updated `wasmi`, Go 1.25 `wasip1/wasm`, all 8 plugins, multi-project tabs, integrated titlebar), and added READMEs for `plugins/`, `specs/`, and core/UI/DevTools/DAP/CLI/lint/paint crates.
 
 ### Changed
 

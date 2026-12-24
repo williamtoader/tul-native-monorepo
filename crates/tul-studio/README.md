@@ -41,8 +41,8 @@ flowchart TB
     end
 
     subgraph Plugins["WASM Plugin Host (tul-plugin-host / tul-plugin-abi)"]
-        Host["PluginManager (Wasmtime + Virtual UI Tree + KV Store)"]
-        Bundled["Bundled Plugins (git-studio-rs, tul-plan-rs, acp-chat-go, go-lang-rs, theme-pack-rs)"]
+        Host["PluginManager (wasmi + Virtual UI Tree + KV Store)"]
+        Bundled["Bundled Plugins (git-studio-rs, rust-lang-rs, go-lang-rs, theme-pack-rs, theme-designer-rs, tul-plan-rs, feedback-steer-rs, acp-chat-go)"]
     end
 
     subgraph DevTools["Built-In GPUI DevTools & E2E (libdevtuls + denoshim)"]
@@ -83,7 +83,7 @@ flowchart LR
 sequenceDiagram
     participant User as Developer
     participant Studio as TulStudio Host (StudioState)
-    participant Plugin as WASM Plugin (Wasmtime)
+    participant Plugin as WASM Plugin (wasmi)
     participant Target as Target Process (lldb-dap / Sandbox)
 
     User->>Studio: Open Plugin Panel or Trigger Command
@@ -112,6 +112,7 @@ sequenceDiagram
 - **Integrated PTY Terminal (`TerminalManager`)**: Multi-session real PTY terminal emulator with ANSI/256-color grid, alt-screen TUI support, mouse/scrollback handling, Powerlevel10k/Nerd Font presets, and copy/paste/select-all context menus.
 - **Run & Compound Configurations (`RunConfigStore`)**: Manage `.tulstudio/run-configs.json` (`Shell`, `Debug`, `DebugPlugin`, and `Compound` configurations with `before_launch` chaining) from the topbar selector or the 3-step **New Run Configuration Wizard** in Settings.
 - **Settings & Keybindings**: Categorized Settings UI (`All`, `Appearance`, `Editor`, `LSP`, `Debug & Run`, `Plugins`, `Keybindings`) with 6 built-in themes, persistent plugin themes, custom shortcut recording/conflict detection, and font configuration.
+- **Integrated Native Titlebar & Multi-Project Windows**: Transparent macOS `FullSizeContentView` titlebar merging native window chrome with `ide-topbar` / `ide-project-tabs` (dynamic `78px`/`12px` fullscreen inset, app-owned drag/double-click zoom, and non-macOS `WindowControlArea` controls). Opening another project prompts **This Window**, **New Window**, or **New Tab**, and `MergeAllProjectWindows` combines open project windows into top-bar tabs with clean session isolation.
 
 ---
 
@@ -122,6 +123,8 @@ sequenceDiagram
 | `project_files` | **Project** | Workspace file tree with git status badges, create/rename/delete/reveal, and context menus. |
 | `file_editor` | **Editor / Diff** | Code editor, Markdown + Mermaid preview, LSP overlays, and Unified/Split diff viewer. |
 | `search_replace` | **Search** | Workspace-wide search and replace with diff previews and occurrence navigation. |
+| `references` | **References** | Collapsible file → occurrence tree for LSP Find References (`Shift+F12`). |
+| `local_history` | **Local History** | Timestamped local snapshot history with diff preview and one-click restore. |
 | `terminal` | **Terminal** | Integrated multi-tab PTY terminal with Powerlevel10k & Nerd Font support. |
 | `debugger` | **Debugger** | Native `lldb-dap` / `dlv dap` + WASM Plugin Tier 1/Tier 2 debugging (threads, frames, scopes, watches, breakpoints, expression eval). |
 | `settings` | **Settings** | Themes (built-in & plugin), fonts, editor/LSP preferences, Run Config Wizard, plugins, and keybindings. |
@@ -152,15 +155,18 @@ TulStudio integrates [`tul-dap`](../tul-dap) for both native and plugin debuggin
 
 ## WASM Plugin Ecosystem
 
-Plugins live under `plugins/` and are hosted by [`tul-plugin-host`](../tul-plugin-host) using [`tul-plugin-abi`](../tul-plugin-abi) and [`tul-plugin-sdk`](../tul-plugin-sdk):
+Plugins live under `plugins/` (see [../../plugins/README.md](../../plugins/README.md)) and are hosted by [`tul-plugin-host`](../tul-plugin-host) using [`tul-plugin-abi`](../tul-plugin-abi) and [`tul-plugin-sdk`](../tul-plugin-sdk/README.md):
 
 | Plugin | Language | Capabilities |
 | --- | --- | --- |
 | `git-studio-rs` | Rust WASM | Git status, staged/unstaged diffs, commit log, branches, stashes, and conflict workflows. |
-| `tul-plan-rs` | Rust WASM | Integrated `tul-plan` notebook viewer & task/problem tracker panel. |
-| `acp-chat-go` | Go (TinyGo) WASM | Agent Client Protocol (ACP) AI chat panel with model/effort controls and context attachment. |
-| `go-lang-rs` | Rust WASM | Headless Go language plugin (`gopls` LSP registration, file associations, and commands). |
-| `theme-pack-rs` | Rust WASM | 10 curated WCAG-AA checked developer color themes (`Tokyo Night Storm`, `Catppuccin Mocha`, `Gruvbox Dark Hard`, `Nord Aurora`, `Rosé Pine Moon`, `Synthwave '84`, `Spectrum Pro`, `Solarized Dark`, `Solarized Light`, `Obsidian Violet`). |
+| `rust-lang-rs` | Rust WASM (headless) | `rust-analyzer` LSP, `lldb-dap` integration, and Cargo toolchain commands. |
+| `go-lang-rs` | Rust WASM (headless) | `gopls` LSP, Delve DAP integration, and Go file associations. |
+| `theme-pack-rs` | Rust WASM (headless) | 10 curated WCAG-AA checked developer color themes (`Tokyo Night Storm`, `Catppuccin Mocha`, `Gruvbox Dark Hard`, `Nord Aurora`, `Rosé Pine Moon`, `Synthwave '84`, `Spectrum Pro`, `Solarized Dark`, `Solarized Light`, `Obsidian Violet`). |
+| `theme-designer-rs` | Rust WASM | Interactive theme editor with live preview, color pickers, and JSON/TOML/Rust export. |
+| `tul-plan-rs` | Rust WASM | Integrated `tul-plan` notebook viewer & task/problem tracker panel with `TextArea` inputs. |
+| `feedback-steer-rs` | Rust WASM | One-shortcut (`Cmd+Shift+.`) steering feedback capture with workspace/layout snapshots and agent handoff. |
+| `acp-chat-go` | Go 1.25 (`wasip1/wasm`) | Agent Client Protocol (ACP) AI chat panel with model/effort controls, `TextArea` composer, and context attachment. |
 
 Hot-reload any modified WASM plugin without restarting TulStudio:
 
@@ -201,7 +207,7 @@ tul-studio [--target <binary>] [--suite <e2e_dir>] [--launch] [--debug]
 ### Running Tests
 
 ```bash
-# Fast unit tests for TulStudio (65+ tests)
+# Fast unit tests for TulStudio (89 lib tests)
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-studio --lib
 
 # Full TulStudio test suite (including IPC, JS engine, and E2E sandbox suites)
