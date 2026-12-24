@@ -1,0 +1,31 @@
+id = "feedback-steer-rs"
+name = "Feedback & Steering"
+version = "0.1.0"
+description = "One-shortcut capture of development steering feedback with auto-attached workspace context, layout snapshots, screenshots, and tul-plan / agent handoff routing."
+wasm_path = "plugin.wasm"
+
+[permissions]
+panels = true
+menus = true
+storage = true
+clipboard = true
+workspace_read = true
+devtools_read = true
+tool_runners = ["tul-plan"]
+
+[[panels]]
+id = "feedback-steer"
+title = "Feedback"
+default_stack = "right"
+closeable = true
+
+[[menus]]
+menu = "Tools"
+label = "Quick Feedback & Steering…"
+command = "feedback.capture"
+shortcut = "Cmd+Shift+."
+
+[[menus]]
+menu = "Tools"
+label = "Capture Layout Snapshot + Screenshot"
+command = "feedback.capture_screenshot"
