@@ -1,10 +1,10 @@
 {
   "version": 1,
   "project": "tul-rust",
-  "next_plan_id": 36,
-  "next_task_id": 177,
+  "next_plan_id": 40,
+  "next_task_id": 199,
   "next_problem_id": 10,
-  "next_note_id": 147,
+  "next_note_id": 167,
   "plans": [
     {
       "id": "P-1",
@@ -12,6 +12,7 @@
       "goal": "Eliminate P0 token leaks, TTY corruption, untrusted RCE, and unbounded framing OOMs.",
       "status": "completed",
       "crate_scope": "tul-ctl, tul-studio, tul-gpui",
+      "spec_path": null,
       "created_at": "2026-12-11T01:03:34Z",
       "updated_at": "2026-12-11T01:18:00Z"
     },
@@ -21,6 +22,7 @@
       "goal": "Move blocking I/O off UI thread, migrate tul-ctl to clap, fix LSP UTF-16 & focus scoping.",
       "status": "completed",
       "crate_scope": "tul-ctl, tul-studio, tul-gpui",
+      "spec_path": null,
       "created_at": "2026-12-11T01:03:34Z",
       "updated_at": "2026-12-11T01:26:41Z"
     },
@@ -30,6 +32,7 @@
       "goal": "Extract libdevtuls-client & standalone tul-ctl, split StudioState, add DAP/LSP & GPUI tests.",
       "status": "completed",
       "crate_scope": "workspace",
+      "spec_path": null,
       "created_at": "2026-12-11T01:03:34Z",
       "updated_at": "2026-12-11T01:37:59Z"
     },
@@ -39,6 +42,7 @@
       "goal": "Add SARIF/JUnit CI exports, tul-gpui tab UX polish, and workbench observability",
       "status": "completed",
       "crate_scope": "tul-ctl, tul-gpui, tul-studio",
+      "spec_path": null,
       "created_at": "2026-12-11T01:42:47Z",
       "updated_at": "2026-12-11T01:52:29Z"
     },
@@ -48,6 +52,7 @@
       "goal": "Implement deterministic layout fuzzer, xcheck, tul-lint v2, proto-lab, e2e-runner, matrix, and tul-mcp",
       "status": "completed",
       "crate_scope": "tul-core, tul-lint, tul-ctl, tul-dap, tul-mcp",
+      "spec_path": null,
       "created_at": "2026-12-11T01:52:29Z",
       "updated_at": "2026-12-11T02:05:51Z"
     },
@@ -57,6 +62,7 @@
       "goal": "Consolidate duplicated generic GPUI primitives across tul-studio, tul-paint, and tul-demo into crates/tul-ui",
       "status": "completed",
       "crate_scope": "tul-ui, tul-studio, tul-paint, tul-demo",
+      "spec_path": null,
       "created_at": "2026-12-11T01:52:29Z",
       "updated_at": "2026-12-11T02:02:53Z"
     },
@@ -66,6 +72,7 @@
       "goal": "Research modern web-dev tooling UX translation and pro desktop UI/UX written & unwritten rules to guide tul-ui and audits",
       "status": "completed",
       "crate_scope": "docs, tul-ui, tul-lint, tul-ctl",
+      "spec_path": null,
       "created_at": "2026-12-11T01:52:29Z",
       "updated_at": "2026-12-11T02:05:51Z"
     },
@@ -75,6 +82,7 @@
       "goal": "Build capability-gated WASM plugin host (themes, settings, menus, tool runners, scoped GPUI stack tabs) and Go 1.25 ACP AI Chat plugin for agy acp",
       "status": "completed",
       "crate_scope": "tul-plugin-abi, tul-plugin-host, tul-studio, plugins/acp-chat-go",
+      "spec_path": null,
       "created_at": "2026-12-11T02:49:10Z",
       "updated_at": "2026-12-11T16:32:01Z"
     },
@@ -84,6 +92,7 @@
       "goal": "Make building GPU-accelerated, inspectable, WCAG-compliant desktop apps as fast as Vite + Storybook",
       "status": "draft",
       "crate_scope": "tul-ui, tul-gpui, tul-core, tul-sdk",
+      "spec_path": null,
       "created_at": "2026-12-11T03:00:50Z",
       "updated_at": "2026-12-11T03:00:50Z"
     },
@@ -93,6 +102,7 @@
       "goal": "Elevate tul-studio into a 120fps native enterprise IDE with terminal, search, VCS, and remote dev",
       "status": "active",
       "crate_scope": "tul-studio, tul-dap, tul-ui",
+      "spec_path": null,
       "created_at": "2026-12-11T03:00:50Z",
       "updated_at": "2026-12-12T23:15:29Z"
     },
@@ -102,6 +112,7 @@
       "goal": "Scale the WASM plugin platform into a signed, multi-language, zero-trust extension ecosystem",
       "status": "draft",
       "crate_scope": "tul-plugin-abi, tul-plugin-host, tul-studio, plugins",
+      "spec_path": null,
       "created_at": "2026-12-11T03:00:50Z",
       "updated_at": "2026-12-11T03:00:50Z"
     },
@@ -111,6 +122,7 @@
       "goal": "Evolve tul-core, libdevtuls, MCP, and ACP into a composable, crash-isolated next-gen desktop userspace",
       "status": "draft",
       "crate_scope": "workspace, libdevtuls, tul-mcp, tul-core, tul-gpui",
+      "spec_path": null,
       "created_at": "2026-12-11T03:00:50Z",
       "updated_at": "2026-12-11T03:00:50Z"
     },
@@ -120,6 +132,7 @@
       "goal": "Implement CSS-like cascading style engine (tul-style), Redux-style reactive state container (tul-store), and GPUI bridge in tul-ui",
       "status": "completed",
       "crate_scope": "tul-style, tul-store, tul-ui, tul-demo",
+      "spec_path": null,
       "created_at": "2026-12-11T16:23:22Z",
       "updated_at": "2026-12-11T16:25:42Z"
     },
@@ -129,6 +142,7 @@
       "goal": "Upgrade tul-plugin-abi/host/PluginPanelView (Card, Collapsible, copyable CodeBlock, workspace_read context, clipboard/toast) and build a full Zed-style Go 1.25 ACP Agent Panel",
       "status": "completed",
       "crate_scope": "tul-plugin-abi, tul-plugin-host, tul-studio, plugins/acp-chat-go",
+      "spec_path": null,
       "created_at": "2026-12-11T16:48:32Z",
       "updated_at": "2026-12-11T16:50:34Z"
     },
@@ -138,6 +152,7 @@
       "goal": "Support hot-reloading WASM plugins in a running tul-studio instance via DevTools command, tul-ctl reload-plugin, and tul-mcp reload_plugin",
       "status": "completed",
       "crate_scope": "crates/tul-plugin-host, crates/tul-studio, crates/tul-ctl, crates/tul-mcp",
+      "spec_path": null,
       "created_at": "2026-12-11T17:16:18Z",
       "updated_at": "2026-12-12T23:15:29Z"
     },
@@ -147,6 +162,7 @@
       "goal": "Create docs/features.html and update docs/index.html to document all 16 crates, WASM plugin platform, ACP chat plugin, DevTools/CLI/MCP, and engineering tools",
       "status": "completed",
       "crate_scope": "docs/features.html, docs/index.html",
+      "spec_path": null,
       "created_at": "2026-12-11T17:24:33Z",
       "updated_at": "2026-12-12T23:15:29Z"
     },
@@ -156,6 +172,7 @@
       "goal": "Streamline tul-studio into an industry-standard IDE shell, consolidate Settings into a single searchable page, rebalance default layout, and achieve 0 tul-ctl audit warnings",
       "status": "completed",
       "crate_scope": "crates/tul-studio",
+      "spec_path": null,
       "created_at": "2026-12-12T23:26:32Z",
       "updated_at": "2026-12-16T05:40:25Z"
     },
@@ -165,6 +182,7 @@
       "goal": "Persist project workspace state and AI chat history in <project>/.tulstudio/ and provide enterpise-style runner configurations in the topbar and settings.",
       "status": "completed",
       "crate_scope": "crates/tul-plugin-host, crates/tul-studio",
+      "spec_path": null,
       "created_at": "2026-12-13T00:52:15Z",
       "updated_at": "2026-12-16T05:40:25Z"
     },
@@ -174,6 +192,7 @@
       "goal": "Add first-class plugin LSP/DAP contributions and ship a Rust WASM plugin providing Go LSP (gopls) and Go Debug (Delve DAP) support in tul-studio.",
       "status": "completed",
       "crate_scope": "crates/tul-plugin-abi, crates/tul-plugin-host, crates/tul-studio, plugins/go-lang-rs",
+      "spec_path": null,
       "created_at": "2026-12-13T01:28:15Z",
       "updated_at": "2026-12-16T05:40:25Z"
     },
@@ -183,6 +202,7 @@
       "goal": "Ship a headless Rust WASM plugin contributing 6 curated themes and surface all plugin themes in Settings -> Appearance and the IDE shell.",
       "status": "completed",
       "crate_scope": "plugins/theme-pack-rs, crates/tul-plugin-host, crates/tul-studio",
+      "spec_path": null,
       "created_at": "2026-12-13T11:18:56Z",
       "updated_at": "2026-12-16T05:40:25Z"
     },
@@ -192,6 +212,7 @@
       "goal": "Make the TulStudio WASM plugin API ergonomic, type-safe, and easy to understand with a zero-unsafe Rust SDK, typed host wrappers, UiNode builders, and clear docs.",
       "status": "completed",
       "crate_scope": "crates/tul-plugin-abi, crates/tul-plugin-sdk, crates/tul-plugin-host, plugins/theme-pack-rs, plugins/go-lang-rs",
+      "spec_path": null,
       "created_at": "2026-12-13T11:23:36Z",
       "updated_at": "2026-12-16T05:40:25Z"
     },
@@ -201,6 +222,7 @@
       "goal": "Eliminate recurring agent/dev footguns mined from past tul-rust conversations via AGENTS.md rules, tul-plan CLI upgrades, and GPUI hygiene fixes.",
       "status": "completed",
       "crate_scope": "AGENTS.md, crates/tul-plan, crates/tul-studio",
+      "spec_path": null,
       "created_at": "2026-12-15T23:16:54Z",
       "updated_at": "2026-12-15T23:20:05Z"
     },
@@ -210,6 +232,7 @@
       "goal": "Eliminate timer polling latency, move WASM execution off the UI thread, support arbitrary dynamic plugin LSP slots, and reduce StudioState re-render fan-out.",
       "status": "completed",
       "crate_scope": "crates/tul-studio, crates/tul-plugin-host",
+      "spec_path": null,
       "created_at": "2026-12-15T23:29:11Z",
       "updated_at": "2026-12-15T23:37:37Z"
     },
@@ -219,6 +242,7 @@
       "goal": "Implement enterpise Search Everywhere (All/Files/Symbols/Text/Actions) backed by a pure-Rust two-phase parallel ProjectSearchIndex and a intuitive-inspired split-pane UI with live code preview and metadata.",
       "status": "completed",
       "crate_scope": "crates/tul-studio",
+      "spec_path": null,
       "created_at": "2026-12-15T23:45:17Z",
       "updated_at": "2026-12-15T23:49:55Z"
     },
@@ -228,6 +252,7 @@
       "goal": "Implement live WASM host-call tracing, KV/UI inspection, event recording/replay in tul-plugin-host, native-debug IPC proxy in tul-plugin-sdk, isolated Sandbox IDE host launching, and DebuggerPanel Plugin sub-tab.",
       "status": "completed",
       "crate_scope": "crates/tul-plugin-host, crates/tul-plugin-sdk, crates/tul-studio",
+      "spec_path": null,
       "created_at": "2026-12-16T00:11:14Z",
       "updated_at": "2026-12-16T00:16:28Z"
     },
@@ -237,6 +262,7 @@
       "goal": "Extend gpui-kit editor with declarative plugin layers (Gutter, LineHighlight, EOL InlineText, VirtualBlock, gesture-gated WorkspaceEdit), fix tul-plugin-host concurrency/leaks/security, and ship a top-notch Git plugin (gutter hunks, inline diff preview/stage/revert, inline blame + commit hover, status/commit/branch/history panel, 3-way merge) plus inline debug values and AI ACP inline diffs.",
       "status": "active",
       "crate_scope": "crates/tul-plugin-abi, crates/tul-plugin-host, crates/tul-plugin-sdk, crates/tul-studio, plugins/git-studio-rs",
+      "spec_path": null,
       "created_at": "2026-12-16T04:11:49Z",
       "updated_at": "2026-12-16T04:11:49Z"
     },
@@ -246,6 +272,7 @@
       "goal": "Eliminate cross-plugin lock contention, prevent build artifact staging footguns, and gate regressions in CI with automated UI audit & E2E suites",
       "status": "completed",
       "crate_scope": "crates/tul-plugin-host, crates/tul-studio, .gitignore, .github/workflows",
+      "spec_path": null,
       "created_at": "2026-12-16T05:40:34Z",
       "updated_at": "2026-12-16T05:48:10Z"
     },
@@ -255,6 +282,7 @@
       "goal": "Clone github/spec-kit, adopt .specify/ templates and constitution in AGENTS.md + workspace skill, and document the brown-field tul-rust platform spec",
       "status": "completed",
       "crate_scope": ".specify, specs, AGENTS.md, .agents/skills/spec-driven-development",
+      "spec_path": null,
       "created_at": "2026-12-16T06:10:36Z",
       "updated_at": "2026-12-16T06:11:25Z"
     },
@@ -264,6 +292,7 @@
       "goal": "Provide native, 120fps Markdown reading and live side-by-side preview inside FileEditorPanel with Source/Split/Preview modes, heading outline navigation, workspace link resolution, and theme-aware rendering.",
       "status": "completed",
       "crate_scope": "crates/tul-studio/src/studio/markdown.rs, crates/tul-studio/src/studio/panels/file_editor.rs, crates/tul-studio/src/studio/commands.rs, crates/tul-studio/src/studio/menus.rs",
+      "spec_path": null,
       "created_at": "2026-12-16T15:32:24Z",
       "updated_at": "2026-12-16T16:31:33Z"
     },
@@ -273,6 +302,7 @@
       "goal": "Render fenced mermaid code blocks as crisp, theme-aware, interactive diagrams inside FileEditorPanel's Markdown Split and Preview views without blocking the 120fps GPUI UI thread or requiring network access.",
       "status": "completed",
       "crate_scope": "crates/tul-studio/src/studio/mermaid.rs, crates/tul-studio/src/studio/markdown.rs, crates/tul-studio/src/studio/panels/file_editor.rs, crates/tul-studio/src/studio/settings.rs",
+      "spec_path": null,
       "created_at": "2026-12-16T16:33:30Z",
       "updated_at": "2026-12-16T16:48:17Z"
     },
@@ -282,6 +312,7 @@
       "goal": "Upgrade root workspace dependency gpui-kit from 0.12.0 to 1.0.0, adapt any breaking API changes across tul-gpui, libdevtuls, tul-ui, tul-demo, tul-paint, and tul-studio, and verify full workspace compilation and library tests.",
       "status": "completed",
       "crate_scope": "Cargo.toml, Cargo.lock, crates/tul-gpui, crates/libdevtuls, crates/tul-ui, crates/tul-demo, crates/tul-paint, crates/tul-studio",
+      "spec_path": null,
       "created_at": "2026-12-16T19:36:02Z",
       "updated_at": "2026-12-16T19:43:05Z"
     },
@@ -291,6 +322,7 @@
       "goal": "Constrain the tab overflow dropdown menu in tul-gpui to the active viewport with a bottom screen margin so it never touches or overflows the screen edge, and enable vertical scrolling when tab items exceed available viewport height.",
       "status": "completed",
       "crate_scope": "crates/tul-gpui/src/views/workspace.rs, specs/007-overflow-menu-viewport-scroll",
+      "spec_path": null,
       "created_at": "2026-12-16T20:12:41Z",
       "updated_at": "2026-12-16T20:14:21Z"
     },
@@ -300,6 +332,7 @@
       "goal": "Eliminate bad-taste UI patterns across tul-studio, tul-gpui, tul-ui, tul-plugin-abi, and plugins/*: fix broken overlays & a11y hit targets, unify semantic theme tokens, declutter default layout & chrome, overhaul plugin UiNode rendering, and decompose monolith render() paths.",
       "status": "completed",
       "crate_scope": "docs/ide-ui-taste-audit.md, specs/008-ide-ui-polish-and-architecture, crates/tul-gpui, crates/tul-ui, crates/tul-plugin-abi, crates/tul-studio, plugins/*",
+      "spec_path": null,
       "created_at": "2026-12-16T20:33:49Z",
       "updated_at": "2026-12-16T21:08:34Z"
     },
@@ -309,6 +342,7 @@
       "goal": "Deliver complete native macOS menu bar coverage (including plugin-contributed menus), a reusable viewport-clamped context menu primitive across all primary and secondary IDE surfaces, and 100% tooltip coverage with live keybinding hints.",
       "status": "completed",
       "crate_scope": "specs/009-menus-context-menus-and-tooltips/, crates/tul-ui, crates/tul-gpui, crates/tul-studio, plugins/*",
+      "spec_path": null,
       "created_at": "2026-12-16T21:10:53Z",
       "updated_at": "2026-12-16T21:37:02Z"
     },
@@ -318,8 +352,49 @@
       "goal": "Expose full tul_gpui::Theme surfaces, bevels, geometry, flags, and typography in ThemeContribution; add native ColorPicker, Switch, and Slider UiNode controls; upgrade theme-designer-rs with color pickers and full theme editing.",
       "status": "completed",
       "crate_scope": "specs/012-theme-api-parity-and-color-pickers, crates/tul-plugin-abi, crates/tul-plugin-sdk, crates/tul-studio/src/studio/panels/plugin_panel.rs, plugins/theme-designer-rs",
+      "spec_path": null,
       "created_at": "2026-12-23T10:52:59Z",
       "updated_at": "2026-12-23T10:56:21Z"
+    },
+    {
+      "id": "P-36",
+      "title": "Spec 013: tul-plan DX, Spec Kit Sync & Concurrency Safety",
+      "goal": "Eliminate CLI/workflow friction in tul-plan with rich filtering & search, batch task operations, task dependencies & review gates, explicit human note acknowledgement, Spec Kit bidirectional sync, and cross-process write locking.",
+      "status": "completed",
+      "crate_scope": "crates/tul-plan, plugins/tul-plan-rs, specs/013-tul-plan-dx-and-spec-sync",
+      "spec_path": "specs/013-tul-plan-dx-and-spec-sync",
+      "created_at": "2026-12-23T20:21:36Z",
+      "updated_at": "2026-12-23T20:40:36Z"
+    },
+    {
+      "id": "P-37",
+      "title": "User Feedback & Development Steering Bucket",
+      "goal": "Fast inbox for user-submitted P1/P2 feedback, UX rough edges, bugs, and steering notes captured live while using TulStudio.",
+      "status": "active",
+      "crate_scope": "workspace",
+      "spec_path": "specs/015-p37-ux-polish-and-multi-project",
+      "created_at": "2026-12-23T20:27:11Z",
+      "updated_at": "2026-12-24T02:15:11Z"
+    },
+    {
+      "id": "P-38",
+      "title": "Development Steering Feedback Plugin (feedback-steer-rs)",
+      "goal": "Dedicated first-party TulStudio plugin for one-shortcut capture of development steering feedback, auto-attaching workspace context (active file, cursor/panel, theme + do a layout snapshot save it to a file and link it in the issue created) and routing structured tickets/notes directly into tul-plan.",
+      "status": "completed",
+      "crate_scope": "plugins/feedback-steer-rs, crates/tul-plugin-abi, crates/tul-studio",
+      "spec_path": "specs/014-feedback-steer-plugin",
+      "created_at": "2026-12-23T20:27:11Z",
+      "updated_at": "2026-12-23T21:01:23Z"
+    },
+    {
+      "id": "P-39",
+      "title": "Integrated Native Titlebar & IDE Top Bar",
+      "goal": "Merge the macOS native titlebar with TulStudio's IDE top bar (and merged project tab bar) to reclaim vertical space with native drag, zoom, traffic lights, and fullscreen support.",
+      "status": "completed",
+      "crate_scope": "crates/tul-studio",
+      "spec_path": "specs/016-integrated-titlebar-topbar",
+      "created_at": "2026-12-24T02:46:59Z",
+      "updated_at": "2026-12-24T02:54:42Z"
     }
   ],
   "tasks": [
@@ -335,6 +410,8 @@
       "files": [
         "crates/tul-studio/src/bin/tul_ctl/commands.rs"
       ],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo check -p tul-studio --bin tul-ctl passed; _attach_daemon resolves target by --pid with zero --token argv and stdout tokens redacted",
       "created_at": "2026-12-11T01:03:34Z",
       "updated_at": "2026-12-11T01:09:23Z"
@@ -351,6 +428,8 @@
       "files": [
         "crates/tul-studio/src/bin/tul_ctl/tty.rs"
       ],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --bin tul-ctl passed (2/2); native libc::termios raw mode with -isig and SIGTERM/SIGHUP restore, zero stty calls",
       "created_at": "2026-12-11T01:03:34Z",
       "updated_at": "2026-12-11T01:18:00Z"
@@ -369,6 +448,8 @@
         "crates/tul-studio/src/studio/debugger/dap.rs",
         "crates/tul-studio/src/studio/lsp/client.rs"
       ],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib passed (18/18) including oversized DAP/LSP framing cap tests",
       "created_at": "2026-12-11T01:03:34Z",
       "updated_at": "2026-12-11T01:12:36Z"
@@ -386,6 +467,8 @@
         "crates/tul-gpui/src/model.rs",
         "crates/tul-gpui/src/views/workspace.rs"
       ],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-gpui --features gpui-kit/gpui-pre passed (10/10)",
       "created_at": "2026-12-11T01:03:34Z",
       "updated_at": "2026-12-11T01:12:02Z"
@@ -403,6 +486,8 @@
         "crates/tul-studio/src/studio/state/mod.rs",
         "crates/tul-studio/src/studio/lsp/manager.rs"
       ],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib passed (19/19); UTF-16 offset conversion, root_epoch guard, non-blocking LSP shutdown_all_async, and full shutdown_background_services",
       "created_at": "2026-12-11T01:03:34Z",
       "updated_at": "2026-12-11T01:21:53Z"
@@ -420,6 +505,8 @@
         "Cargo.toml",
         "crates/libdevtuls/Cargo.toml"
       ],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo tree -p tul-ctl -e normal shows 0 gpui/tree-sitter deps; cargo test -p tul-dap -p tul-ctl (4/4) and cargo test -p tul-studio --lib (17/17) passed",
       "created_at": "2026-12-11T01:03:34Z",
       "updated_at": "2026-12-11T01:30:02Z"
@@ -434,6 +521,8 @@
       "owner": "agent",
       "crate_scope": "tul-ctl",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --bin tul-ctl passed (2/2); RAII ViewportRestoreGuard, contrast in --fail-on, single-PNG audit reuse, broker_pid check, finite float checks, eval -- & no history pollution",
       "created_at": "2026-12-11T01:20:25Z",
       "updated_at": "2026-12-11T01:21:53Z"
@@ -448,6 +537,8 @@
       "owner": "agent",
       "crate_scope": "tul-gpui",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-gpui --features gpui-kit/gpui-pre passed (10/10); maximized navigate_focus guard, readable context menu hover, and separate left accent bar on toasts",
       "created_at": "2026-12-11T01:20:25Z",
       "updated_at": "2026-12-11T01:21:53Z"
@@ -462,6 +553,8 @@
       "owner": "agent",
       "crate_scope": "tul-gpui",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-gpui --features gpui-kit/gpui-pre passed (10/10); TulWorkspace key_context, PopoutWorkspaceView actions, CancelOverlay Esc, on_mouse_up_out drag guard, and remove_event_listener",
       "created_at": "2026-12-11T01:23:50Z",
       "updated_at": "2026-12-11T01:24:39Z"
@@ -476,6 +569,8 @@
       "owner": "agent",
       "crate_scope": "tul-studio",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib passed (19/19); FileEditorPanel::drop did_close, atomic save_file, async perf timer, and adaptive 60ms/400ms poll loop",
       "created_at": "2026-12-11T01:23:50Z",
       "updated_at": "2026-12-11T01:24:39Z"
@@ -490,6 +585,8 @@
       "owner": "agent",
       "crate_scope": "tul-studio",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib passed (19/19); ProjectFilesPanel & CommandPalette directory walks run off UI thread with epoch guards",
       "created_at": "2026-12-11T01:26:02Z",
       "updated_at": "2026-12-11T01:26:41Z"
@@ -504,6 +601,8 @@
       "owner": "agent",
       "crate_scope": "tul-studio",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo check -p tul-studio --bin tul-studio passed (0 warnings); cx.on_app_quit calls shutdown_background_services and stop() clears screenshot RenderImages",
       "created_at": "2026-12-11T01:26:02Z",
       "updated_at": "2026-12-11T01:26:41Z"
@@ -518,6 +617,8 @@
       "owner": "agent",
       "crate_scope": "tul-gpui",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-gpui --features gpui-kit/gpui-pre passed (13/13); Theme::with_accent/with_surfaces/with_fonts/override_tokens + WorkspaceModel::set_custom_theme + listener/theme tests",
       "created_at": "2026-12-11T01:31:49Z",
       "updated_at": "2026-12-11T01:32:55Z"
@@ -532,6 +633,8 @@
       "owner": "agent",
       "crate_scope": "tul-dap, tul-ctl, tul-studio",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-dap -p tul-ctl (5/5 + 7/7) and cargo test -p tul-studio --lib (20/20) passed; mock-pipe DAP/LSP framing & tul-ctl CLI/security tests",
       "created_at": "2026-12-11T01:31:49Z",
       "updated_at": "2026-12-11T01:32:56Z"
@@ -546,6 +649,8 @@
       "owner": "agent",
       "crate_scope": "libdevtuls, tul-dap, tul-studio",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p libdevtuls --no-default-features (19/19), cargo test -p tul-dap -p tul-ctl (12/12), cargo test -p tul-studio --lib (20/20) passed; TUL_CACHE_DIR + atomic 0o600 files + poison-safe locks",
       "created_at": "2026-12-11T01:34:04Z",
       "updated_at": "2026-12-11T01:35:34Z"
@@ -560,6 +665,8 @@
       "owner": "agent",
       "crate_scope": "tul-ctl",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-ctl (7/7) and cargo run -p tul-ctl -- doctor --json passed",
       "created_at": "2026-12-11T01:34:04Z",
       "updated_at": "2026-12-11T01:35:34Z"
@@ -574,6 +681,8 @@
       "owner": "agent",
       "crate_scope": "tul-studio",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (20/20) and cargo check -p tul-studio --bin tul-studio passed (0 warnings); StudioState.workspace uses WeakEntity<WorkspaceModel>",
       "created_at": "2026-12-11T01:36:48Z",
       "updated_at": "2026-12-11T01:37:59Z"
@@ -588,6 +697,8 @@
       "owner": "agent",
       "crate_scope": "workspace",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-lint (2/2) and cargo run -p tul-lint -- --strict (0 errors, 0 warnings) passed; added .github/workflows/ci.yml",
       "created_at": "2026-12-11T01:36:48Z",
       "updated_at": "2026-12-11T01:37:59Z"
@@ -605,6 +716,8 @@
         "crates/tul-ctl/src/commands.rs",
         "crates/tul-ctl/src/main.rs"
       ],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-ctl (9 passed, 0 failed)",
       "created_at": "2026-12-11T01:42:50Z",
       "updated_at": "2026-12-11T01:43:33Z"
@@ -621,6 +734,8 @@
       "files": [
         "crates/tul-gpui/src/views/stack.rs"
       ],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-gpui --features gpui-kit/gpui-pre (13 passed, 0 failed)",
       "created_at": "2026-12-11T01:42:50Z",
       "updated_at": "2026-12-11T01:43:41Z"
@@ -637,6 +752,8 @@
       "files": [
         "crates/tul-core/tests/layout_fuzz.rs"
       ],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-core --test layout_fuzz (2 passed, 5000 ops)",
       "created_at": "2026-12-11T01:52:33Z",
       "updated_at": "2026-12-11T01:53:15Z"
@@ -653,6 +770,8 @@
       "files": [
         "crates/tul-lint/src/main.rs"
       ],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-lint (4 passed)",
       "created_at": "2026-12-11T01:52:33Z",
       "updated_at": "2026-12-11T01:53:47Z"
@@ -669,6 +788,8 @@
       "files": [
         "crates/tul-lint/src/main.rs"
       ],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo run -p tul-lint (0 errors, 0 warnings)",
       "created_at": "2026-12-11T01:52:33Z",
       "updated_at": "2026-12-11T01:53:47Z"
@@ -683,6 +804,8 @@
       "owner": "agent",
       "crate_scope": "tul-dap, tul-ctl",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-dap (7 passed, 0 failed)",
       "created_at": "2026-12-11T01:52:33Z",
       "updated_at": "2026-12-11T02:04:37Z"
@@ -697,6 +820,8 @@
       "owner": "agent",
       "crate_scope": "tul-ctl",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-ctl (12 passed, 0 failed)",
       "created_at": "2026-12-11T01:52:33Z",
       "updated_at": "2026-12-11T02:05:30Z"
@@ -711,6 +836,8 @@
       "owner": "agent",
       "crate_scope": "tul-ctl",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-ctl (12 passed, 0 failed)",
       "created_at": "2026-12-11T01:52:33Z",
       "updated_at": "2026-12-11T02:05:30Z"
@@ -725,6 +852,8 @@
       "owner": "agent",
       "crate_scope": "tul-mcp",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-mcp (3 passed, 0 failed)",
       "created_at": "2026-12-11T01:52:33Z",
       "updated_at": "2026-12-11T02:05:51Z"
@@ -739,6 +868,8 @@
       "owner": "agent",
       "crate_scope": "tul-ui",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-ui (2 passed, 0 failed)",
       "created_at": "2026-12-11T01:52:33Z",
       "updated_at": "2026-12-11T02:02:03Z"
@@ -753,6 +884,8 @@
       "owner": "agent",
       "crate_scope": "tul-studio, tul-paint, tul-demo",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo check -p tul-paint -p tul-demo (0 warnings), cargo test -p tul-studio --lib (20 passed), cargo run -p tul-lint (0 errors)",
       "created_at": "2026-12-11T01:52:33Z",
       "updated_at": "2026-12-11T02:02:53Z"
@@ -769,6 +902,8 @@
       "files": [
         "docs/web-dev-ux-translation.html"
       ],
+      "depends_on": [],
+      "commit": "",
       "verification": "Created docs/web-dev-ux-translation.html with 6-tool analysis and translation matrix",
       "created_at": "2026-12-11T01:52:33Z",
       "updated_at": "2026-12-11T01:54:19Z"
@@ -786,6 +921,8 @@
         "docs/desktop-ux-rules.html",
         "docs/index.html"
       ],
+      "depends_on": [],
+      "commit": "",
       "verification": "Created docs/desktop-ux-rules.html and linked both docs in docs/index.html",
       "created_at": "2026-12-11T01:52:33Z",
       "updated_at": "2026-12-11T01:54:19Z"
@@ -800,6 +937,8 @@
       "owner": "agent",
       "crate_scope": "tul-plugin-abi",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-plugin-abi (2 passed, 0 failed)",
       "created_at": "2026-12-11T02:49:10Z",
       "updated_at": "2026-12-11T15:50:40Z"
@@ -814,6 +953,8 @@
       "owner": "agent",
       "crate_scope": "tul-plugin-host",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-plugin-host (3 passed, 0 failed)",
       "created_at": "2026-12-11T02:49:10Z",
       "updated_at": "2026-12-11T15:50:40Z"
@@ -828,6 +969,8 @@
       "owner": "agent",
       "crate_scope": "tul-studio",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-studio --lib (21 passed, 0 failed)",
       "created_at": "2026-12-11T02:49:10Z",
       "updated_at": "2026-12-11T16:31:20Z"
@@ -842,6 +985,8 @@
       "owner": "agent",
       "crate_scope": "tul-studio",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-studio --lib (21 passed, 0 failed)",
       "created_at": "2026-12-11T02:49:10Z",
       "updated_at": "2026-12-11T16:31:20Z"
@@ -856,6 +1001,8 @@
       "owner": "agent",
       "crate_scope": "plugins/acp-chat-go",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared + cargo test -p tul-plugin-host (4 passed, 0 failed)",
       "created_at": "2026-12-11T02:49:10Z",
       "updated_at": "2026-12-11T16:31:20Z"
@@ -870,6 +1017,8 @@
       "owner": "agent",
       "crate_scope": "tul-studio, plugins/acp-chat-go",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-mcp live E2E (studio-plugin-e2e): AI Chat (ACP) tab present in tree()=true, 0 layout errors; tul-lint 0 errors",
       "created_at": "2026-12-11T02:49:10Z",
       "updated_at": "2026-12-11T16:32:01Z"
@@ -884,6 +1033,8 @@
       "owner": "agent",
       "crate_scope": "tul-sdk",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "",
       "created_at": "2026-12-11T03:00:56Z",
       "updated_at": "2026-12-11T03:00:56Z"
@@ -898,6 +1049,8 @@
       "owner": "agent",
       "crate_scope": "tul-ui",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "",
       "created_at": "2026-12-11T03:00:56Z",
       "updated_at": "2026-12-11T03:00:56Z"
@@ -912,6 +1065,8 @@
       "owner": "agent",
       "crate_scope": "tul-ui, tul-demo",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "",
       "created_at": "2026-12-11T03:00:56Z",
       "updated_at": "2026-12-11T03:00:56Z"
@@ -926,6 +1081,8 @@
       "owner": "agent",
       "crate_scope": "tul-studio",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (25 passed); cargo run -p tul-lint (0 errors, 0 warnings); live studio-manual run_config.run verify-workspace -> term-2 & term-3 exited 0; audit_and_annotate 0 layout errors & 0 TerminalPanel warnings",
       "created_at": "2026-12-11T03:00:56Z",
       "updated_at": "2026-12-12T23:18:27Z"
@@ -940,6 +1097,8 @@
       "owner": "agent",
       "crate_scope": "tul-studio",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (46/46 passed) && cargo build -p tul-studio",
       "created_at": "2026-12-11T03:00:56Z",
       "updated_at": "2026-12-16T06:18:20Z"
@@ -954,6 +1113,8 @@
       "owner": "agent",
       "crate_scope": "tul-studio",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "Delivered in P-26 (git-studio-rs, diff_engine.rs, Unified/Split Diff Viewer with syntax highlighting, LSP hover & Cmd+Click go-to-definition, 3-way conflict resolution)",
       "created_at": "2026-12-11T03:00:56Z",
       "updated_at": "2026-12-16T05:40:30Z"
@@ -968,6 +1129,8 @@
       "owner": "agent",
       "crate_scope": "tul-studio",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "",
       "created_at": "2026-12-11T03:00:56Z",
       "updated_at": "2026-12-11T03:00:56Z"
@@ -982,6 +1145,8 @@
       "owner": "agent",
       "crate_scope": "tul-plugin-abi, tul-plugin-host",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "",
       "created_at": "2026-12-11T03:00:56Z",
       "updated_at": "2026-12-16T05:40:30Z"
@@ -996,6 +1161,8 @@
       "owner": "agent",
       "crate_scope": "tul-plugin-host, tul-studio",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "",
       "created_at": "2026-12-11T03:00:56Z",
       "updated_at": "2026-12-11T03:00:56Z"
@@ -1010,6 +1177,8 @@
       "owner": "agent",
       "crate_scope": "tul-dap, tul-plugin-host",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "",
       "created_at": "2026-12-11T03:00:56Z",
       "updated_at": "2026-12-16T05:40:30Z"
@@ -1024,6 +1193,8 @@
       "owner": "agent",
       "crate_scope": "libdevtuls",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "",
       "created_at": "2026-12-11T03:00:56Z",
       "updated_at": "2026-12-11T03:00:56Z"
@@ -1038,6 +1209,8 @@
       "owner": "agent",
       "crate_scope": "tul-mcp, tul-studio",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "",
       "created_at": "2026-12-11T03:00:56Z",
       "updated_at": "2026-12-11T03:00:56Z"
@@ -1052,6 +1225,8 @@
       "owner": "agent",
       "crate_scope": "tul-core, tul-gpui",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "",
       "created_at": "2026-12-11T03:00:56Z",
       "updated_at": "2026-12-11T03:00:56Z"
@@ -1066,6 +1241,8 @@
       "owner": "agent",
       "crate_scope": "workspace",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "",
       "created_at": "2026-12-11T03:00:56Z",
       "updated_at": "2026-12-11T03:00:56Z"
@@ -1080,6 +1257,8 @@
       "owner": "agent",
       "crate_scope": "tul-style",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-style (4 passed, 0 failed)",
       "created_at": "2026-12-11T16:23:22Z",
       "updated_at": "2026-12-11T16:24:26Z"
@@ -1094,6 +1273,8 @@
       "owner": "agent",
       "crate_scope": "tul-store",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-store (3 passed, 0 failed)",
       "created_at": "2026-12-11T16:23:22Z",
       "updated_at": "2026-12-11T16:24:26Z"
@@ -1108,6 +1289,8 @@
       "owner": "agent",
       "crate_scope": "tul-ui, tul-demo",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-style (4) -p tul-store (3) -p tul-ui (3), cargo check -p tul-demo, cargo run -p tul-lint (0 errors)",
       "created_at": "2026-12-11T16:23:22Z",
       "updated_at": "2026-12-11T16:25:42Z"
@@ -1122,6 +1305,8 @@
       "owner": "agent",
       "crate_scope": "tul-plugin-abi, tul-plugin-host, tul-studio",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-plugin-abi (2 passed) -p tul-plugin-host (4 passed)",
       "created_at": "2026-12-11T16:48:32Z",
       "updated_at": "2026-12-11T16:48:53Z"
@@ -1136,6 +1321,8 @@
       "owner": "agent",
       "crate_scope": "plugins/acp-chat-go",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared + cargo test -p tul-plugin-host (4 passed)",
       "created_at": "2026-12-11T16:48:32Z",
       "updated_at": "2026-12-11T16:49:37Z"
@@ -1150,6 +1337,8 @@
       "owner": "agent",
       "crate_scope": "tul-plugin-host, tul-studio",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (21 passed), tul-lint (0 errors), tul-mcp live studio-manual E2E (hasPanel=true, hasThreadsBtn=true, hasModeBtn=true, 0 layout errors)",
       "created_at": "2026-12-11T16:48:32Z",
       "updated_at": "2026-12-11T16:50:34Z"
@@ -1164,6 +1353,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-plugin-host -p tul-ctl -p tul-mcp (21 passed); cargo build -p tul-studio -p tul-ctl -p tul-mcp; cargo run -p tul-lint (0 errors, 0 warnings); tul-ctl reload-plugin --name studio-manual acp-chat-go",
       "created_at": "2026-12-11T17:16:25Z",
       "updated_at": "2026-12-11T17:18:33Z"
@@ -1178,6 +1369,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "Python href check across docs/features.html & docs/index.html (OK); cargo run -p tul-lint (0 error(s), 0 warning(s))",
       "created_at": "2026-12-11T17:24:35Z",
       "updated_at": "2026-12-11T17:25:05Z"
@@ -1192,6 +1385,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (25 passed); cargo run -p tul-lint (0 errors, 0 warnings); audit_and_annotate on live studio-manual default view & Settings view (0 errors, 0 warnings)",
       "created_at": "2026-12-12T23:26:35Z",
       "updated_at": "2026-12-12T23:29:52Z"
@@ -1206,6 +1401,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-plugin-host -p tul-studio --lib (7+32 passed), cargo run -p tul-lint (0 errors, 0 warnings), cargo build -p tul-studio, live audit_and_annotate on studio-manual (0 errors, 0 warnings)",
       "created_at": "2026-12-13T00:52:22Z",
       "updated_at": "2026-12-13T00:57:23Z"
@@ -1220,6 +1417,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "Full live E2E run on studio-manual via tul-ctl (select, Edit Configurations, create Echo Smoke, edit args, Run in terminal tab, delete, restore verify-workspace) + cargo test -p tul-plugin-host -p tul-studio --lib (7+32 passed) + cargo run -p tul-lint (0 errors, 0 warnings) + audit_and_annotate (0 errors, 0 warnings)",
       "created_at": "2026-12-13T01:05:00Z",
       "updated_at": "2026-12-13T01:10:08Z"
@@ -1234,6 +1433,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o plugin.wasm ., cargo test -p tul-plugin-host --lib (7 passed), tul-ctl reload-plugin --name studio-manual acp-chat-go + live E2E verify in .tulstudio/plugins/acp-chat-go/kv.json and --reset-state reload",
       "created_at": "2026-12-13T01:23:24Z",
       "updated_at": "2026-12-13T01:25:23Z"
@@ -1248,6 +1449,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo build --offline --target wasm32-unknown-unknown --release (120K plugin.wasm), cargo test -p tul-plugin-abi -p tul-plugin-host -p tul-studio --lib (2+8+32 passed), cargo run -p tul-lint (0 errors, 0 warnings), cargo build -p tul-studio, live E2E verify on studio-manual + .tulstudio/plugins/go-lang-rs/kv.json",
       "created_at": "2026-12-13T01:28:15Z",
       "updated_at": "2026-12-13T01:32:32Z"
@@ -1262,6 +1465,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-dap --lib (8/8 passed incl. delve_dap_debugs_go_add_program_and_inspects_variables: a=17, b=25, step_over -> sum=42), cargo test -p tul-plugin-abi -p tul-plugin-host -p tul-studio --lib (2+8+32 passed), cargo run -p tul-lint (0 errors, 0 warnings), cargo build -p tul-studio, live E2E verify on studio-manual (headless go-lang-rs, auto-discovered Debug/Run Go configs, native Debugger launch)",
       "created_at": "2026-12-13T01:36:49Z",
       "updated_at": "2026-12-13T11:08:47Z"
@@ -1276,6 +1481,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "upsert_run_config.py validate --project /Users/madnerd/tul-rust (7 valid configs) + full round-trip smoke test in /tmp/tul-run-cfg-skill-test (shell, debug with before_launch, compound, list, validate, remove)",
       "created_at": "2026-12-13T11:13:08Z",
       "updated_at": "2026-12-13T11:13:39Z"
@@ -1290,6 +1497,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo build --offline --target wasm32-unknown-unknown --release (14K plugin.wasm), cargo test -p tul-plugin-host -p tul-studio --lib (9+32 passed incl. loads_real_rust_theme_pack_wasm_plugin_with_six_themes), cargo run -p tul-lint (0 errors, 0 warnings), cargo build -p tul-studio, live plugins.list on studio-manual confirms theme-pack-rs loaded with 0 errors and audit_and_annotate 0 warnings",
       "created_at": "2026-12-13T11:18:56Z",
       "updated_at": "2026-12-13T11:22:19Z"
@@ -1304,6 +1513,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-plugin-abi -p tul-plugin-sdk -p tul-plugin-host -p tul-studio --lib (3+1+9+32 passed), cargo run -p tul-lint (0 errors, 0 warnings), rebuilt theme-pack-rs (87K) and go-lang-rs (133K) WASM plugins with 0 warnings, live hot-reloaded both into studio-manual",
       "created_at": "2026-12-13T11:23:36Z",
       "updated_at": "2026-12-13T11:25:46Z"
@@ -1318,6 +1529,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (32 passed), cargo run -p tul-lint (0 errors, 0 warnings), cargo build -p tul-studio, live E2E verify on studio-manual: Tab stays in TerminalPanel context_stack and sends \\t to PTY; Debugger shows non-clickable dbg-active-target-pill with active binary",
       "created_at": "2026-12-13T11:41:20Z",
       "updated_at": "2026-12-13T11:45:31Z"
@@ -1332,6 +1545,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (32 passed), cargo run -p tul-lint (0 errors, 0 warnings), cargo build -p tul-studio, live E2E verify on studio-manual: dbg-targets-refresh-btn removed, dbg-btn-start reran examples/go-add/main.go under Delve DAP and hit breakpoint",
       "created_at": "2026-12-13T11:46:57Z",
       "updated_at": "2026-12-13T11:48:56Z"
@@ -1346,6 +1561,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (32 passed), cargo run -p tul-lint (0 errors, 0 warnings), cargo build -p tul-studio, live E2E verify on studio-manual: studio-btn-launch-debug removed, studio-chk-stop-on-entry toggles cleanly",
       "created_at": "2026-12-13T11:56:32Z",
       "updated_at": "2026-12-13T11:58:15Z"
@@ -1360,6 +1577,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (32 passed), cargo run -p tul-lint (0 errors, 0 warnings), cargo build -p tul-studio, live scroll and audit_and_annotate on studio-manual (0 overlaps, 0 out_of_bounds)",
       "created_at": "2026-12-13T12:05:45Z",
       "updated_at": "2026-12-13T12:07:28Z"
@@ -1374,6 +1593,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "HTML parser + Mermaid raw-tag check passed (0 issues across 11 Mermaid diagrams, 1 inline SVG, 16 panel cards in docs/tul-studio-architecture.html)",
       "created_at": "2026-12-13T20:22:29Z",
       "updated_at": "2026-12-13T20:30:09Z"
@@ -1388,6 +1609,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-studio --lib (32 passed, 0 failed)",
       "created_at": "2026-12-15T22:55:39Z",
       "updated_at": "2026-12-15T22:56:31Z"
@@ -1402,6 +1625,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "Reviewed AGENTS.md diff (+23 lines covering build/sandbox/plugin/CLI/GPUI invariants)",
       "created_at": "2026-12-15T23:17:00Z",
       "updated_at": "2026-12-15T23:20:05Z"
@@ -1416,6 +1641,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-plan (6 passed, 0 failed)",
       "created_at": "2026-12-15T23:17:00Z",
       "updated_at": "2026-12-15T23:20:05Z"
@@ -1430,6 +1657,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-studio --lib (32 passed, 0 failed)",
       "created_at": "2026-12-15T23:17:00Z",
       "updated_at": "2026-12-15T23:20:05Z"
@@ -1444,6 +1673,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-studio --lib (32 passed, 0 failed) && cargo build -p tul-studio --bin tul-studio",
       "created_at": "2026-12-15T23:20:49Z",
       "updated_at": "2026-12-15T23:22:48Z"
@@ -1458,6 +1689,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-studio --lib (32 passed, 0 failed)",
       "created_at": "2026-12-15T23:29:18Z",
       "updated_at": "2026-12-15T23:31:21Z"
@@ -1472,6 +1705,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-studio --lib (32 passed, 0 failed)",
       "created_at": "2026-12-15T23:29:18Z",
       "updated_at": "2026-12-15T23:32:27Z"
@@ -1486,6 +1721,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-studio --lib (33 passed, 0 failed)",
       "created_at": "2026-12-15T23:29:18Z",
       "updated_at": "2026-12-15T23:34:52Z"
@@ -1500,6 +1737,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (33 passed), cargo test -p tul-dap --lib (7 passed), cargo test -p tul-plan (6 passed), cargo build -p tul-studio --bin tul-studio (ok)",
       "created_at": "2026-12-15T23:29:18Z",
       "updated_at": "2026-12-15T23:37:37Z"
@@ -1514,6 +1753,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "Created crates/tul-studio/src/studio/search.rs with unit tests",
       "created_at": "2026-12-15T23:45:23Z",
       "updated_at": "2026-12-15T23:46:39Z"
@@ -1528,6 +1769,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "Wired Arc<ProjectSearchIndex> into StudioState, set_project_root, and FileEditorPanel::save_file",
       "created_at": "2026-12-15T23:45:23Z",
       "updated_at": "2026-12-15T23:46:59Z"
@@ -1542,6 +1785,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-studio --lib (36 passed, 0 failed) && cargo build -p tul-studio --bin tul-studio",
       "created_at": "2026-12-15T23:45:23Z",
       "updated_at": "2026-12-15T23:49:55Z"
@@ -1556,6 +1801,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-studio --lib (36 passed, 0 failed) && cargo build -p tul-studio --bin tul-studio",
       "created_at": "2026-12-15T23:53:20Z",
       "updated_at": "2026-12-15T23:55:31Z"
@@ -1570,6 +1817,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo test -p tul-plugin-host (10 passed, 0 failed)",
       "created_at": "2026-12-16T00:11:21Z",
       "updated_at": "2026-12-16T00:13:57Z"
@@ -1584,6 +1833,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-plugin-sdk && cargo test -p tul-plugin-sdk --features native-debug (1 passed each)",
       "created_at": "2026-12-16T00:11:21Z",
       "updated_at": "2026-12-16T00:14:25Z"
@@ -1598,6 +1849,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "Added DebugPlugin RunConfigKind, launch_plugin_sandbox_host, and plugins.trace/inspect/replay_event commands",
       "created_at": "2026-12-16T00:11:21Z",
       "updated_at": "2026-12-16T00:15:11Z"
@@ -1612,6 +1865,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-plugin-host (10 passed), cargo test -p tul-plugin-sdk --features native-debug (1 passed), cargo test -p tul-studio --lib (36 passed), cargo build -p tul-studio --bin tul-studio (ok)",
       "created_at": "2026-12-16T00:11:21Z",
       "updated_at": "2026-12-16T00:16:28Z"
@@ -1626,6 +1881,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-plugin-sdk --features native-debug (1 passed), theme-pack-rs & go-lang-rs debug_native built offline, tul-studio --lib (36 passed), tul-studio built",
       "created_at": "2026-12-16T00:22:27Z",
       "updated_at": "2026-12-16T00:24:37Z"
@@ -1640,6 +1897,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "acp-chat-go native+wasm built, tul-studio --lib (36 passed), live dlv dap launched from plugins.debug_native and resumed via dbg-btn-resume",
       "created_at": "2026-12-16T00:35:10Z",
       "updated_at": "2026-12-16T00:39:12Z"
@@ -1654,6 +1913,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-studio --lib (36 passed), tul-studio built, live plugins.debug_native_sandbox launched Sandbox IDE Host PID 53727 (proxy 127.0.0.1:52506) and paused lldb-dap inside GoLangPlugin::init (lib.rs:196)",
       "created_at": "2026-12-16T00:43:33Z",
       "updated_at": "2026-12-16T00:45:34Z"
@@ -1668,6 +1929,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-studio --lib (38 passed), tul-studio built",
       "created_at": "2026-12-16T04:11:55Z",
       "updated_at": "2026-12-16T04:43:53Z"
@@ -1682,6 +1945,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-plugin-abi --lib (3 passed), tul-plugin-host --lib (10 passed), tul-studio --lib (38 passed)",
       "created_at": "2026-12-16T04:11:55Z",
       "updated_at": "2026-12-16T04:43:54Z"
@@ -1696,6 +1961,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-studio --lib (40 passed), tul-studio built",
       "created_at": "2026-12-16T04:11:55Z",
       "updated_at": "2026-12-16T04:50:03Z"
@@ -1710,6 +1977,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-studio --lib (40 passed, diff_engine::tests::unified_and_side_by_side_diff_work)",
       "created_at": "2026-12-16T04:11:55Z",
       "updated_at": "2026-12-16T04:50:03Z"
@@ -1724,6 +1993,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-studio --lib (40 passed, transport::tests::local_workspace_fs_and_process_transport_work)",
       "created_at": "2026-12-16T04:11:55Z",
       "updated_at": "2026-12-16T04:50:03Z"
@@ -1738,6 +2009,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-plugin-abi --lib (3 passed), tul-plugin-host --lib (10 passed)",
       "created_at": "2026-12-16T04:11:55Z",
       "updated_at": "2026-12-16T04:50:03Z"
@@ -1752,6 +2025,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "git-studio-rs plugin.wasm built, tul-ctl run-suite tests/e2e/git-plugin (5/5 passed)",
       "created_at": "2026-12-16T04:11:55Z",
       "updated_at": "2026-12-16T04:50:03Z"
@@ -1766,6 +2041,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "",
       "created_at": "2026-12-16T04:11:55Z",
       "updated_at": "2026-12-16T05:40:30Z"
@@ -1780,6 +2057,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "",
       "created_at": "2026-12-16T04:11:55Z",
       "updated_at": "2026-12-16T05:40:30Z"
@@ -1794,6 +2073,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (42/42 passed) && cargo build -p tul-studio",
       "created_at": "2026-12-16T05:22:19Z",
       "updated_at": "2026-12-16T05:23:44Z"
@@ -1808,6 +2089,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (43/43 passed) && cargo build -p tul-studio",
       "created_at": "2026-12-16T05:26:37Z",
       "updated_at": "2026-12-16T05:27:47Z"
@@ -1822,6 +2105,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (44/44 passed) && cargo build -p tul-studio",
       "created_at": "2026-12-16T05:31:19Z",
       "updated_at": "2026-12-16T05:33:25Z"
@@ -1836,6 +2121,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (44/44) && cargo build -p tul-studio",
       "created_at": "2026-12-16T05:40:34Z",
       "updated_at": "2026-12-16T05:50:25Z"
@@ -1850,6 +2137,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (44/44) && cargo build -p tul-studio",
       "created_at": "2026-12-16T05:40:34Z",
       "updated_at": "2026-12-16T05:50:25Z"
@@ -1864,6 +2153,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "Rebuilt git-studio-rs WASM with Stashes, Branch Merge/Delete",
       "created_at": "2026-12-16T05:40:34Z",
       "updated_at": "2026-12-16T05:48:10Z"
@@ -1878,6 +2169,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-plugin-host --lib (11/11) && cargo test -p tul-studio --lib (44/44)",
       "created_at": "2026-12-16T05:40:40Z",
       "updated_at": "2026-12-16T05:48:10Z"
@@ -1892,6 +2185,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "Updated .gitignore and rebuilt git-studio-rs WASM with >500-file stage guard",
       "created_at": "2026-12-16T05:40:40Z",
       "updated_at": "2026-12-16T05:48:10Z"
@@ -1906,6 +2201,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "Updated .github/workflows/ci.yml with tul-plugin-host tests + git-studio-rs WASM build; fixed unused pad warning",
       "created_at": "2026-12-16T05:40:40Z",
       "updated_at": "2026-12-16T05:48:10Z"
@@ -1920,6 +2217,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo build --offline git-studio-rs && cargo test -p tul-studio --lib (44/44) && cargo build -p tul-studio",
       "created_at": "2026-12-16T06:02:35Z",
       "updated_at": "2026-12-16T06:05:10Z"
@@ -1934,6 +2233,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "Cloned github/spec-kit into vendor/spec-kit, scaffolded .specify/, wrote constitution.md, updated AGENTS.md, created SDD skill, and authored specs/001-tul-rust-platform/{spec,plan,tasks}.md",
       "created_at": "2026-12-16T06:10:47Z",
       "updated_at": "2026-12-16T06:11:25Z"
@@ -1948,6 +2249,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo build --offline git-studio-rs && tul-ctl reload-plugin --name studio git-studio-rs (errors: {})",
       "created_at": "2026-12-16T06:24:42Z",
       "updated_at": "2026-12-16T06:25:10Z"
@@ -1962,6 +2265,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (46/46 passed) && cargo build -p tul-studio",
       "created_at": "2026-12-16T15:04:58Z",
       "updated_at": "2026-12-16T15:06:08Z"
@@ -1976,6 +2281,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib: 48 passed, 0 failed; git-studio-rs wasm build succeeded",
       "created_at": "2026-12-16T15:12:27Z",
       "updated_at": "2026-12-16T15:13:59Z"
@@ -1990,6 +2297,8 @@
       "owner": "agent",
       "crate_scope": "crates/tul-studio/src/studio/markdown.rs, crates/tul-studio/src/studio/mod.rs",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib studio::markdown::tests (5 passed, 0 failed)",
       "created_at": "2026-12-16T15:32:27Z",
       "updated_at": "2026-12-16T16:24:41Z"
@@ -2004,6 +2313,8 @@
       "owner": "agent",
       "crate_scope": "crates/tul-studio/src/studio/panels/file_editor.rs",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (54 passed, 0 failed)",
       "created_at": "2026-12-16T15:32:27Z",
       "updated_at": "2026-12-16T16:25:57Z"
@@ -2018,6 +2329,8 @@
       "owner": "agent",
       "crate_scope": "crates/tul-studio/src/studio/panels/file_editor.rs, crates/tul-studio/src/studio/commands.rs, crates/tul-studio/src/studio/menus.rs, crates/tul-studio/src/studio/state/project_ops.rs",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (54 passed, 0 failed); tul-lint --strict: 0 errors (3 pre-existing W003 warnings)",
       "created_at": "2026-12-16T15:32:27Z",
       "updated_at": "2026-12-16T16:27:02Z"
@@ -2032,6 +2345,8 @@
       "owner": "agent",
       "crate_scope": "crates/tul-studio/src/studio/panels/file_editor.rs",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (54 passed, 0 failed); cargo build --release -p tul-studio (succeeded); tul-ctl audit --name studio --scope tul-studio-file-editor-AGENTS.md --fail-on error (0 errors, 0 overlaps, 0 overflows)",
       "created_at": "2026-12-16T15:32:27Z",
       "updated_at": "2026-12-16T16:31:31Z"
@@ -2046,6 +2361,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib: 49 passed, 0 failed",
       "created_at": "2026-12-16T15:39:22Z",
       "updated_at": "2026-12-16T15:40:44Z"
@@ -2060,6 +2377,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib studio::mermaid::tests (4 passed, 0 failed, 0 warnings)",
       "created_at": "2026-12-16T16:33:33Z",
       "updated_at": "2026-12-16T16:40:49Z"
@@ -2074,6 +2393,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (58 passed, 0 failed)",
       "created_at": "2026-12-16T16:33:33Z",
       "updated_at": "2026-12-16T16:42:52Z"
@@ -2088,6 +2409,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (58 passed, 0 failed); tul-lint --strict: 0 errors, 0 new warnings",
       "created_at": "2026-12-16T16:33:33Z",
       "updated_at": "2026-12-16T16:42:52Z"
@@ -2102,6 +2425,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (58 passed, 0 failed); cargo run -p tul-lint -- --strict (0 errors, 0 new warnings); cargo build --release -p tul-studio (1m33s); tul-ctl audit --scope tul-studio-file-editor-mermaid-audit-tmp.md --fail-on error across Preview, Lightbox, and Split (0 errors, 0 overlaps)",
       "created_at": "2026-12-16T16:33:33Z",
       "updated_at": "2026-12-16T16:48:17Z"
@@ -2116,6 +2441,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo check --workspace --all-targets (0 errors); cargo test --workspace --lib (122 passed sandboxed + 2 ps/dlv tests passed unsandboxed = 124/124); tul-lint --strict: 0 errors",
       "created_at": "2026-12-16T19:36:05Z",
       "updated_at": "2026-12-16T19:43:05Z"
@@ -2130,6 +2457,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test --workspace --lib (tul-gpui 17 passed, including 4 new views::workspace::tests)",
       "created_at": "2026-12-16T20:12:45Z",
       "updated_at": "2026-12-16T20:14:21Z"
@@ -2144,6 +2473,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test --workspace --lib -- --skip sample_process_stats_reads_current_process --skip delve_dap_debugs_go_add_program_and_inspects_variables (126 passed, 0 failed); tul-lint --strict: 0 errors, 0 new warnings",
       "created_at": "2026-12-16T20:12:45Z",
       "updated_at": "2026-12-16T20:14:21Z"
@@ -2158,6 +2489,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (58 passed, 0 failed); tul-lint --strict: 0 errors, 0 new warnings",
       "created_at": "2026-12-16T20:16:22Z",
       "updated_at": "2026-12-16T20:16:57Z"
@@ -2172,6 +2505,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test --workspace --lib (pass, exit 0); cargo run -p tul-lint (0 error(s), 3 pre-existing W003 warnings)",
       "created_at": "2026-12-16T20:33:54Z",
       "updated_at": "2026-12-16T20:47:44Z"
@@ -2186,6 +2521,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test --workspace --lib (pass, exit 0); cargo run -p tul-lint (0 error(s), 3 pre-existing W003); grep is_retro/is_orbit (0 matches); theme-pack-rs wasm32 --offline build (pass)",
       "created_at": "2026-12-16T20:33:54Z",
       "updated_at": "2026-12-16T20:51:40Z"
@@ -2200,6 +2537,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test --workspace --lib (pass, exit 0); cargo run -p tul-lint (0 error(s), 3 pre-existing W003)",
       "created_at": "2026-12-16T20:33:55Z",
       "updated_at": "2026-12-16T20:56:30Z"
@@ -2214,6 +2553,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test --workspace --lib (pass, exit 0 including tul-plugin-host 11/11); cargo run -p tul-lint (0 error(s), 3 pre-existing W003); all 4 WASM plugins rebuilt cleanly",
       "created_at": "2026-12-16T20:33:55Z",
       "updated_at": "2026-12-16T21:02:05Z"
@@ -2228,6 +2569,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo run -p tul-lint -- --strict (0 error(s), 0 warning(s)); cargo test --workspace --lib (pass, exit 0); zero cx.observe(&studio)",
       "created_at": "2026-12-16T20:33:55Z",
       "updated_at": "2026-12-16T21:08:31Z"
@@ -2242,6 +2585,8 @@
       "owner": "agent",
       "crate_scope": "crates/tul-ui/src/context_menu.rs, crates/tul-studio/src/studio/tooltip.rs",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-ui --lib (6/6 ok) && cargo test -p tul-studio --lib tooltip (2/2 ok)",
       "created_at": "2026-12-16T21:11:01Z",
       "updated_at": "2026-12-16T21:20:04Z"
@@ -2256,6 +2601,8 @@
       "owner": "agent",
       "crate_scope": "crates/tul-studio/src/studio/menus.rs, actions.rs, root.rs",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (61/61 ok, zero warnings)",
       "created_at": "2026-12-16T21:11:01Z",
       "updated_at": "2026-12-16T21:25:57Z"
@@ -2270,6 +2617,8 @@
       "owner": "agent",
       "crate_scope": "crates/tul-gpui/src/views/workspace.rs, crates/tul-studio/src/studio/panels/{project_files.rs,file_editor/,terminal.rs}",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (61/61 ok)",
       "created_at": "2026-12-16T21:11:01Z",
       "updated_at": "2026-12-16T21:29:15Z"
@@ -2284,6 +2633,8 @@
       "owner": "agent",
       "crate_scope": "crates/tul-studio/src/studio/panels/{file_editor/diff_view.rs,search_replace.rs,debugger.rs,console.rs,inspector.rs}",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-lint --strict (0 errors, 0 warnings) && cargo test -p tul-studio --lib (61/61 ok)",
       "created_at": "2026-12-16T21:11:01Z",
       "updated_at": "2026-12-16T21:32:02Z"
@@ -2298,6 +2649,8 @@
       "owner": "agent",
       "crate_scope": "crates/tul-studio/src/studio/**, crates/tul-gpui/src/views/stack.rs, plugins/*",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "TOTAL UNCOVERED Button::new: 0; tul-lint --strict: 0 errors, 0 warnings; cargo test --workspace --lib: 134 passed, 0 failed across 11 crates (ran with BypassSandbox for ps check); rebuilt git-studio-rs, tul-plan-rs, acp-chat-go WASM plugins",
       "created_at": "2026-12-16T21:11:01Z",
       "updated_at": "2026-12-16T21:37:02Z"
@@ -2312,6 +2665,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-lint --strict (0 errors, 0 warnings) & cargo test -p tul-studio --lib file_editor -> 1 passed, 0 failed",
       "created_at": "2026-12-16T21:55:41Z",
       "updated_at": "2026-12-16T22:12:45Z"
@@ -2326,6 +2681,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-plugin-host --lib (11 passed) & cargo test -p tul-studio --lib (62 passed, 0 failed)",
       "created_at": "2026-12-16T21:58:26Z",
       "updated_at": "2026-12-16T22:13:49Z"
@@ -2340,6 +2697,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-lint --strict (0 errors, 0 warnings) & cargo test -p tul-studio --lib plugin_panel -> 1 passed, 0 failed",
       "created_at": "2026-12-16T21:59:56Z",
       "updated_at": "2026-12-16T22:11:36Z"
@@ -2354,6 +2713,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib project_files -> 1 passed, 0 failed",
       "created_at": "2026-12-16T22:01:12Z",
       "updated_at": "2026-12-16T22:10:40Z"
@@ -2368,6 +2729,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test --offline in plugins/git-studio-rs (2 passed) & cargo build --offline --target wasm32-unknown-unknown --release -> plugin.wasm",
       "created_at": "2026-12-16T22:02:28Z",
       "updated_at": "2026-12-16T22:14:38Z"
@@ -2382,6 +2745,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "go test -v ./... (2 passed) & GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o plugin.wasm .",
       "created_at": "2026-12-16T22:03:50Z",
       "updated_at": "2026-12-16T22:11:12Z"
@@ -2396,6 +2761,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (65 passed, 0 failed)",
       "created_at": "2026-12-16T22:35:43Z",
       "updated_at": "2026-12-17T02:14:34Z"
@@ -2410,6 +2777,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (65 passed, 0 failed)",
       "created_at": "2026-12-16T22:36:35Z",
       "updated_at": "2026-12-17T02:14:34Z"
@@ -2424,6 +2793,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "WCAG contrast check (min 4.67:1 across all 6 themes/surfaces) & cargo test -p tul-studio --lib (65 passed, 0 failed)",
       "created_at": "2026-12-16T22:42:10Z",
       "updated_at": "2026-12-17T02:14:34Z"
@@ -2438,6 +2809,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (65 passed, 0 failed)",
       "created_at": "2026-12-16T22:43:15Z",
       "updated_at": "2026-12-17T02:14:35Z"
@@ -2452,6 +2825,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (65 passed, 0 failed)",
       "created_at": "2026-12-16T22:47:00Z",
       "updated_at": "2026-12-17T02:14:35Z"
@@ -2466,6 +2841,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (65 passed, 0 failed)",
       "created_at": "2026-12-16T22:49:37Z",
       "updated_at": "2026-12-17T02:14:35Z"
@@ -2480,6 +2857,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib && cargo test -p tul-ui --lib (71 passed)",
       "created_at": "2026-12-16T22:52:05Z",
       "updated_at": "2026-12-17T02:14:35Z"
@@ -2494,6 +2873,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (search_everywhere_prioritizes_exact_matches_over_type passed)",
       "created_at": "2026-12-16T22:53:22Z",
       "updated_at": "2026-12-17T02:14:35Z"
@@ -2508,6 +2889,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (settings_panel_renders_all_categories_and_palette_without_panicking passed)",
       "created_at": "2026-12-16T22:54:24Z",
       "updated_at": "2026-12-17T02:14:35Z"
@@ -2522,6 +2905,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib (65 passed, 0 failed)",
       "created_at": "2026-12-17T01:58:39Z",
       "updated_at": "2026-12-17T02:14:35Z"
@@ -2536,6 +2921,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-lint --strict; cargo test -p tul-plugin-host --lib (12 passed); cargo test -p tul-studio --lib (71 passed)",
       "created_at": "2026-12-17T02:11:04Z",
       "updated_at": "2026-12-23T07:47:17Z"
@@ -2550,6 +2937,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "theme-designer-rs offline WASM + unit test (1 passed); tul-plugin-host host_preview_theme test (14 passed)",
       "created_at": "2026-12-17T02:12:06Z",
       "updated_at": "2026-12-23T07:56:22Z"
@@ -2564,6 +2953,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-lint --strict (0 errors); cargo test -p tul-studio --lib (70 passed)",
       "created_at": "2026-12-17T05:14:31Z",
       "updated_at": "2026-12-23T07:43:54Z"
@@ -2578,6 +2969,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-lint --strict; cargo test -p tul-studio --lib (all passed incl. local_history tests)",
       "created_at": "2026-12-17T05:15:26Z",
       "updated_at": "2026-12-23T07:50:14Z"
@@ -2592,6 +2985,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-lint --strict (0 errors); stack.rs unit test updated",
       "created_at": "2026-12-17T05:17:50Z",
       "updated_at": "2026-12-23T07:43:54Z"
@@ -2606,6 +3001,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib edit_helper_tests (70 passed)",
       "created_at": "2026-12-17T05:18:44Z",
       "updated_at": "2026-12-23T07:43:54Z"
@@ -2620,6 +3017,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "",
       "created_at": "2026-12-17T05:20:26Z",
       "updated_at": "2026-12-23T07:33:13Z"
@@ -2634,6 +3033,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-lint --strict (0 errors); cargo test -p tul-studio --lib (70 passed)",
       "created_at": "2026-12-17T05:21:23Z",
       "updated_at": "2026-12-23T07:43:54Z"
@@ -2648,6 +3049,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "rust-lang-rs offline WASM; tul-plugin-host loads_real_rust_lang_wasm_plugin (14 passed); tul-studio rust_lsp_requires_rust_lang_plugin_spec (77 passed)",
       "created_at": "2026-12-17T05:25:09Z",
       "updated_at": "2026-12-23T07:56:22Z"
@@ -2662,6 +3065,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-lint --strict; cargo test -p tul-plugin-abi --lib (3); tul-plugin-host --lib (14); tul-studio --lib (77); theme-pack-rs WASM offline",
       "created_at": "2026-12-17T05:27:45Z",
       "updated_at": "2026-12-23T07:56:22Z"
@@ -2676,6 +3081,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-lint --strict (0 errors); cargo test -p tul-studio --lib (70 passed)",
       "created_at": "2026-12-17T05:54:12Z",
       "updated_at": "2026-12-23T07:43:54Z"
@@ -2690,6 +3097,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "go test ./... (ok 0.513s), GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o plugin.wasm ., cargo test -p tul-plugin-host --lib (11 passed)",
       "created_at": "2026-12-17T06:02:01Z",
       "updated_at": "2026-12-17T06:02:33Z"
@@ -2704,6 +3113,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "tul-lint --strict; cargo test -p tul-studio --lib (all passed incl. groups_sorts_dedups_and_extracts_line_previews)",
       "created_at": "2026-12-17T17:29:59Z",
       "updated_at": "2026-12-23T07:50:14Z"
@@ -2718,6 +3129,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "go test -v ./... (4 passed); go build -buildmode=c-shared -o plugin.wasm .; tul-plugin-host tests (12 passed)",
       "created_at": "2026-12-17T17:36:52Z",
       "updated_at": "2026-12-23T07:47:17Z"
@@ -2732,6 +3145,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib resolves_plugin_markdown_links (71 passed)",
       "created_at": "2026-12-17T17:37:56Z",
       "updated_at": "2026-12-23T07:47:17Z"
@@ -2746,6 +3161,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "cargo test -p tul-studio --lib edit_helper_tests (70 passed)",
       "created_at": "2026-12-19T19:20:48Z",
       "updated_at": "2026-12-23T07:43:54Z"
@@ -2760,6 +3177,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "theme-pack-rs wasm release ok; tul-lint --strict 0/0; tul-plugin-abi 3/3; tul-plugin-host 14/14; tul-studio 78/78",
       "created_at": "2026-12-23T10:43:43Z",
       "updated_at": "2026-12-23T10:45:23Z"
@@ -2774,6 +3193,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "edited tul-plugin-abi & tul-plugin-sdk (tests run in T-176)",
       "created_at": "2026-12-23T10:53:10Z",
       "updated_at": "2026-12-23T10:53:53Z"
@@ -2788,6 +3209,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "edited plugin_panel.rs (tests run in T-176)",
       "created_at": "2026-12-23T10:53:10Z",
       "updated_at": "2026-12-23T10:55:01Z"
@@ -2802,6 +3225,8 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "edited plugins/theme-designer-rs/src/lib.rs (tests & WASM build in T-176)",
       "created_at": "2026-12-23T10:53:10Z",
       "updated_at": "2026-12-23T10:55:06Z"
@@ -2816,9 +3241,406 @@
       "owner": "agent",
       "crate_scope": "",
       "files": [],
+      "depends_on": [],
+      "commit": "",
       "verification": "theme-designer-rs 3/3 + wasm release ok; tul-lint --strict 0/0; tul-plugin-abi 4/4; tul-plugin-host 14/14; tul-studio 79/79",
       "created_at": "2026-12-23T10:53:10Z",
       "updated_at": "2026-12-23T10:56:19Z"
+    },
+    {
+      "id": "T-177",
+      "plan_id": "P-38",
+      "title": "Draft Spec for feedback-steer-rs (quick-capture UX, context auto-capture, routing to tul-plan)",
+      "description": "",
+      "status": "done",
+      "priority": "p2",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "depends_on": [],
+      "commit": "",
+      "verification": "tul-plan spec sync P-38 --dry-run matched=4 unmatched=0",
+      "created_at": "2026-12-23T20:27:15Z",
+      "updated_at": "2026-12-23T20:57:21Z"
+    },
+    {
+      "id": "T-178",
+      "plan_id": "P-38",
+      "title": "Implement plugins/feedback-steer-rs quick-capture panel & Cmd+Shift+. / Tools menu command with plan selector, kind (P1 Task / Bug / Steering Note), and priority",
+      "description": "",
+      "status": "done",
+      "priority": "p2",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "depends_on": [],
+      "commit": "",
+      "verification": "feedback-steer-rs 4/4 + offline wasm32 release ok; tul-plugin-abi 5/5; tul-plugin-host 16/16; tul-plugin-sdk 1/1; tul-studio 81/81; tul-lint --strict 0/0; workspace --lib ok (2 sandbox-only skipped: ps, dlv dap)",
+      "created_at": "2026-12-23T20:27:15Z",
+      "updated_at": "2026-12-23T21:01:23Z"
+    },
+    {
+      "id": "T-179",
+      "plan_id": "P-38",
+      "title": "Auto-attach active context (active file path, workspace root, active theme/panel) and optional screenshot/selection snippet to captured feedback items",
+      "description": "",
+      "status": "done",
+      "priority": "p2",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "depends_on": [],
+      "commit": "",
+      "verification": "feedback-steer-rs 4/4 + offline wasm32 release ok; tul-plugin-abi 5/5; tul-plugin-host 16/16; tul-plugin-sdk 1/1; tul-studio 81/81; tul-lint --strict 0/0; workspace --lib ok (2 sandbox-only skipped: ps, dlv dap)",
+      "created_at": "2026-12-23T20:27:15Z",
+      "updated_at": "2026-12-23T21:01:23Z"
+    },
+    {
+      "id": "T-180",
+      "plan_id": "P-38",
+      "title": "Add one-click Send to Active Agent / Hand Off action that appends a structured human steering note and copies/routes a concise prompt",
+      "description": "",
+      "status": "done",
+      "priority": "p2",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "depends_on": [],
+      "commit": "",
+      "verification": "feedback-steer-rs 4/4 + offline wasm32 release ok; tul-plugin-abi 5/5; tul-plugin-host 16/16; tul-plugin-sdk 1/1; tul-studio 81/81; tul-lint --strict 0/0; workspace --lib ok (2 sandbox-only skipped: ps, dlv dap)",
+      "created_at": "2026-12-23T20:27:15Z",
+      "updated_at": "2026-12-23T21:01:23Z"
+    },
+    {
+      "id": "T-181",
+      "plan_id": "P-36",
+      "title": "Wave A: Lockfile, schema extensions, legacy ack migration, dep validation & Spec Kit helpers",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "crates/tul-plan",
+      "files": [
+        "crates/tul-plan/src/store.rs",
+        "crates/tul-plan/src/main.rs",
+        "crates/tul-plan/src/server.rs",
+        "crates/tul-plan/src/web/index.html",
+        "AGENTS.md",
+        ".agents/skills/spec-driven-development/SKILL.md"
+      ],
+      "depends_on": [],
+      "commit": "0e7846a",
+      "verification": "cargo test -p tul-plan (13/13 passed, 0 warnings); cargo build -p tul-plan; cargo run -p tul-lint -- --strict (0 errors, 0 warnings); orient/status --compact/search/status --json smoke tests passed",
+      "created_at": "2026-12-23T20:36:37Z",
+      "updated_at": "2026-12-23T20:40:36Z"
+    },
+    {
+      "id": "T-182",
+      "plan_id": "P-36",
+      "title": "Wave B: CLI filters, search, orient, status --compact, batch start/done & --id-only",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "crates/tul-plan",
+      "files": [
+        "crates/tul-plan/src/store.rs",
+        "crates/tul-plan/src/main.rs",
+        "crates/tul-plan/src/server.rs",
+        "crates/tul-plan/src/web/index.html",
+        "AGENTS.md",
+        ".agents/skills/spec-driven-development/SKILL.md"
+      ],
+      "depends_on": [],
+      "commit": "0e7846a",
+      "verification": "cargo test -p tul-plan (13/13 passed, 0 warnings); cargo build -p tul-plan; cargo run -p tul-lint -- --strict (0 errors, 0 warnings); orient/status --compact/search/status --json smoke tests passed",
+      "created_at": "2026-12-23T20:36:37Z",
+      "updated_at": "2026-12-23T20:40:36Z"
+    },
+    {
+      "id": "T-183",
+      "plan_id": "P-36",
+      "title": "Wave C: Explicit note ack, task import --dry-run, spec sync --dry-run & spec check",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "crates/tul-plan",
+      "files": [
+        "crates/tul-plan/src/store.rs",
+        "crates/tul-plan/src/main.rs",
+        "crates/tul-plan/src/server.rs",
+        "crates/tul-plan/src/web/index.html",
+        "AGENTS.md",
+        ".agents/skills/spec-driven-development/SKILL.md"
+      ],
+      "depends_on": [],
+      "commit": "0e7846a",
+      "verification": "cargo test -p tul-plan (13/13 passed, 0 warnings); cargo build -p tul-plan; cargo run -p tul-lint -- --strict (0 errors, 0 warnings); orient/status --compact/search/status --json smoke tests passed",
+      "created_at": "2026-12-23T20:36:37Z",
+      "updated_at": "2026-12-23T20:40:36Z"
+    },
+    {
+      "id": "T-184",
+      "plan_id": "P-36",
+      "title": "Wave D: REST API locked mutations, Web UI parity, tests, rebuild & SDD doc updates",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "crates/tul-plan",
+      "files": [
+        "crates/tul-plan/src/store.rs",
+        "crates/tul-plan/src/main.rs",
+        "crates/tul-plan/src/server.rs",
+        "crates/tul-plan/src/web/index.html",
+        "AGENTS.md",
+        ".agents/skills/spec-driven-development/SKILL.md"
+      ],
+      "depends_on": [],
+      "commit": "0e7846a",
+      "verification": "cargo test -p tul-plan (13/13 passed, 0 warnings); cargo build -p tul-plan; cargo run -p tul-lint -- --strict (0 errors, 0 warnings); orient/status --compact/search/status --json smoke tests passed",
+      "created_at": "2026-12-23T20:36:37Z",
+      "updated_at": "2026-12-23T20:40:36Z"
+    },
+    {
+      "id": "T-185",
+      "plan_id": null,
+      "title": "Add boy-scout-rule skill and enforce Boy Scout Rule in AGENTS.md",
+      "description": "",
+      "status": "done",
+      "priority": "p2",
+      "owner": "agent",
+      "crate_scope": ".agents/skills, AGENTS.md",
+      "files": [
+        ".agents/skills/boy-scout-rule/SKILL.md",
+        "AGENTS.md"
+      ],
+      "depends_on": [],
+      "commit": "",
+      "verification": "tul-lint --strict (0 errors, 0 warnings); verified skill frontmatter and AGENTS.md rule",
+      "created_at": "2026-12-23T20:45:28Z",
+      "updated_at": "2026-12-23T20:45:34Z"
+    },
+    {
+      "id": "T-186",
+      "plan_id": "P-37",
+      "title": "tul-core/tul-gpui: stack schema should have a property that lets you disable the splitting of a particular stack in certian directions (array representing set of directions in which split is disabled) and also have the option of disabling all splitting for a certain stack, apply this setting for left and right tul studio sidebar stacks (split disabled)",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "depends_on": [],
+      "commit": "",
+      "verification": "cargo test -p tul-core --tests (54/54 ok) && cargo test -p tul-paint --bins (16/16 ok)",
+      "created_at": "2026-12-23T23:52:07Z",
+      "updated_at": "2026-12-24T02:16:24Z"
+    },
+    {
+      "id": "T-187",
+      "plan_id": "P-37",
+      "title": "for the quick add textboxes in tul plan and feedback plugins they should expand to textareas, also this should happen for the chat input in acp plugin",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "depends_on": [],
+      "commit": "",
+      "verification": "tul-plugin-abi 5/5 ok; tul-plugin-host 16/16 ok; tul-studio 85/85 ok; tul-plan-rs 2/2 ok + WASM; feedback-steer-rs 4/4 ok + WASM; acp-chat-go go test ok + WASM; tul-lint --strict 0/0",
+      "created_at": "2026-12-23T23:55:04Z",
+      "updated_at": "2026-12-24T02:23:39Z"
+    },
+    {
+      "id": "T-188",
+      "plan_id": "P-37",
+      "title": "font weights render differently in the svg tab titles for vertical stack when compared to regular text elements in horizontal tabs",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "depends_on": [],
+      "commit": "",
+      "verification": "cargo test --workspace --exclude libdevtuls --exclude tul-dap --lib (tul-gpui 19/19 ok, tul-plugin-abi 5/5 ok, tul-studio 85/85 ok); theme-designer-rs 3/3 ok + WASM rebuilt; tul-lint --strict 0/0",
+      "created_at": "2026-12-23T23:57:10Z",
+      "updated_at": "2026-12-24T02:23:39Z"
+    },
+    {
+      "id": "T-189",
+      "plan_id": "P-37",
+      "title": "tul-core/tul-gpui: stack schema shoud have an option to prevent dropping other tabs into stack (example: headless tools sidebar stack in tul-paint)",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "depends_on": [],
+      "commit": "",
+      "verification": "cargo test -p tul-core --tests (54/54 ok) && cargo test -p tul-paint --bins (16/16 ok)",
+      "created_at": "2026-12-24T00:00:30Z",
+      "updated_at": "2026-12-24T02:16:24Z"
+    },
+    {
+      "id": "T-190",
+      "plan_id": "P-37",
+      "title": "when openening another project folder ask the user if they want to open it in a new window or the same window and when the project opens do not keep the open tabs and layout config from the old one",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "depends_on": [],
+      "commit": "",
+      "verification": "cargo test --workspace --exclude libdevtuls --exclude tul-dap --lib (tul-studio 85/85 ok); studio_sidebar_stacks_disable_splitting_while_center_allows_it ok; cargo build -p tul-studio ok; tul-lint --strict 0/0",
+      "created_at": "2026-12-24T00:02:30Z",
+      "updated_at": "2026-12-24T02:23:39Z"
+    },
+    {
+      "id": "T-191",
+      "plan_id": "P-37",
+      "title": "after implementing t-190 ad a merge all project windows into a single window with tabs on top to select project (Intellij style)",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "depends_on": [],
+      "commit": "",
+      "verification": "cargo test --workspace --exclude libdevtuls --exclude tul-dap --lib (tul-studio 85/85 ok); studio_sidebar_stacks_disable_splitting_while_center_allows_it ok; cargo build -p tul-studio ok; tul-lint --strict 0/0",
+      "created_at": "2026-12-24T00:04:41Z",
+      "updated_at": "2026-12-24T02:23:39Z"
+    },
+    {
+      "id": "T-192",
+      "plan_id": "P-37",
+      "title": "tab gap theme property should also set tab gap for vertical tabs",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "depends_on": [],
+      "commit": "",
+      "verification": "cargo test --workspace --exclude libdevtuls --exclude tul-dap --lib (tul-gpui 19/19 ok, tul-plugin-abi 5/5 ok, tul-studio 85/85 ok); theme-designer-rs 3/3 ok + WASM rebuilt; tul-lint --strict 0/0",
+      "created_at": "2026-12-24T00:06:03Z",
+      "updated_at": "2026-12-24T02:23:39Z"
+    },
+    {
+      "id": "T-193",
+      "plan_id": "P-37",
+      "title": "for vertical tabs close button has too much padding, it shoud have just as much as horizontal ones",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "depends_on": [],
+      "commit": "",
+      "verification": "cargo test --workspace --exclude libdevtuls --exclude tul-dap --lib (tul-gpui 19/19 ok, tul-plugin-abi 5/5 ok, tul-studio 85/85 ok); theme-designer-rs 3/3 ok + WASM rebuilt; tul-lint --strict 0/0",
+      "created_at": "2026-12-24T00:07:02Z",
+      "updated_at": "2026-12-24T02:23:39Z"
+    },
+    {
+      "id": "T-194",
+      "plan_id": "P-37",
+      "title": "id on not see any use of the 3d bevel functionality in the retro theme",
+      "description": "",
+      "status": "done",
+      "priority": "p1",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [],
+      "depends_on": [],
+      "commit": "",
+      "verification": "cargo test --workspace --exclude libdevtuls --exclude tul-dap --lib (tul-gpui 19/19 ok, tul-plugin-abi 5/5 ok, tul-studio 85/85 ok); theme-designer-rs 3/3 ok + WASM rebuilt; tul-lint --strict 0/0",
+      "created_at": "2026-12-24T00:07:27Z",
+      "updated_at": "2026-12-24T02:23:39Z"
+    },
+    {
+      "id": "T-195",
+      "plan_id": "P-39",
+      "title": "Configure transparent FullSizeContentView titlebar options with centered traffic lights and app-owned drag in crates/tul-studio/src/studio/window_manager.rs",
+      "description": "",
+      "status": "done",
+      "priority": "p2",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [
+        "crates/tul-studio/src/studio/window_manager.rs",
+        "crates/tul-studio/src/studio/root.rs"
+      ],
+      "depends_on": [],
+      "commit": "",
+      "verification": "cargo test -p tul-studio --lib (89 passed, 0 failed), cargo run -p tul-lint -- --strict (0 errors, 0 warnings), cargo build -p tul-studio (ok), live macOS tul-ctl check (single-project ide-topbar [0,0 1440x34], multi-project ide-project-tabs [0,0 1440x34] + ide-topbar [0,34 1440x34], run-config popover items y=96..240)",
+      "created_at": "2026-12-24T02:47:01Z",
+      "updated_at": "2026-12-24T02:54:42Z"
+    },
+    {
+      "id": "T-196",
+      "plan_id": "P-39",
+      "title": "Implement integrated titlebar drag, double-click zoom, and dynamic fullscreen traffic-light inset for single-project (ide-topbar) and multi-project (ide-project-tabs) modes in crates/tul-studio/src/studio/root.rs",
+      "description": "",
+      "status": "done",
+      "priority": "p2",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [
+        "crates/tul-studio/src/studio/window_manager.rs",
+        "crates/tul-studio/src/studio/root.rs"
+      ],
+      "depends_on": [],
+      "commit": "",
+      "verification": "cargo test -p tul-studio --lib (89 passed, 0 failed), cargo run -p tul-lint -- --strict (0 errors, 0 warnings), cargo build -p tul-studio (ok), live macOS tul-ctl check (single-project ide-topbar [0,0 1440x34], multi-project ide-project-tabs [0,0 1440x34] + ide-topbar [0,34 1440x34], run-config popover items y=96..240)",
+      "created_at": "2026-12-24T02:47:01Z",
+      "updated_at": "2026-12-24T02:54:42Z"
+    },
+    {
+      "id": "T-197",
+      "plan_id": "P-39",
+      "title": "Ensure interactive top-bar controls and project tabs prevent accidental window moves/zooms and preserve all tul-ctl element IDs and popover alignment",
+      "description": "",
+      "status": "done",
+      "priority": "p2",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [
+        "crates/tul-studio/src/studio/window_manager.rs",
+        "crates/tul-studio/src/studio/root.rs"
+      ],
+      "depends_on": [],
+      "commit": "",
+      "verification": "cargo test -p tul-studio --lib (89 passed, 0 failed), cargo run -p tul-lint -- --strict (0 errors, 0 warnings), cargo build -p tul-studio (ok), live macOS tul-ctl check (single-project ide-topbar [0,0 1440x34], multi-project ide-project-tabs [0,0 1440x34] + ide-topbar [0,34 1440x34], run-config popover items y=96..240)",
+      "created_at": "2026-12-24T02:47:01Z",
+      "updated_at": "2026-12-24T02:54:42Z"
+    },
+    {
+      "id": "T-198",
+      "plan_id": "P-39",
+      "title": "Add unit tests for titlebar options, fullscreen inset collapse, and single/multi-project top-row layout, then verify with cargo test, tul-lint --strict, and live macOS inspection",
+      "description": "",
+      "status": "done",
+      "priority": "p2",
+      "owner": "agent",
+      "crate_scope": "",
+      "files": [
+        "crates/tul-studio/src/studio/window_manager.rs",
+        "crates/tul-studio/src/studio/root.rs"
+      ],
+      "depends_on": [],
+      "commit": "",
+      "verification": "cargo test -p tul-studio --lib (89 passed, 0 failed), cargo run -p tul-lint -- --strict (0 errors, 0 warnings), cargo build -p tul-studio (ok), live macOS tul-ctl check (single-project ide-topbar [0,0 1440x34], multi-project ide-project-tabs [0,0 1440x34] + ide-topbar [0,34 1440x34], run-config popover items y=96..240)",
+      "created_at": "2026-12-24T02:47:01Z",
+      "updated_at": "2026-12-24T02:54:42Z"
     }
   ],
   "problems": [
@@ -2957,6 +3779,7 @@
       "author": "agent",
       "kind": "decision",
       "body": "Initialized unified planning notebook from multi-persona review (review-analysis.html & roadmap.html). Phase 0 P0 security and crash fixes are prioritized first.",
+      "acked": true,
       "created_at": "2026-12-11T01:03:34Z"
     },
     {
@@ -2966,6 +3789,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed T-1, T-3, T-4 (resolved B-1 and B-3). Remaining in Phase 0: T-2 / B-2 (replace stty shelling in tty.rs).",
+      "acked": true,
       "created_at": "2026-12-11T01:12:36Z"
     },
     {
@@ -2975,6 +3799,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Phase 0 (P-1) completed: all 4 tasks (T-1..T-4) done and all 3 critical problems (B-1..B-3) resolved. Activated P-2 (Phase 1).",
+      "acked": true,
       "created_at": "2026-12-11T01:18:00Z"
     },
     {
@@ -2984,6 +3809,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed Phase 1 Sprint 1 (T-5, T-7, T-8): LSP UTF-16 + root_epoch + async shutdown, tul-ctl RAII viewport restore + contrast fail-on + single-PNG audit + eval -- + finite checks, tul-gpui maximized focus guard + hover contrast + toast accent bar. Next in P-2: clap migration, off-UI-thread FS/PNG/idle-poll removal, focus-scoped keybindings.",
+      "acked": true,
       "created_at": "2026-12-11T01:21:53Z"
     },
     {
@@ -2993,6 +3819,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed Phase 1 Sprint 2 (T-9, T-10): tul-gpui focus-scoped keybindings + PopoutWorkspaceView actions + Esc cancel + listener unsubscribe; tul-studio did_close + atomic save + async perf timer + adaptive poll.",
+      "acked": true,
       "created_at": "2026-12-11T01:24:39Z"
     },
     {
@@ -3002,6 +3829,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Phase 1 (P-2) completed: all 7 tasks (T-5, T-7..T-12) done across tul-ctl, tul-studio, and tul-gpui. Activated P-3 (Phase 2: Architecture Decoupling & Test Hardening).",
+      "acked": true,
       "created_at": "2026-12-11T01:26:41Z"
     },
     {
@@ -3011,6 +3839,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed T-6: feature-gated gpui-kit in libdevtuls, extracted crates/tul-dap, and extracted standalone crates/tul-ctl with zero GPUI or tree-sitter dependencies.",
+      "acked": true,
       "created_at": "2026-12-11T01:30:02Z"
     },
     {
@@ -3020,6 +3849,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed Phase 2 Sprint 2 (T-13, T-14): extensible Theme override API in tul-gpui and mock-pipe DAP/LSP + tul-ctl unit tests (45 passing tests across tul-gpui, tul-ctl, tul-dap, and tul-studio --lib).",
+      "acked": true,
       "created_at": "2026-12-11T01:32:56Z"
     },
     {
@@ -3029,6 +3859,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed Phase 2 Sprint 3 (T-15, T-16): TUL_CACHE_DIR isolation, atomic 0o600 session/target files, poison-safe DAP/LSP locks, and tul-ctl doctor preflight command.",
+      "acked": true,
       "created_at": "2026-12-11T01:35:34Z"
     },
     {
@@ -3038,6 +3869,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Phase 2 (P-3) completed: all 5 tasks (T-6, T-13..T-18) done! Standalone tul-ctl/tul-dap crates, extensible Theme API, TUL_CACHE_DIR + atomic 0o600 files, tul-ctl doctor, WeakEntity cycle fix, tul-lint, and CI workflow.",
+      "acked": true,
       "created_at": "2026-12-11T01:37:59Z"
     },
     {
@@ -3047,6 +3879,7 @@
       "author": "agent",
       "kind": "decision",
       "body": "Reflected on tul-plan usage: upgraded CLI with concise output, task start/done, next command, and status rollup; upgraded web UI with Escape/backdrop modal close, plan filtering across Problems/Notes, and human note highlights. Defined P-4 Sprint 1 (T-19, T-20).",
+      "acked": true,
       "created_at": "2026-12-11T01:42:50Z"
     },
     {
@@ -3056,6 +3889,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed Phase 3 Sprint 1 (T-19 SARIF/JUnit audit exports, T-20 middle-click tab close).",
+      "acked": true,
       "created_at": "2026-12-11T01:43:41Z"
     },
     {
@@ -3065,6 +3899,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed Sprint 1: registered P-5/P-6/P-7, shipped tul-layout-fuzz (5000 ops), xcheck + tul-lint v2 (0 errors/0 warnings), and published Web-Dev UX & Desktop UX research docs.",
+      "acked": true,
       "created_at": "2026-12-11T01:54:19Z"
     },
     {
@@ -3074,6 +3909,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed Sprint 2: created crates/tul-ui, migrated tul-paint/tul-studio/tul-demo, and added UiGalleryView in tul-demo.",
+      "acked": true,
       "created_at": "2026-12-11T02:02:53Z"
     },
     {
@@ -3083,6 +3919,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed Sprint 3: shipped T-24 (tul-proto-lab replay), T-25 (tul-ctl run-suite), T-26 (tul-ctl matrix), and T-27 (crates/tul-mcp). All 7 P-5 Aid Tools complete!",
+      "acked": true,
       "created_at": "2026-12-11T02:05:51Z"
     },
     {
@@ -3092,6 +3929,7 @@
       "author": "agent",
       "kind": "decision",
       "body": "WASM Plugin API stack: wasmi + JSON/linear-memory ABI + Go 1.25 (GOOS=wasip1 GOARCH=wasm -buildmode=c-shared with //go:wasmexport) integrating with agy acp --stdio.",
+      "acked": true,
       "created_at": "2026-12-11T02:49:10Z"
     },
     {
@@ -3101,6 +3939,7 @@
       "author": "agent",
       "kind": "decision",
       "body": "Grand Vision registered across 4 Horizons (P-9..P-12): (1) Unified App SDK & Design System, (2) Daily-Driver Enterprise Workbench, (3) Capability-Sandboxed WASM Extension Ecosystem, (4) AI-Native & Inspectable Desktop Userspace.",
+      "acked": true,
       "created_at": "2026-12-11T03:00:56Z"
     },
     {
@@ -3110,6 +3949,7 @@
       "author": "agent",
       "kind": "decision",
       "body": "System-toolkit architecture for tul-ui: 3-tier split — Layer 0 (semantic tokens, 3 densities: Shell 36px / Comfortable 30px / Compact 24px, neutral & vibrancy surfaces), Layer 1 (domain-agnostic tul-ui core for Shell, Settings, File Manager, Media, IDE with AccessKit, virtualization, i18n, and libdevtuls semantics), Layer 2 (optional domain kits: tul-ui-shell, tul-ui-media, tul-ui-dev).",
+      "acked": true,
       "created_at": "2026-12-11T03:06:07Z"
     },
     {
@@ -3119,6 +3959,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed P-8 Sprint 1: authored MANIFESTO.md & docs/manifesto.html, shipped crates/tul-plugin-abi and crates/tul-plugin-host (wasmi, fuel/memory caps, WASI stubs, capability-gated host imports & RAII tool_runners).",
+      "acked": true,
       "created_at": "2026-12-11T15:50:40Z"
     },
     {
@@ -3128,6 +3969,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed P-13: shipped crates/tul-style (CSS cascade, specificity, var() inheritance & epoch cache), crates/tul-store (Redux store, slice selectors, middleware, undo/redo/jump_to), and tul-ui/tul-demo integration.",
+      "acked": true,
       "created_at": "2026-12-11T16:25:42Z"
     },
     {
@@ -3137,6 +3979,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed P-8: PluginPanelView scoped GPUI renderer, Settings Plugins category, plugin themes & stack tabs, and Go 1.25 WASM ACP AI Chat PoC (agy acp --stdio).",
+      "acked": true,
       "created_at": "2026-12-11T16:32:01Z"
     },
     {
@@ -3146,6 +3989,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed P-14: Zed-style Go 1.25 ACP Agent Panel with threads, KV persistence, streaming thoughts/plans/tools, inline permissions, copyable Markdown code blocks, active-file context chip, and Stop/Cancel.",
+      "acked": true,
       "created_at": "2026-12-11T16:50:34Z"
     },
     {
@@ -3155,6 +3999,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added native GPUI Markdown rendering (TextView::markdown), single-line status bar truncation, Reconnect button label, and Antigravity CLI MCP server discovery (~/.gemini/config/mcp_config.json -> session/new mcpServers).",
+      "acked": true,
       "created_at": "2026-12-11T17:03:05Z"
     },
     {
@@ -3164,6 +4009,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Fixed centered Connect button when connected (shows Ready empty state), added dynamic ACP settings (Model, Effort, Modes, ConfigOptions, Usage), and added local + ACP / slash commands.",
+      "acked": true,
       "created_at": "2026-12-11T17:09:20Z"
     },
     {
@@ -3173,6 +4019,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Implemented end-to-end WASM plugin hot-reload with KV/settings preservation, tul-studio agent commands (plugins.reload, plugins.list, plugins state), tul-ctl reload-plugin, and tul-mcp reload_plugin.",
+      "acked": true,
       "created_at": "2026-12-11T17:18:33Z"
     },
     {
@@ -3182,6 +4029,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Documented all 16 workspace crates, WASM plugin platform & hot-reload, ACP AI chat plugin, DevTools/CLI/MCP, and engineering tools in docs/features.html and updated docs/index.html.",
+      "acked": true,
       "created_at": "2026-12-11T17:25:05Z"
     },
     {
@@ -3191,6 +4039,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Implemented M1 of P-10: real POSIX PTY TerminalManager + ANSI TerminalGrid, named & compound RunConfigStore (.tul-studio/run-configs.json), TerminalPanel GPUI view, layout integration, and DevTools terminal/run_config commands.",
+      "acked": true,
       "created_at": "2026-12-12T23:18:27Z"
     },
     {
@@ -3200,6 +4049,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Overhauled tul-studio UI/UX: added streamlined IDE shell (34px topbar with command palette/Run/Debug/Settings, 64px activity rail, 24px global status bar), rebalanced default layout (Project/Editor/Terminal/Inspector), consolidated Settings into a single searchable page with inline Run Configs & Plugin Reload, and eliminated all audit warnings.",
+      "acked": true,
       "created_at": "2026-12-12T23:29:52Z"
     },
     {
@@ -3209,6 +4059,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Started center editor stack empty; added Sandbox Views buttons (Live Preview, Test Script, Codegen) and de-cluttered Sandbox & File Editor headers; removed Send buttons from AI Chat and Terminal; upgraded TerminalPanel to direct-keystroke interactive PTY with configurable Powerlevel10k/Nerd Font family & size in Settings.",
+      "acked": true,
       "created_at": "2026-12-12T23:48:32Z"
     },
     {
@@ -3218,6 +4069,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Upgraded TerminalGrid to a 2D rows x cols VT100/xterm ScreenBuffer with alternate screen (?1049h/?1049l), 2D cursor positioning (H/f/A/B/C/D/E/F/G/d/s/u), scroll regions (r/S/T/L/M), DEC line-drawing charset (ESC ( 0), cursor visibility (?25h/?25l), DECCKM (?1h/?1l), and F1-F10 keys in TerminalPanel so full-screen TUIs like Midnight Commander render cleanly.",
+      "acked": true,
       "created_at": "2026-12-13T00:05:45Z"
     },
     {
@@ -3227,6 +4079,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Converted terminal shells and Run Config shells into first-class tul-core layout stack tabs (with per-tab session_id state, Drop PTY cleanup, per-session resize_session, and component-namespaced toolbar IDs).",
+      "acked": true,
       "created_at": "2026-12-13T00:42:18Z"
     },
     {
@@ -3236,6 +4089,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Implemented .tulstudio/ project state persistence, disk-backed project-scoped plugin KV for AI chat history, and enterpise-style run configurations in the topbar and Settings.",
+      "acked": true,
       "created_at": "2026-12-13T00:57:23Z"
     },
     {
@@ -3245,6 +4099,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Fixed all Run Config E2E bugs and verified end-to-end against live studio-manual.",
+      "acked": true,
       "created_at": "2026-12-13T01:10:08Z"
     },
     {
@@ -3254,6 +4109,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Persisted acp-chat-go model_id, effort, mode, include_active_file, and config_values in project-scoped KV (model_settings_v1) and re-applied them on ACP session/new.",
+      "acked": true,
       "created_at": "2026-12-13T01:25:23Z"
     },
     {
@@ -3263,6 +4119,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added Rust WASM plugin go-lang-rs with first-class lsp_servers (gopls) and dap_adapters (dlv) manifest contributions, wired LspKind::Go into LspManager/Settings/FileEditor, and verified live on studio-manual.",
+      "acked": true,
       "created_at": "2026-12-13T01:32:32Z"
     },
     {
@@ -3272,6 +4129,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Enabled tree-sitter-languages + plugin LanguageContribution syntax highlighting, added Delve TCP DAP (--client-addr) support in tul-dap & tul-studio, made go-lang-rs headless with native Run/Debug/Status-Bar integration, and verified Go a+b debugging end-to-end.",
+      "acked": true,
       "created_at": "2026-12-13T11:08:47Z"
     },
     {
@@ -3281,6 +4139,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Created workspace AI skill .agents/skills/tul-studio-run-configs/ with SKILL.md, references/schema.md, and scripts/upsert_run_config.py.",
+      "acked": true,
       "created_at": "2026-12-13T11:13:39Z"
     },
     {
@@ -3290,6 +4149,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Created headless Rust WASM plugin theme-pack-rs with 6 curated themes and surfaced plugin themes in Settings -> Appearance and StudioRootView.",
+      "acked": true,
       "created_at": "2026-12-13T11:22:19Z"
     },
     {
@@ -3299,6 +4159,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Created tul-plugin-sdk (Plugin trait, export_plugin! macro, safe host::* wrappers, HostError, README), added host_error & UiNode builders in tul-plugin-abi, and migrated theme-pack-rs and go-lang-rs.",
+      "acked": true,
       "created_at": "2026-12-13T11:25:46Z"
     },
     {
@@ -3308,6 +4169,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Saved docs/plugin-debugging-plan.md, bound TerminalTab/TerminalBacktab on TerminalPanel key context so Tab/Shift+Tab go to PTY, and replaced clickable dbg-target-select-btn with non-clickable dbg-active-target-pill showing debug_active_target_label.",
+      "acked": true,
       "created_at": "2026-12-13T11:45:31Z"
     },
     {
@@ -3317,6 +4179,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Shifted Debugger from Cargo-target approach to active binary approach (LastDebugLaunch + rerun_last_debug_binary + debug_restart), removed dbg-targets-refresh-btn, and updated Debugger pill fallback.",
+      "acked": true,
       "created_at": "2026-12-13T11:48:56Z"
     },
     {
@@ -3326,6 +4189,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Removed duplicate Debug button (studio-btn-launch-debug) from Sandbox panel and added Pause on start (Stop on Entry) checkbox synced with debug_stop_on_entry and workspace.json.",
+      "acked": true,
       "created_at": "2026-12-13T11:58:15Z"
     },
     {
@@ -3335,6 +4199,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Enabled horizontal scrolling (overflow_x_scroll + h_scroll_handle + whitespace_nowrap + dynamic content_min_w_px) in ProjectFilesPanel.",
+      "acked": true,
       "created_at": "2026-12-13T12:07:28Z"
     },
     {
@@ -3344,6 +4209,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Generated interactive architecture guide docs/tul-studio-architecture.html covering all 41 files (26,319 LOC), StudioState, 13 revision counters, 6 state op modules, 4 subsystems (DAP/LSP/PTY/WASM), all 16 UI panels, threading/polling topology, and architectural hotspots.",
+      "acked": true,
       "created_at": "2026-12-13T20:30:09Z"
     },
     {
@@ -3353,6 +4219,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Blocked scroll-wheel bleed-through on CommandPaletteView backdrop and modal via .occlude() and .on_scroll(stop_propagation).",
+      "acked": true,
       "created_at": "2026-12-15T22:56:31Z"
     },
     {
@@ -3362,6 +4229,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed P-22: updated AGENTS.md with cross-session footgun guardrails, upgraded tul-plan CLI (show, case-insensitive enums, --help, --start, completion hints), and fixed ide-run-config-backdrop scroll bleed + ScriptEditorPanel Drop did_close.",
+      "acked": true,
       "created_at": "2026-12-15T23:20:05Z"
     },
     {
@@ -3371,6 +4239,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Fixed terminal scrolling in vim and alt-screen TUI apps (mouse_modes bitmask, DEC ?1007 alternate scroll mode, fractional scroll accumulator, alt-screen overflow_hidden).",
+      "acked": true,
       "created_at": "2026-12-15T23:22:48Z"
     },
     {
@@ -3380,6 +4249,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Replaced 60ms PTY/LSP/DAP polling with event-driven async_channel wakeups + 8ms burst coalescing.",
+      "acked": true,
       "created_at": "2026-12-15T23:31:21Z"
     },
     {
@@ -3389,6 +4259,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Moved PluginPanelView WASM poll_tick, dispatch_event, and render_panel off the GPUI UI thread onto background_executor with cached Arc<UiNode> snapshots.",
+      "acked": true,
       "created_at": "2026-12-15T23:32:27Z"
     },
     {
@@ -3398,6 +4269,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Replaced hardcoded LspKind slots in LspManager with dynamic HashMap<String, Arc<Mutex<ServerSlot>>> and added LspKind::Plugin(String) with extension-based resolution.",
+      "acked": true,
       "created_at": "2026-12-15T23:34:52Z"
     },
     {
@@ -3407,6 +4279,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added 5 scoped GPUI domain signal entities (EditorDomain, ProjectDomain, DebugDomain, DevToolsDomain, ChromeDomain) to StudioState and migrated FileEditorPanel, ProjectFilesPanel, TerminalPanel, PluginPanelView, and CommandPaletteView off global StudioState observation.",
+      "acked": true,
       "created_at": "2026-12-15T23:37:37Z"
     },
     {
@@ -3416,6 +4289,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Implemented intuitive split-pane Search Everywhere CommandPaletteView backed by pure-Rust two-phase parallel ProjectSearchIndex (All/Files/Symbols/Text/Actions + Run Configs + live code preview & metadata).",
+      "acked": true,
       "created_at": "2026-12-15T23:49:55Z"
     },
     {
@@ -3425,6 +4299,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added enterpise-style directory scope filter for project-wide text search in CommandPaletteView (fuzzy folder picker, Current File Folder shortcut, native Browse dialog).",
+      "acked": true,
       "created_at": "2026-12-15T23:55:31Z"
     },
     {
@@ -3434,6 +4309,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Implemented Tier 1 HostCallTrace ring buffer, PluginDebugSnapshot with secret redaction, break-on-host-error, UiEvent replay, reload trace preservation, and Tier 2 PluginDebugProxyServer in tul-plugin-host.",
+      "acked": true,
       "created_at": "2026-12-16T00:13:57Z"
     },
     {
@@ -3443,6 +4319,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added native-debug feature and TCP JSON-RPC native_proxy to tul-plugin-sdk.",
+      "acked": true,
       "created_at": "2026-12-16T00:14:25Z"
     },
     {
@@ -3452,6 +4329,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added DebuggerPanel Plugin sub-tab (Host Call Timeline, KV/Settings/Trap inspector, Event Replay, Hot-Reload, and Sandbox IDE Host launcher) and updated docs/plugin-debugging-plan.md.",
+      "acked": true,
       "created_at": "2026-12-16T00:16:28Z"
     },
     {
@@ -3461,6 +4339,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added 1-click native plugin build & Tier 2 debug proxy flow across SDK, Rust plugins, StudioState, DebuggerPanel, SettingsPanel, and DevTools.",
+      "acked": true,
       "created_at": "2026-12-16T00:24:37Z"
     },
     {
@@ -3470,6 +4349,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added Go native debug shim for acp-chat-go and wired DAP launch in build_and_debug_native_plugin; live session paused on entry under dlv dap and resumed cleanly, though TUL_PLUGIN_DEBUG_ADDR was unset so connectAcp() exited before reaching acp.go:552.",
+      "acked": true,
       "created_at": "2026-12-16T00:39:12Z"
     },
     {
@@ -3479,6 +4359,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Implemented 1-click native plugin debugging against an isolated Sandbox tul-studio instance with automatic proxy handoff and verified live with go-lang-rs.",
+      "acked": true,
       "created_at": "2026-12-16T00:45:34Z"
     },
     {
@@ -3488,6 +4369,7 @@
       "author": "agent",
       "kind": "decision",
       "body": "3-agent review consensus: (1) Keep and extend gpui-kit 0.12.0 EditorState (which already has Rope, DisplayMap, folds, multi-cursor, IME, and decoration collections) instead of a greenfield tul-editor rewrite; add only non-wrapping EolTextProvider and rich VirtualBlockProvider. (2) Fix write_guest_payload guest memory leak, write_guest_bytes error-code collision, global Mutex<PluginManager> contention, and McpEnvVar secret leak before adding high-frequency editor hooks. (3) Dogfood Unified Diff, Inline Debug Values, and AI ACP Inline Diffs first-party, then freeze WIT-backed Editor Plugin ABI v2 and build plugins/git-studio-rs as the flagship Git UX plugin on top.",
+      "acked": true,
       "created_at": "2026-12-16T04:11:55Z"
     },
     {
@@ -3497,6 +4379,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Implemented Editor Decoration Layer ABI (editor_decorate + host_editor_set_layer) across tul-plugin-abi, tul-plugin-host, tul-plugin-sdk, and FileEditorPanel, and shipped plugins/git-studio-rs (Changes, Diff, History, Branches + gutter diff bars, line highlights, porcelain blame). Verified live in tul-studio ('⎇ main · 101 changed', Ready).",
+      "acked": true,
       "created_at": "2026-12-16T04:17:46Z"
     },
     {
@@ -3506,6 +4389,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added monotonic buffer_revisions in StudioState and bumped on InputEvent::Change in file_editor.rs and script_editor.rs.",
+      "acked": true,
       "created_at": "2026-12-16T04:43:53Z"
     },
     {
@@ -3515,6 +4399,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Fixed tul_free input payload leaks in dispatch_event/dispatch_command, host_kv_set overwrite quota math, McpEnvVar stripping for non-agy plugins, and path traversal checks in PluginManifest::validate.",
+      "acked": true,
       "created_at": "2026-12-16T04:43:54Z"
     },
     {
@@ -3524,6 +4409,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added builtin_editor_decorations + editor_decorations_for in StudioState and wired DebugLineDecorations in file_editor.rs.",
+      "acked": true,
       "created_at": "2026-12-16T04:50:03Z"
     },
     {
@@ -3533,6 +4419,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Implemented LCS UnifiedDiff + SideBySideRow in diff_engine.rs and refresh_inline_debug_decorations in debug_ops.rs.",
+      "acked": true,
       "created_at": "2026-12-16T04:50:03Z"
     },
     {
@@ -3542,6 +4429,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added WorkspaceFs/ProcessTransport seams in transport.rs and LSP 3.17 InlayHint/CodeAction/TextEdit helpers in lsp/client.rs.",
+      "acked": true,
       "created_at": "2026-12-16T04:50:03Z"
     },
     {
@@ -3551,6 +4439,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Froze Editor Plugin ABI v2 (InlineUiNode, VirtualBlock, EditorUiEvent, WorkspaceEditProposal, is_secret_path denylist) and canonical wit/tul-plugin.wit.",
+      "acked": true,
       "created_at": "2026-12-16T04:50:03Z"
     },
     {
@@ -3560,6 +4449,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added 3-way merge conflict resolution (Ours/Theirs/Resolved) to git-studio-rs and verified all 5 TypeScript E2E tests pass.",
+      "acked": true,
       "created_at": "2026-12-16T04:50:03Z"
     },
     {
@@ -3569,6 +4459,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added LSP hover, go-to-definition, live diagnostics, and ProjectSearchIndex symbol lookups to Unified and Split diff views",
+      "acked": true,
       "created_at": "2026-12-16T05:23:44Z"
     },
     {
@@ -3578,6 +4469,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added cached tree-sitter syntax highlighting (SyntaxHighlighter + StyledText) to Unified and Split diff views",
+      "acked": true,
       "created_at": "2026-12-16T05:27:47Z"
     },
     {
@@ -3587,6 +4479,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Replaced click-to-inspect bar with native editor-style debounced hover docs popover and Cmd+Click go-to-definition in Unified and Split diff views",
+      "acked": true,
       "created_at": "2026-12-16T05:33:25Z"
     },
     {
@@ -3596,6 +4489,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Closed as delivered via P-26 (T-97, T-100, T-103..T-105)",
+      "acked": true,
       "created_at": "2026-12-16T05:40:30Z"
     },
     {
@@ -3605,6 +4499,7 @@
       "author": "agent",
       "kind": "decision",
       "body": "Backlog refinement: completed P-17..P-21; closed redundant T-43; updated T-42/T-45/T-47 to real remaining deltas; decomposed T-101 and deduplicated T-102 against T-44/T-46/T-49; added gap tasks for InlineText/VirtualBlock rendering, LSP Code Actions/Rename/References, Git hunk/stash UX, per-plugin concurrency (P-27), .gitignore hygiene, and CI audit gates.",
+      "acked": true,
       "created_at": "2026-12-16T05:40:40Z"
     },
     {
@@ -3614,6 +4509,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Rendered InlineText (EOL blame/debug values) and VirtualBlock cards in FileEditorPanel",
+      "acked": true,
       "created_at": "2026-12-16T05:50:25Z"
     },
     {
@@ -3623,6 +4519,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added LspManager::{code_actions, rename, references}, apply_workspace_edit, and Fixes/Rename/Refs UI in FileEditorPanel",
+      "acked": true,
       "created_at": "2026-12-16T05:50:25Z"
     },
     {
@@ -3632,6 +4529,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added Toggle Git Blame command (git_studio.toggle_blame) to Command Palette and rendered blame author column before line numbers in FileEditorPanel",
+      "acked": true,
       "created_at": "2026-12-16T06:05:10Z"
     },
     {
@@ -3641,6 +4539,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Implemented Workspace Find & Replace with live diff preview (SearchReplacePanel, Cmd+Shift+H) and Document Symbol Outline sidebar in FileEditorPanel",
+      "acked": true,
       "created_at": "2026-12-16T06:18:20Z"
     },
     {
@@ -3650,6 +4549,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Made Git History commits expandable with lazy diff-tree file loading, Commit diff, and vs Current working tree diff",
+      "acked": true,
       "created_at": "2026-12-16T06:25:10Z"
     },
     {
@@ -3659,6 +4559,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Styled diff hunk headers as regular muted lines and made edit groups collapsible (with Collapse All / Expand All) in Unified and Split diff views",
+      "acked": true,
       "created_at": "2026-12-16T15:06:08Z"
     },
     {
@@ -3668,6 +4569,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added collapsible unchanged lines (initially collapsed, per-region click + Show/Hide Unchanged toolbar toggle) and omitted redundant hunk headers on full-context single-file diffs.",
+      "acked": true,
       "created_at": "2026-12-16T15:13:59Z"
     },
     {
@@ -3677,6 +4579,7 @@
       "author": "agent",
       "kind": "decision",
       "body": "Authored brown-field Spec Kit documentation for git-studio-rs at specs/004-git-studio-plugin/{spec.md,plan.md,tasks.md}, documenting manifest permissions, async queue/poll_tick execution, Changes/History/Branches tabs, diff & blame editor layers, and verified follow-up gaps.",
+      "acked": true,
       "created_at": "2026-12-16T15:35:59Z"
     },
     {
@@ -3686,6 +4589,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added async Git Blame support (HEAD + working tree) with Blame toolbar toggle and gutter columns in Unified and Split diff views.",
+      "acked": true,
       "created_at": "2026-12-16T15:40:44Z"
     },
     {
@@ -3695,6 +4599,7 @@
       "author": "agent",
       "kind": "decision",
       "body": "Authored brown-field Spec Kit documentation for the Debugger Subsystem at specs/005-debugger-subsystem/{spec.md,plan.md,tasks.md}, covering crates/tul-dap, DebuggerPanel, state/debug_ops.rs, Tier 1/Tier 2 WASM plugin debugging, NDJSON replay/fault injection, and verified follow-up gaps.",
+      "acked": true,
       "created_at": "2026-12-16T15:56:56Z"
     },
     {
@@ -3704,6 +4609,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Implemented studio/markdown.rs with path detection, YAML frontmatter parsing, heading/slug extraction, safe link resolution, and large-file truncation + unit tests",
+      "acked": true,
       "created_at": "2026-12-16T16:24:41Z"
     },
     {
@@ -3713,6 +4619,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added MarkdownPreviewMode (Source|Split|Preview), toolbar buttons, frontmatter card, empty-state hint, and 120ms debounced TextView::markdown preview in FileEditorPanel",
+      "acked": true,
       "created_at": "2026-12-16T16:25:57Z"
     },
     {
@@ -3722,6 +4629,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Integrated Markdown headings into Outline sidebar, smart link routing in TextView::markdown, and ToggleMarkdownPreview (Cmd+Shift+V) + ToggleMarkdownSplitPreview in commands/menus",
+      "acked": true,
       "created_at": "2026-12-16T16:27:02Z"
     },
     {
@@ -3731,6 +4639,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed Markdown previewer spec (P-29), built release binary, restarted tul-studio, and verified Source/Split/Preview + Outline via tul-ctl",
+      "acked": true,
       "created_at": "2026-12-16T16:31:31Z"
     },
     {
@@ -3740,6 +4649,7 @@
       "author": "agent",
       "kind": "decision",
       "body": "Authored Spec Kit documentation for Mermaid diagram rendering in Markdown preview at specs/006-markdown-mermaid-diagrams/{spec.md,plan.md,tasks.md} synced with P-30.",
+      "acked": true,
       "created_at": "2026-12-16T16:34:14Z"
     },
     {
@@ -3749,6 +4659,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Implemented studio/mermaid.rs with native offline parsers, layout, theme palette, SVG emitter, resvg BGRA rasterizer, complexity limits, and optional mmdc runner",
+      "acked": true,
       "created_at": "2026-12-16T16:40:49Z"
     },
     {
@@ -3758,6 +4669,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Wired TextView::markdown_block_parser & markdown_block_renderer(\"mermaid\") with bounded (content_hash, theme_id, scale_factor_x100) cache, background rendering, and cx.drop_image() cleanup on eviction and release",
+      "acked": true,
       "created_at": "2026-12-16T16:42:52Z"
     },
     {
@@ -3767,6 +4679,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added Diagram/Source toggle, Copy, Zoom lightbox modal with GPUI overlay invariants, SVG/PNG export, and optional mmdc settings",
+      "acked": true,
       "created_at": "2026-12-16T16:42:52Z"
     },
     {
@@ -3776,6 +4689,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Verified Mermaid diagram rendering, interactive controls, zoom lightbox, Split mode, and restarted release tul-studio",
+      "acked": true,
       "created_at": "2026-12-16T16:48:17Z"
     },
     {
@@ -3785,6 +4699,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Upgraded workspace from gpui-kit 0.12.0 to 1.0.0 (gpui 0.3.0 / gpui-component 1.0.0 / gpui-base 1.0.0) and adapted async open_window call sites",
+      "acked": true,
       "created_at": "2026-12-16T19:43:05Z"
     },
     {
@@ -3794,6 +4709,7 @@
       "author": "agent",
       "kind": "decision",
       "body": "Authored Spec Kit documentation for viewport-constrained scrollable tab overflow menu at specs/007-overflow-menu-viewport-scroll/{spec.md,plan.md,tasks.md} synced with P-32.",
+      "acked": true,
       "created_at": "2026-12-16T20:12:45Z"
     },
     {
@@ -3803,6 +4719,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Authored specs/007-overflow-menu-viewport-scroll and implemented OverflowMenuLayout + compute_overflow_menu_layout + 4 unit tests",
+      "acked": true,
       "created_at": "2026-12-16T20:14:21Z"
     },
     {
@@ -3812,6 +4729,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Updated render_overflow_overlay with viewport max_w/max_h, 12px bottom margin, scrollable inner flex column, and GPUI overlay isolation",
+      "acked": true,
       "created_at": "2026-12-16T20:14:21Z"
     },
     {
@@ -3821,6 +4739,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added Go to buttons (sr-goto-file-* and sr-goto-*) in SearchReplacePanel for opening matched files and lines",
+      "acked": true,
       "created_at": "2026-12-16T20:16:57Z"
     },
     {
@@ -3830,6 +4749,7 @@
       "author": "agent",
       "kind": "decision",
       "body": "Completed full IDE & plugin UI taste audit at docs/ide-ui-taste-audit.md and authored Spec Kit improvement plan at specs/008-ide-ui-polish-and-architecture/{spec.md,plan.md,tasks.md} synced with P-33 (T-130..T-134).",
+      "acked": true,
       "created_at": "2026-12-16T20:35:05Z"
     },
     {
@@ -3839,6 +4759,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed Phase 1: overlay occlusion/scroll-bleed/Escape, dynamic run-config popover anchor, 22px tab close hit target, tul-ui overlay/icon_button invariants, and 21 unlabeled icon-only buttons",
+      "acked": true,
       "created_at": "2026-12-16T20:47:44Z"
     },
     {
@@ -3848,6 +4769,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed Phase 2: added semantic Theme tokens, removed all 7 is_retro/is_orbit branches in stack.rs, replaced Light/Retro-breaking RGB literals, added tul-ui font tokens + modal_backdrop adoption, and expanded ThemeContribution + theme-pack-rs",
+      "acked": true,
       "created_at": "2026-12-16T20:51:40Z"
     },
     {
@@ -3857,6 +4779,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed Phase 3: tightened Orbit tab_height/radii, created WelcomePanel, decluttered default layout (closeable Sandbox, minimized right dock), unified bottom status bars into ide-global-status-bar, fixed Settings double toolbar & cross-category search, removed Debugger inner left_rail, and standardized panel_toolbar/empty_state",
+      "acked": true,
       "created_at": "2026-12-16T20:56:30Z"
     },
     {
@@ -3866,6 +4789,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed Phase 4: ABI v2.1 (Tone, Segmented, Spacer, inline TextInput, EmptyState icon), fixed PluginPanelView layout/ID/toast bugs, added SDK txt/segmented helpers, and polished go-lang-rs, tul-plan-rs, git-studio-rs, and acp-chat-go",
+      "acked": true,
       "created_at": "2026-12-16T21:02:05Z"
     },
     {
@@ -3875,6 +4799,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed Phase 5: decomposed file_editor.rs into 5 submodules, eliminated all W003 blocking std::fs I/O with temp-file cleanup, gated codegen.rs on script_revision, and migrated all panels + StudioRootView to domain-scoped observers",
+      "acked": true,
       "created_at": "2026-12-16T21:08:31Z"
     },
     {
@@ -3884,6 +4809,7 @@
       "author": "agent",
       "kind": "decision",
       "body": "Drafted Spec 009 (specs/009-menus-context-menus-and-tooltips/). Architectural decisions: (1) single reusable tul_ui::context_menu primitive enforcing GPUI overlay invariants (.occlude(), scroll/click stop-propagation, viewport clamping, .id().test_support()); (2) single active context menu slot per window to prevent menu stacking; (3) dynamic tooltip_with_shortcut reading StudioSettings::effective_shortcut_by_id; (4) deferred cx.set_menus() via cx.spawn for File/Edit/View/Run/Tools(plugin [[menus]])/Window/Help.",
+      "acked": true,
       "created_at": "2026-12-16T21:11:01Z"
     },
     {
@@ -3893,6 +4819,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Built tul_ui::context_menu primitive and studio/tooltip.rs shortcut helpers.",
+      "acked": true,
       "created_at": "2026-12-16T21:20:04Z"
     },
     {
@@ -3902,6 +4829,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Completed native File/Edit/View/Run/Tools/Window/Help menu bar, dynamic plugin [[menus]] & panel mounting, deferred cx.set_menus, and LSP/editor command handlers.",
+      "acked": true,
       "created_at": "2026-12-16T21:25:57Z"
     },
     {
@@ -3911,6 +4839,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Implemented single-slot StudioState::active_context_menu, upgraded tul-gpui tab menu + host contributor hook, and added right-click context menus to Project Files (file/folder), Code Editor, and Terminal.",
+      "acked": true,
       "created_at": "2026-12-16T21:29:15Z"
     },
     {
@@ -3920,6 +4849,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added right-click context menus to Diff Viewer, Search & Replace, Debugger (Vars/Watches/Call Stack/Breakpoints), Console, and UI Inspector.",
+      "acked": true,
       "created_at": "2026-12-16T21:32:02Z"
     },
     {
@@ -3929,6 +4859,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added tooltips across settings.rs, all studio panels, tul-gpui stack chrome, root status bar, tul-plugin-abi UiNode::with_tooltip, and git-studio-rs / tul-plan-rs / acp-chat-go WASM plugins",
+      "acked": true,
       "created_at": "2026-12-16T21:37:02Z"
     },
     {
@@ -3938,6 +4869,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added StudioState::reveal_in_project_tree (without cx.reveal_path) and auto-expand/select/scroll in ProjectFilesPanel",
+      "acked": true,
       "created_at": "2026-12-16T22:10:40Z"
     },
     {
@@ -3947,6 +4879,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Validated thinking/effort values against model configOptions, ignored stale saved unsupported levels, and rendered dynamic effort buttons in settings UI",
+      "acked": true,
       "created_at": "2026-12-16T22:11:12Z"
     },
     {
@@ -3956,6 +4889,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Fixed UiNode::Row (.flex_none().w_full() when !in_row) and UiNode::TextInput container constraints (.overflow_hidden(), .max_w_full() in_row, .flex_none().w_full() outside rows) in PluginPanelView",
+      "acked": true,
       "created_at": "2026-12-16T22:11:36Z"
     },
     {
@@ -3965,6 +4899,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Enabled diff_wrap = true by default in FileEditorPanel with Wrap toolbar button, context menu toggle, and Split/Unified wrapping layout",
+      "acked": true,
       "created_at": "2026-12-16T22:12:45Z"
     },
     {
@@ -3974,6 +4909,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Replaced debugger plugin pill strip with dbg-plugin-dropdown-btn ContextMenu + Browse Plugin Folder (PluginManager::load_plugin_dir + StudioState::browse_and_load_plugin) and added .flex_wrap() on selector_row and actions_row",
+      "acked": true,
       "created_at": "2026-12-16T22:13:49Z"
     },
     {
@@ -3983,6 +4919,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Replaced static truncation limits and 'and more..' text in git-studio-rs with interactive lazy-loading pagination for dirs, dir files, conflicts, commits (git log --skip), commit files, branches, and stashes",
+      "acked": true,
       "created_at": "2026-12-16T22:14:38Z"
     },
     {
@@ -3992,6 +4929,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Moved active file LSP indicator (with Retry & Install rust-analyzer actions) from editor header to bottom status bar (ide-status-lsp)",
+      "acked": true,
       "created_at": "2026-12-17T02:14:34Z"
     },
     {
@@ -4001,6 +4939,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added flex_wrap and min_w_0/max_w_full to both diff header info and controls groups so all diff header items wrap cleanly to next row",
+      "acked": true,
       "created_at": "2026-12-17T02:14:34Z"
     },
     {
@@ -4010,6 +4949,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Raised low-contrast text_secondary/accent tokens in theme-pack-rs, synced kit theme mode on plugin theme apply, persisted plugin_theme_id in StudioSettings, and restored it on startup/reload",
+      "acked": true,
       "created_at": "2026-12-17T02:14:34Z"
     },
     {
@@ -4019,6 +4959,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Refined settings UI: removed noisy Select badges on inactive theme cards, cleaned plugin cards & terminal preview card to use theme tokens, wrapped keybinding actions, and added .flex_none() on scroll body",
+      "acked": true,
       "created_at": "2026-12-17T02:14:35Z"
     },
     {
@@ -4028,6 +4969,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Removed Fixes, Rename, and Refs buttons from editor header (still available via context menu, palette, and shortcuts)",
+      "acked": true,
       "created_at": "2026-12-17T02:14:35Z"
     },
     {
@@ -4037,6 +4979,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Refined Sandbox Launcher panel with .flex_none() scroll cards, theme-consistent tokens, wrapping button rows, and contextual Stop-on-Entry checkbox",
+      "acked": true,
       "created_at": "2026-12-17T02:14:35Z"
     },
     {
@@ -4046,6 +4989,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Refined tab close button in tul-gpui stack.rs to compact 18x18 right-aligned control with minimal padding and subtle neutral hover",
+      "acked": true,
       "created_at": "2026-12-17T02:14:35Z"
     },
     {
@@ -4055,6 +4999,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Unified SearchScope::All ranking in command_palette.rs so exact/prefix/substring matches outrank item type",
+      "acked": true,
       "created_at": "2026-12-17T02:14:35Z"
     },
     {
@@ -4064,6 +5009,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Replaced inline run-config inputs with a modal 3-step Run Configuration Wizard dialog (Type & Name, Target & Args, Pre-Launch & Review)",
+      "acked": true,
       "created_at": "2026-12-17T02:14:35Z"
     },
     {
@@ -4073,6 +5019,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Removed file-level sr-goto-file-* buttons in Search & Replace and updated per-occurrence buttons to 'Go to →'",
+      "acked": true,
       "created_at": "2026-12-17T02:14:35Z"
     },
     {
@@ -4082,6 +5029,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Hardened acp-chat-go memory/panic handling and surfaced WASI stderr on plugin traps",
+      "acked": true,
       "created_at": "2026-12-17T06:02:33Z"
     },
     {
@@ -4091,6 +5039,7 @@
       "author": "agent",
       "kind": "decision",
       "body": "Drafted specs/010-p26-p1-ide-wave/ (14 P1 implementation tickets) and specs/011-decouple-tul-framework-plugin/ (T-162 decoupling plan); paused awaiting user review before code implementation.",
+      "acked": true,
       "created_at": "2026-12-23T07:35:12Z"
     },
     {
@@ -4100,6 +5049,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Wired InputEvent::Focus active_file sync, on_action::<SaveActiveFile> on FileEditorPanel root, is_target_editor on save_seq/revert_seq, and Input-context keybinding override for file.save",
+      "acked": true,
       "created_at": "2026-12-23T07:43:54Z"
     },
     {
@@ -4109,6 +5059,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Implemented multiline toggle_comment_in_text handling trailing col-0 exclusion, blank lines, min common indent, and selection round-trip",
+      "acked": true,
       "created_at": "2026-12-23T07:43:54Z"
     },
     {
@@ -4118,6 +5069,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added edit.duplicate (secondary-d), DuplicateLineOrSelection, EditorCommand::Duplicate, Edit menu entry, and caret/selection duplicate_in_text helper",
+      "acked": true,
       "created_at": "2026-12-23T07:43:54Z"
     },
     {
@@ -4127,6 +5079,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Rewired FindInWorkspace (Cmd+Shift+F) to open CommandPalette in SearchScope::Text and overrode gpui-base Input cmd-shift-f binding",
+      "acked": true,
       "created_at": "2026-12-23T07:43:54Z"
     },
     {
@@ -4136,6 +5089,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Oriented TabPosition::Right vertical tab SVG labels with rotate(90) and included rotation in VERTICAL_LABEL_CACHE key",
+      "acked": true,
       "created_at": "2026-12-23T07:43:54Z"
     },
     {
@@ -4145,6 +5099,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added overflow_hidden, min_w_0/truncate header layout, and flex_none Selected tag wrapper on Run Config Wizard Step 0 cards",
+      "acked": true,
       "created_at": "2026-12-23T07:43:54Z"
     },
     {
@@ -4154,6 +5109,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added disabled_plugins in StudioSettings, discovered_plugins/load_directory_with_disabled/disable/enable in PluginManager, Settings Switch toggles, theme fallback, and disabled plugin placeholder",
+      "acked": true,
       "created_at": "2026-12-23T07:47:17Z"
     },
     {
@@ -4163,6 +5119,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added allow_all_commands setting, KV persistence, header toggle, permission-banner button, priority auto-approval, and deny-only fallback in acp-chat-go",
+      "acked": true,
       "created_at": "2026-12-23T07:47:17Z"
     },
     {
@@ -4172,6 +5129,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added resolve_plugin_markdown_link and wired TextView::markdown on_link_click in PluginPanelView to open local/file:// links in TulStudio",
+      "acked": true,
       "created_at": "2026-12-23T07:47:17Z"
     },
     {
@@ -4181,6 +5139,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Moved Find References out of EditorLspOverlay into collapsible file->occurrence tree ReferencesPanel in center-bottom stack",
+      "acked": true,
       "created_at": "2026-12-23T07:50:14Z"
     },
     {
@@ -4190,6 +5149,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Implemented LocalHistoryStore (SHA-256 content-addressed blobs, dedup, secret/binary/2MiB skip, pruning) and LocalHistoryPanel with diff preview, safe Before Restore snapshots, and editor/tree/menu entry points",
+      "acked": true,
       "created_at": "2026-12-23T07:50:14Z"
     },
     {
@@ -4199,6 +5159,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added EditorChromeTheme & SyntaxPalette across all 6 built-in themes and ThemeContribution v2 (#[serde(default)]), StudioSettings typography/active-line fields, sync_kit_theme_from_tul_theme HighlightTheme builder, and theme-pack-rs editor/syntax palettes",
+      "acked": true,
       "created_at": "2026-12-23T07:56:22Z"
     },
     {
@@ -4208,6 +5169,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added capability-gated host_preview_theme ABI, host::theme SDK helpers, StudioState preview_plugin_theme, and plugins/theme-designer-rs with live preview, WCAG contrast checks, JSON export, and Rust struct codegen",
+      "acked": true,
       "created_at": "2026-12-23T07:56:22Z"
     },
     {
@@ -4217,6 +5179,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Created headless plugins/rust-lang-rs (rust-analyzer LSP, lldb-dap, Cargo/rustup menu commands) and routed LspKind::Rust through plugin LSP specs with clean shutdown/reset on disable/enable",
+      "acked": true,
       "created_at": "2026-12-23T07:56:22Z"
     },
     {
@@ -4226,6 +5189,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added Monokai Pro, Solarized Dark, Solarized Light, and Dracula to theme-pack-rs (10 themes total), refined all 6 built-in SyntaxPalette/EditorChromeTheme palettes, propagated editor/console colors for plugin themes, and wired sync_kit_theme_from_tul_theme into all remaining StudioState theme paths.",
+      "acked": true,
       "created_at": "2026-12-23T10:45:23Z"
     },
     {
@@ -4235,6 +5199,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Added ThemeLayoutContribution, full color/bevel fields, validation, UiNode::{ColorPicker, Switch, Slider}, builders, and SDK re-exports.",
+      "acked": true,
       "created_at": "2026-12-23T10:53:53Z"
     },
     {
@@ -4244,6 +5209,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Implemented full ThemeContribution mapping (surfaces, semantic, bevels, geometry, flags, fonts) and native ColorPicker/Switch/Slider controls in PluginPanelView.",
+      "acked": true,
       "created_at": "2026-12-23T10:55:01Z"
     },
     {
@@ -4253,6 +5219,7 @@
       "author": "agent",
       "kind": "progress",
       "body": "Upgraded theme-designer-rs with ColorPicker + inline hex rows, Layout tab (6 sliders, 4 switches, bevels, fonts), 5 presets, all 17 editor & 23 syntax tokens, and JSON/TOML/Rust export.",
+      "acked": true,
       "created_at": "2026-12-23T10:55:06Z"
     },
     {
@@ -4262,7 +5229,208 @@
       "author": "agent",
       "kind": "progress",
       "body": "Spec 012 complete: full ThemeContribution parity, ColorPicker/Switch/Slider plugin controls, and upgraded theme-designer-rs verified.",
+      "acked": true,
       "created_at": "2026-12-23T10:56:19Z"
+    },
+    {
+      "id": "N-147",
+      "plan_id": "P-36",
+      "task_id": null,
+      "author": "agent",
+      "kind": "decision",
+      "body": "Drafted specs/013-tul-plan-dx-and-spec-sync/{spec.md, plan.md, tasks.md}. Awaiting user approval before implementing.",
+      "acked": true,
+      "created_at": "2026-12-23T20:22:10Z"
+    },
+    {
+      "id": "N-148",
+      "plan_id": "P-36",
+      "task_id": null,
+      "author": "agent",
+      "kind": "decision",
+      "body": "Updated Spec 013 with SDD Retrospective (lessons learned, dual-source drift, Tier 0/1/2 policy, 7 footguns + mitigations), FR-016 (spec check), FR-017 (--dry-run), position-aware legacy Note.acked migration, and pre-lock git resolution.",
+      "acked": true,
+      "created_at": "2026-12-23T20:24:25Z"
+    },
+    {
+      "id": "N-149",
+      "plan_id": "P-37",
+      "task_id": null,
+      "author": "agent",
+      "kind": "progress",
+      "body": "Created User Feedback Bucket (P-37 [active]), Development Steering Feedback Plugin draft plan (P-38 [draft], tasks T-177..T-180), and added persistent target plan selector to plugins/tul-plan-rs (2/2 tests, WASM rebuilt, tul-plugin-host 14/14, tul-lint --strict 0/0).",
+      "acked": true,
+      "created_at": "2026-12-23T20:27:56Z"
+    },
+    {
+      "id": "N-150",
+      "plan_id": "P-36",
+      "task_id": null,
+      "author": "agent",
+      "kind": "progress",
+      "body": "Implemented Spec 013 (P-36) across Waves A-D: lockfile concurrency safety, schema v1 additive fields, position-aware legacy ack migration, CLI filters/search/orient/batch ops/--id-only, note ack, Spec Kit import/sync/check with --dry-run, locked REST API + Web UI parity, 13/13 tests, and SDD Tier 0/1/2 docs.",
+      "acked": true,
+      "created_at": "2026-12-23T20:40:36Z"
+    },
+    {
+      "id": "N-151",
+      "plan_id": null,
+      "task_id": "T-185",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Created boy-scout-rule skill and enforced Boy Scout Rule triage policy in AGENTS.md.",
+      "acked": true,
+      "created_at": "2026-12-23T20:45:34Z"
+    },
+    {
+      "id": "N-152",
+      "plan_id": null,
+      "task_id": null,
+      "author": "agent",
+      "kind": "progress",
+      "body": "Expanded boy-scout-rule skill and AGENTS.md rule with all 5 safeguards: Path A stop-loss budget (<= ~80-100 LOC), Chesterton's Fence check, regression-strength test bar, tul-lint ratchet for recurring violations, and diff hygiene + stale-artifact scope.",
+      "acked": true,
+      "created_at": "2026-12-23T20:47:43Z"
+    },
+    {
+      "id": "N-153",
+      "plan_id": "P-38",
+      "task_id": "T-177",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Authored Spec 014 (spec.md, plan.md, tasks.md) and linked to active P-38.",
+      "acked": true,
+      "created_at": "2026-12-23T20:57:21Z"
+    },
+    {
+      "id": "N-154",
+      "plan_id": "P-38",
+      "task_id": null,
+      "author": "agent",
+      "kind": "progress",
+      "body": "Implemented feedback-steer-rs plugin, Cmd+Shift+. plugin shortcut binding, rich ActiveContext + layout snapshot/screenshot capture, and one-click agent handoff.",
+      "acked": true,
+      "created_at": "2026-12-23T21:01:23Z"
+    },
+    {
+      "id": "N-155",
+      "plan_id": "P-37",
+      "task_id": null,
+      "author": "agent",
+      "kind": "decision",
+      "body": "User steering: (1) T-194 drop 3D retro bevel fields/UI completely rather than implementing bevel rendering to avoid unnecessary complexity; (2) T-188 unify both horizontal and vertical tab titles onto one single SVG text rendering pipeline so font weight and typography match identically.",
+      "acked": true,
+      "created_at": "2026-12-24T02:15:11Z"
+    },
+    {
+      "id": "N-156",
+      "plan_id": "P-37",
+      "task_id": null,
+      "author": "agent",
+      "kind": "progress",
+      "body": "Added SplitDirection, disableSplit, disabledSplitDirections, disableTabDrop to tul-core schema/engine; enforced in tul-gpui split_tab, drop preview, and context menu; enabled disable_split on tul-studio sidebars and disable_tab_drop on tul-paint toolstrip.",
+      "acked": true,
+      "created_at": "2026-12-24T02:16:24Z"
+    },
+    {
+      "id": "N-157",
+      "plan_id": "P-37",
+      "task_id": null,
+      "author": "agent",
+      "kind": "progress",
+      "body": "Unified horizontal & vertical tab titles onto single SVG pipeline (Helvetica Neue preferred, 12.5px, 600/500 weights, .test_text(title)); applied theme.tab_gap to vertical strip; matched vertical axis padding/gap (10/5/4 closeable, 10/10/4 non-closeable); removed all retro_bevel_* fields/UI across tul-gpui, tul-plugin-abi, tul-studio, and theme-designer-rs.",
+      "acked": true,
+      "created_at": "2026-12-24T02:23:39Z"
+    },
+    {
+      "id": "N-158",
+      "plan_id": "P-37",
+      "task_id": "T-187",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Added UiNode::TextArea and TextareaState auto-grow rendering with explicit (submit_on_enter, secondary, shift) submit gating; adopted in tul-plan-rs (quick-add-task/note), feedback-steer-rs (feedback-title/details), and acp-chat-go (chat-input).",
+      "acked": true,
+      "created_at": "2026-12-24T02:23:39Z"
+    },
+    {
+      "id": "N-159",
+      "plan_id": "P-37",
+      "task_id": null,
+      "author": "agent",
+      "kind": "progress",
+      "body": "Added StudioAppRegistry & ProjectSession window_manager, clean reset in set_project_root, open-project choice modal (This Window / New Window / New Tab / Cancel), dynamic active-studio menu/agent routing, IntelliJ-style top Project Tab Bar (ide-project-tabs) with detach/close/+, and MergeAllProjectWindows/NextProjectTab/PrevProjectTab commands.",
+      "acked": true,
+      "created_at": "2026-12-24T02:23:39Z"
+    },
+    {
+      "id": "N-160",
+      "plan_id": "P-37",
+      "task_id": null,
+      "author": "agent",
+      "kind": "discovery",
+      "body": "Pre-existing test failure observed during verification: tul-studio locator_and_script_tests::studio_default_layout_loads_all_seven_panels expects 'preview' in studio_default_layout (unrelated to P-37 edits). Also inside sandbox, libdevtuls::perf::tests::sample_process_stats_reads_current_process (ps) and tul-dap delve test (loopback bind) fail due to sandbox limits.",
+      "acked": true,
+      "created_at": "2026-12-24T02:23:39Z"
+    },
+    {
+      "id": "N-161",
+      "plan_id": "P-37",
+      "task_id": "T-188",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Upgraded unified tab title renderer from GPUI svg() (which oversampled at SMOOTH_SVG_SCALE_FACTOR=2.0 and bilinear-downsampled 2x on Retina) to 1:1 physical-pixel CoreText+CoreGraphics RenderImage on macOS (crates/tul-gpui/src/views/tab_text.rs) with ExactSize 1:1 SVG fallback elsewhere, luminance-based font smoothing dilation, proper Left/Right rotation, CSS weight mapping (500->0.23, 600->0.36), cx.drop_image() eviction, and hovered_tab color tracking. Verified: tul-gpui 19/19, tul-studio 85/85, cargo build -p tul-studio ok, tul-lint --strict 0/0.",
+      "acked": true,
+      "created_at": "2026-12-24T02:32:45Z"
+    },
+    {
+      "id": "N-162",
+      "plan_id": "P-37",
+      "task_id": "T-188",
+      "author": "agent",
+      "kind": "progress",
+      "body": "Eliminated Retina fuzziness & bloated stems seen in user screenshots: (1) disabled CoreGraphics LCD font-smoothing dilation (set_allows_font_smoothing(false) + set_should_smooth_fonts(false)), (2) snapped x_pad, baseline_y, and paint_image origin/size to exact 1:1 physical device pixels and preserved foreground RGB in transparent pixels ([b,g,r,0]), (3) switched missing-font fallback to macOS native San Francisco (kCTFontSystemFontType / kCTFontEmphasizedSystemFontType) at 400 inactive / 600 active. Verified: tul-gpui 19/19, tul-studio 85/85, cargo build -p tul-studio ok, tul-lint --strict 0/0.",
+      "acked": true,
+      "created_at": "2026-12-24T02:38:41Z"
+    },
+    {
+      "id": "N-163",
+      "plan_id": "P-39",
+      "task_id": null,
+      "author": "agent",
+      "kind": "progress",
+      "body": "Implemented Spec 016 integrated transparent FullSizeContentView titlebar, app-owned drag/double-click zoom, dynamic 78px/12px fullscreen inset, multi-project ide-project-tabs promotion to y=0, event propagation guards, non-macOS window controls, initial OS title sync, and unit tests.",
+      "acked": true,
+      "created_at": "2026-12-24T02:54:42Z"
+    },
+    {
+      "id": "N-164",
+      "plan_id": null,
+      "task_id": null,
+      "author": "agent",
+      "kind": "decision",
+      "body": "Amended SDD Constitution (.specify/memory/constitution.md) from v1.0.0 to v1.1.0 based on full tul-plan notebook review (P-1..P-39, B-1..B-9, Specs 001..016): expanded Articles I-VI with gpui-kit 1.0.0, tul-lint, Spec 013 SDD tiers/sync, titlebar/theme/overlay, and security invariants; added Article VII (Continuous Quality & Boy Scout Discipline), Article VIII (Framework-Agnostic Core, Declarative Layout & Multi-Project Isolation), Platform & Security Constraints, Development Workflow & Quality Gates, and Governance.",
+      "acked": true,
+      "created_at": "2026-12-24T03:05:11Z"
+    },
+    {
+      "id": "N-165",
+      "plan_id": null,
+      "task_id": null,
+      "author": "agent",
+      "kind": "decision",
+      "body": "Enforced PR-grade atomic git commit discipline across AGENTS.md, Constitution v1.2.0 (.specify/memory/constitution.md), spec-driven-development SKILL.md, and boy-scout-rule SKILL.md: one logical change per commit, explicit staging only, verified green before commit, Conventional Commit messages with tul-plan refs, commit-before---commit-auto SHA integrity, separate Boy Scout commits, and no unrequested pushes.",
+      "acked": true,
+      "created_at": "2026-12-24T03:10:19Z"
+    },
+    {
+      "id": "N-166",
+      "plan_id": null,
+      "task_id": null,
+      "author": "agent",
+      "kind": "decision",
+      "body": "Created backup branches backup/pre-split-base-2026-12-24 and backup/pre-split-2026-12-24, persisted Conventional Commits 1.0.0 and Keep a Changelog 1.1.0 rules across AGENTS.md, Constitution v1.2.0, and SDD/Boy Scout skills, created CHANGELOG.md, and split uncommitted P-36..P-39 changes into PR-grade atomic commits.",
+      "acked": true,
+      "created_at": "2026-12-24T03:17:59Z"
     }
   ]
 }
